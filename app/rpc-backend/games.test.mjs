@@ -152,7 +152,7 @@ const newPlayer = async (token, ui) => { const k = web3.Keypair.generate().publi
 const fundHouse = (token, ui) => setBal(H, token, U(ui, token));
 const settleAt = (game, token, round) => { clock = round * RM + G.SETTLE_AFTER_MS + 4000; return G.settleRound(env, house, { game, token, round, now: clock }); };
 const snapshot = () => new Map([...chain.tokens].map(([k, v]) => [k, v.amount]));
-const fee = (x) => (x * 500n) / 10_000n;
+const fee = (x) => (x * 100n) / 10_000n;
 
 // 1. encoding helpers and transaction bytes agree with web3.js; mints with risky extensions are refused
 {
@@ -184,7 +184,7 @@ const fee = (x) => (x * 500n) / 10_000n;
 
 await fundHouse('ore', 5); await fundHouse('skr', 5000);
 
-// 2. Tunnel Collapse pays survivors once, the 5% goes to revenue, replay and concurrency never pay twice
+// 2. Tunnel Collapse pays survivors once, the 1% goes to revenue, replay and concurrency never pay twice
 {
   const pre = bal(await ata(H, 'ore'));
   const players = await Promise.all([0, 1, 2, 3, 4].map(() => newPlayer('ore', 1)));
@@ -195,7 +195,7 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   const lose = U(stakes[r.outcome.collapsed], 'ore');
   assert.equal(r.pays.filter((p) => p.kind === 'win').length, 4);
   const revAta = await G.ataOf(G.REVENUE_DEFAULT, MINTS.ore.key, TOKEN);
-  assert.equal(bal(revAta), fee(lose), 'revenue wallet gets the 5% fee');
+  assert.equal(bal(revAta), fee(lose), 'revenue wallet gets the 1% fee');
   const houseDelta = bal(await ata(H, 'ore')) - pre;
   assert.ok(houseDelta >= 0n && houseDelta <= 5n, `house keeps only dust (${houseDelta})`);
   const snap = snapshot();
@@ -230,7 +230,7 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   console.log('PASS concurrent settles record one result and pay once');
 }
 
-// 4. Gold Rush Pot: one winner takes 95%; a lone player is refunded
+// 4. Gold Rush Pot: one winner takes 99%; a lone player is refunded
 {
   const round = ROUND + 2;
   const ps = [await newPlayer('ore', 1), await newPlayer('ore', 1), await newPlayer('ore', 1)];
@@ -238,14 +238,14 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   const r = await settleAt('pot', 'ore', round);
   assert.equal(r.status, 'paid');
   assert.equal(r.pays.length, 1);
-  assert.equal(r.pays[0].amount, '0.285');
+  assert.equal(r.pays[0].amount, '0.297');
   const lone = await newPlayer('ore', 1);
   const round2 = ROUND + 3;
   await playerBet(lone, 'ore', 'p', round2, 0, U(0.05, 'ore'), { blockTime: round2 * RM + 2000 });
   const r2 = await settleAt('pot', 'ore', round2);
   assert.equal(r2.status, 'void');
   assert.equal(bal(await ata(lone, 'ore')), U(1, 'ore'));
-  console.log('PASS pot winner gets 95%, lone player refunded');
+  console.log('PASS pot winner gets 99%, lone player refunded');
 }
 
 // 5. Crash Cart pays by target; the bankroll check counts what the house already owes
@@ -351,7 +351,7 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   else {
     assert.equal(r.status, 'paid');
     const winner = r.pays[0].who;
-    assert.equal(bal(await ata(winner, 'ore')), U(1, 'ore') - U(0.01, 'ore') + U(0.057, 'ore'));
+    assert.equal(bal(await ata(winner, 'ore')), U(1, 'ore') - U(0.01, 'ore') + U(0.0594, 'ore'));
   }
   chain.closed.delete(bad);
   // a refund batch with one closed account still refunds the other four

@@ -33,7 +33,7 @@ const PLACE_CARDS: Record<PlaceId, Card> = {
   cave: { icon: 'pick', title: 'Cave Run', body: 'Dig down, dodge the falling rocks and earn XP. It never spends SOL. Walk in to start.' },
   market: { icon: 'bag', title: 'Gear Market', body: 'The vending machine sells gear for your miner: helmets, clothes, shoes, axes and pets. Step up to it to browse.' },
   arena: { icon: 'trophy', title: 'Gali Fightclub', body: 'Knock miners out of the ring: 3 lives each, the higher their %, the further they fly. Fill your meter and fire your special. Online matches move your Fightclub rank.' },
-  games: { icon: 'cart', title: 'Mini games', body: 'Tunnel Collapse, Gold Rush Pot and Crash Cart. Stake ORE or SKR, a new round every 40 seconds, 5% house fee. 18+ only: stake only what you can afford to lose.' },
+  games: { icon: 'cart', title: 'Mini games', body: 'Tunnel Collapse, Gold Rush Pot and Crash Cart. Stake ORE or SKR, a new round every 40 seconds, 1% house fee. 18+ only: stake only what you can afford to lose.' },
 };
 
 /** Key caps that dip one after another, so the eye goes to them. */

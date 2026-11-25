@@ -178,7 +178,7 @@ flowchart LR
 - **Gali AI:** a 0.1 SOL pass for 7 days of the AI bot, after a free first week.
 - **NUGS packs:** 5,500 NUGS for $25, 15,000 for $50, 50,000 for $100, paid in SKR or ORE.
 - **Mining Cards:** sold in the Market for SKR or ORE.
-- **Arcade:** a 5% house fee on Tunnel Collapse and Gold Rush Pot, and a house edge on Crash Cart.
+- **Arcade:** a 1% house fee on Tunnel Collapse and Gold Rush Pot, and a 1% house edge on Crash Cart (99% paid back on average).
 - **Small fees:** 0.0025 SOL to mint a certificate; a name change is free once in 30 days, otherwise 0.1 SOL.
 - **Next:** cosmetic gear as NFTs with resale royalties (see the roadmap).
 

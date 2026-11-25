@@ -21,7 +21,8 @@ const MAX_SCAN_PAGES = 20; // 20,000 signatures back; beyond that settle refuses
 const CONFIRM_POLL_MS = 1000;
 const SEND_BUDGET_MS = 10_000;
 const LATE_SCAN_MS = 10 * 60_000; // admin: stakes this recent may not be in the ledger yet
-const FEE_BPS = 500n; // 5% of the redistributed pot (Crash Cart: 5% built into the multiplier)
+const FEE_BPS = 100n; // 1% of the redistributed pot (Crash Cart: 1% built into the multiplier, CRASH_RTP)
+const CRASH_RTP = 99n; // Crash Cart pays back 99% on average (was 95 before the 1% fee); sent with each result so clients verify old and new rounds
 const CAP_MULT = 5n; // one wallet may stake at most 5 x the top chip per round
 const BATCH = 5; // payouts per transaction
 
@@ -428,9 +429,9 @@ export function playRound(game, bets, seed, ctx) {
     const prize = total - feeOf(total);
     return { outcome: { winner: winner.from, winnerSig: winner.sig, pot: String(total), fee: String(feeOf(total)) }, pays: [{ bet: winner, amount: prize, kind: 'win' }] };
   }
-  // crash: the cart crashes at m100/100; a bet with target t100 <= m100 pays stake * t100 / 100 (RTP about 95%)
+  // crash: the cart crashes at m100/100; a bet with target t100 <= m100 pays stake * t100 / 100 (RTP about CRASH_RTP %)
   const x = n % 1_000_000_000n;
-  let m100 = (95n * 1_000_000_000n) / (1_000_000_000n - x);
+  let m100 = (CRASH_RTP * 1_000_000_000n) / (1_000_000_000n - x);
   if (m100 < 100n) m100 = 100n;
   if (m100 > 1_000_000n) m100 = 1_000_000n;
   const pays = [];
@@ -438,7 +439,7 @@ export function playRound(game, bets, seed, ctx) {
     const t100 = BigInt(bet.choice) * 10n;
     if (t100 <= m100) pays.push({ bet, amount: (bet.amount * t100) / 100n, kind: 'win' });
   }
-  return { outcome: { crash: Number(m100) / 100 }, pays };
+  return { outcome: { crash: Number(m100) / 100, rtp: Number(CRASH_RTP) }, pays };
 }
 
 // ---------- validating stakes ----------
