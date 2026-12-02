@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, levelFromXp, xpForLevel } from '../game/constants';
 import { useCave } from '../game/caveStore';
 import { loadChain } from '../chain/lazy';
+import { needPass, playRename, playWallet } from '../game/play';
 import { TIP_LIMITS, TIP_SKR_MINT, short } from '../chain/light';
 import { announce, joinChat, joinLobby, leaveLobby, LOBBY_EMOTES, publishLobbyMe, useLobby, type LobbyMsg } from '../game/lobby';
 import { saveLobbySpot, takeBootSpot } from '../game/lastSpot';
@@ -29,7 +30,7 @@ import { useName, useRename } from '../game/username';
 import type { LobbyEvent, LobbyPeerView, LobbySnap } from '../engine/lobby';
 import { atlasSource } from '../pixel/atlasSource';
 import LobbyView, { type LobbyRef } from '../pixel/LobbyView';
-import { islandFight, islandGrab, islandJump, islandRide, myLook } from '../pixel/PixelMine';
+import { islandFight, islandGrab, islandJump, islandRide, islandSkill, myLook } from '../pixel/PixelMine';
 import { useIslandRides } from '../game/islandRides';
 import { useArena } from '../game/arena';
 import { BRAWLORE } from './BrawlOre';
@@ -55,6 +56,12 @@ import { TouchZone, useDomZones, zoneEvent } from './zones';
 import type { PixName } from './pixIcons';
 import { GAME_IDS, GAME_META, useArcade, type GameId } from '../game/arcade';
 import { HollowBadge } from './Season';
+import { fireSkill, SKILL_KEYS, useSkillCd, WORLD_CD_MS, WORLD_MOVE, type WorldMove } from '../game/skillWorld';
+import { onRemoteSkill } from '../game/skillFx';
+import { isSkill } from '../game/brawl2/sim';
+import { fightLoadout, useSkills } from '../game/skills';
+import { SKILL_INFO } from '../game/brawl2/specials';
+import { SKILL_ICON } from './SkillShop';
 
 const GAME_SHORT: Record<GameId, string> = { tunnel: 'TUNNEL', pot: 'GOLD RUSH', crash: 'CRASH CART' };
 
@@ -204,6 +211,9 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   const away = arenaOpen || caveOpen || arcadeOpen || marketOpen;
   const awayRef = useRef(away);
   awayRef.current = away;
+  const lobbySkill = useCallback((i: number) => skillAt(i, (m, c) => ref.current?.skill?.(m, c)), []);
+  // other miners' skills: the flourish on them, in our canvas
+  useEffect(() => onRemoteSkill('lobby', (id, k) => { if (isSkill(k)) ref.current?.peerSkill?.(id, WORLD_MOVE[k], SKILL_INFO[k].color); }), []);
   useEffect(() => {
     const f = ref.current?.opts;
     if (typeof f === 'function') f({ top: topH, bottom, left, right, touch, away });
@@ -224,7 +234,9 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= LOBBY_EMOTES.length) useLobby.getState().emote(LOBBY_EMOTES[n - 1]);
+      const sk = skillSlotOf(e.key);
+      if (sk >= 0) lobbySkill(sk);
+      else if (n >= 1 && n <= LOBBY_EMOTES.length) useLobby.getState().emote(LOBBY_EMOTES[n - 1]);
       else if (n === LOBBY_EMOTES.length + 1 || e.key.toLowerCase() === 'v') setDanceOpen((o) => !o);
     };
     window.addEventListener('gali:travel', travel);
@@ -434,6 +446,11 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
           </PixelBox>
         ) : null}
         {danceOpen ? <AuraCard maxWidth={Math.min(620, L.w - 24)} onClose={() => setDanceOpen(false)} onEmote={(e) => useLobby.getState().emote(e)} /> : null}
+        {!L.desktop && !riding ? (
+          <View style={styles.fightRow} pointerEvents="box-none">
+            <TouchSkills group="lobby" onUse={lobbySkill} />
+          </View>
+        ) : null}
         {!L.desktop ? (
           <View style={styles.fightRow} pointerEvents="box-none">
             <TouchZone group="lobby" onPress={() => ref.current?.jump?.()}>
@@ -462,6 +479,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
             <>
               <View style={styles.emoteSep} />
               <EmoteKey icon="jump" label="Jump" kbd="SPC" onPress={() => ref.current?.jump?.()} />
+              {!riding ? <SkillKeys onUse={lobbySkill} /> : null}
               {brawlOn && !riding ? <EmoteKey icon="fist" label="Hit: left click or F" kbd="LMB" onPress={() => ref.current?.attack?.()} /> : null}
               {riding || nearRide ? <EmoteKey icon="cart" label={riding ? 'Get off (E)' : 'Ride (E)'} kbd="E" onPress={() => ref.current?.ride?.()} /> : null}
               {carry && !riding ? <EmoteKey icon="pot" label={carry === 'held' ? 'Throw (T)' : 'Grab (T)'} kbd="T" on={carry === 'held'} onPress={() => ref.current?.grab?.()} /> : null}
@@ -569,7 +587,7 @@ function AuraCard({ maxWidth, onClose, onEmote }: { maxWidth: number; onClose: (
       <View style={styles.auraHead}>
         <PixIcon name="sparkle" size={22} />
         <T v="display" style={{ fontSize: 20, lineHeight: 22, color: COLORS.gold, flex: 1 }}>
-          AURA FARMING
+          EMOTES
         </T>
         <IconBtn onPress={() => onClose()} label="Close" kbd="ESC">
           <PixIcon name="close" size={16} />
@@ -637,7 +655,9 @@ function IslandAuraBar({ left, right, bottom }: { left: number; right: number; b
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= LOBBY_EMOTES.length) islandEmote(LOBBY_EMOTES[n - 1]);
+      const sk = skillSlotOf(e.key);
+      if (sk >= 0) skillAt(sk, islandSkill);
+      else if (n >= 1 && n <= LOBBY_EMOTES.length) islandEmote(LOBBY_EMOTES[n - 1]);
       else if (n === LOBBY_EMOTES.length + 1 || e.key.toLowerCase() === 'v') setOpen((o) => !o);
       else if (e.key === 'Escape') setOpen(false);
     };
@@ -651,6 +671,7 @@ function IslandAuraBar({ left, right, bottom }: { left: number; right: number; b
         <AuraKey on={Boolean(myDance) || open} dancing={myDance ? DANCES[myDance - 1] : null} onPress={() => setOpen((o) => !o)} />
         <View style={styles.emoteSep} />
         <EmoteKey icon="jump" label="Jump" kbd="SPC" onPress={islandJump} />
+        {!iRiding ? <SkillKeys onUse={(i) => skillAt(i, islandSkill)} /> : null}
         {brawlOn ? <EmoteKey icon="fist" label="Hit: left click or F" kbd="LMB" onPress={islandFight} /> : null}
         {carry && !iRiding ? <EmoteKey icon="pot" label={carry === 'held' ? 'Throw (T)' : 'Grab (T)'} kbd="T" on={carry === 'held'} onPress={islandGrab} /> : null}
         {iRiding || iNear ? <EmoteKey icon="cart" label={iRiding ? 'Get off (E)' : 'Ride (E)'} kbd="E" on={iRiding} onPress={islandRide} /> : null}
@@ -663,25 +684,107 @@ function IslandAuraBar({ left, right, bottom }: { left: number; right: number; b
 /** The bar's one button: dances and emotes live behind it. */
 function AuraKey({ on, dancing, onPress }: { on: boolean; dancing: string | null; onPress: () => void }) {
   return (
-    <Pressable onPressIn={onPress} accessibilityRole="button" accessibilityLabel="Aura farming: dances and emotes">
-      {(st) => {
-        const { hovered, pressed } = st as { hovered?: boolean; pressed: boolean };
+    <Tip text={dancing ? `Emotes (V). Dancing: ${dancing}` : 'Emotes: dances and reactions (V)'} side="top" width={190}>
+      <Pressable onPressIn={onPress} accessibilityRole="button" accessibilityLabel="Emotes: dances and reactions">
+        {(st) => {
+          const { hovered, pressed } = st as { hovered?: boolean; pressed: boolean };
+          return (
+            <PixelBox fill={on ? 'rgba(255,201,60,0.22)' : hovered ? '#22346a' : '#0e1838'} hi={on ? COLORS.gold : '#2d4282'} lo="#04060f" style={[styles.emote, { transform: [{ translateY: pressed ? U : hovered ? -U : 0 }] }]}>
+              <PixIcon name={dancing ? 'dance' : 'sparkle'} size={30} />
+              <Kbd k="V" style={styles.emoteKbd} />
+            </PixelBox>
+          );
+        }}
+      </Pressable>
+    </Tip>
+  );
+}
+
+/** Q, R or X: your three Fight Club skills, out in the world (game/skillWorld.ts). -1 for any other key. */
+function skillSlotOf(key: string): number {
+  return SKILL_KEYS.indexOf(key.toUpperCase() as (typeof SKILL_KEYS)[number]);
+}
+function skillAt(slot: number, play: (move: WorldMove, color: string) => void) {
+  const r = fireSkill(slot);
+  if (r) play(r.move, r.color);
+}
+
+/** Phones: your skills as big thumb buttons (lobby and ORE Island), the seconds left while one recharges. */
+function TouchSkills({ group, onUse }: { group: 'lobby' | 'island'; onUse: (slot: number) => void }) {
+  useSkills((s) => s.loadout);
+  useSkills((s) => s.owned);
+  const until = useSkillCd((s) => s.until);
+  const [, tick] = useState(0);
+  const busy = until.some((u) => u > Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => tick((t) => t + 1), 250);
+    return () => clearInterval(id);
+  }, [busy]);
+  const lo = fightLoadout();
+  if (!lo.some(Boolean)) return null;
+  return (
+    <>
+      {lo.map((k, i) => {
+        if (!k) return null;
+        const left = Math.max(0, until[i] - Date.now());
+        const info = SKILL_INFO[k];
         return (
-          <PixelBox fill={on ? 'rgba(255,201,60,0.22)' : hovered ? '#22346a' : '#0e1838'} hi={on ? COLORS.gold : '#2d4282'} lo="#04060f" style={[styles.auraKey, { transform: [{ translateY: pressed ? U : hovered ? -U : 0 }] }]}>
-            <PixIcon name="sparkle" size={26} />
-            <View>
-              <T v="display" style={{ fontSize: 16, lineHeight: 17, color: COLORS.gold, letterSpacing: 0.5 }}>
-                AURA FARMING
-              </T>
-              <T v="label" style={{ fontSize: 10 }}>
-                {dancing ? `DANCING: ${dancing}` : 'DANCES · EMOTES'}
-              </T>
-            </View>
-            <Kbd k="V" style={styles.emoteKbd} />
-          </PixelBox>
+          <TouchZone key={i} group={group} onPress={() => onUse(i)}>
+            {() => <MapButton instant tone={left ? 'dark' : 'gold'} label={left ? `${Math.ceil(left / 1000)}s` : info.name.split(' ')[0]} icon={<PixIcon name={SKILL_ICON[k]} size={20} />} accessibilityLabel={`Skill ${info.name}${left ? `, ready in ${Math.ceil(left / 1000)} seconds` : ''}`} onPress={() => onUse(i)} />}
+          </TouchZone>
         );
-      }}
-    </Pressable>
+      })}
+    </>
+  );
+}
+
+/** The bar's three skill keys: the skill's icon in its colour, dimmed with the seconds left while it recharges. */
+function SkillKeys({ onUse }: { onUse: (slot: number) => void }) {
+  useSkills((s) => s.loadout);
+  useSkills((s) => s.owned);
+  const until = useSkillCd((s) => s.until);
+  const [, tick] = useState(0);
+  const busy = until.some((u) => u > Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => tick((t) => t + 1), 250);
+    return () => clearInterval(id);
+  }, [busy]);
+  const lo = fightLoadout();
+  if (!lo.some(Boolean)) return null;
+  return (
+    <>
+      <View style={styles.emoteSep} />
+      {lo.map((k, i) => {
+        if (!k) return null;
+        const left = Math.max(0, until[i] - Date.now());
+        const info = SKILL_INFO[k];
+        return (
+          <Tip key={i} text={`${info.name}: ${info.line} (${SKILL_KEYS[i]})`} side="top" width={200}>
+            <Pressable onPressIn={() => onUse(i)} accessibilityRole="button" accessibilityLabel={`Skill ${info.name}, key ${SKILL_KEYS[i]}${left ? `, ready in ${Math.ceil(left / 1000)} seconds` : ''}`}>
+              {(st) => {
+                const { hovered, pressed } = st as { hovered?: boolean; pressed: boolean };
+                return (
+                  <PixelBox fill={hovered && !left ? '#22346a' : '#0e1838'} hi={left ? '#2d4282' : info.color} lo="#04060f" style={[styles.emote, { transform: [{ translateY: pressed ? U : hovered ? -U : 0 }] }]}>
+                    <View style={{ opacity: left ? 0.35 : 1 }}>
+                      <PixIcon name={SKILL_ICON[k]} size={30} />
+                    </View>
+                    {left ? (
+                      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+                        <T v="display" style={{ fontSize: 20, color: '#fff' }}>{Math.ceil(left / 1000)}</T>
+                      </View>
+                    ) : null}
+                    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: info.color, opacity: left ? 0.25 : 1, transform: [{ scaleX: left ? 1 - left / WORLD_CD_MS : 1 }] }} />
+                    <Kbd k={SKILL_KEYS[i]} style={styles.emoteKbd} />
+                  </PixelBox>
+                );
+              }}
+            </Pressable>
+          </Tip>
+        );
+      })}
+    </>
   );
 }
 
@@ -739,8 +842,8 @@ const HOWTO: { icon: PixName; title: string; body: string }[] = [
   { icon: 'fire', title: 'Autopilot', body: 'On the island, open MINE, then PRO, and set Rounds above 1. One approval funds ORE automation, and your rounds deploy by themselves even with the app closed. STOP returns the unused SOL.' },
   { icon: 'trophy', title: 'Gali Fightclub', body: 'The mine door west of the plaza. Knock miners out of the ring, 1v1 or free for all, online or against bots. Fill your meter and fire your weapon’s special. Online matches move your Fightclub rank.' },
   { icon: 'pick', title: 'Cave Run', body: 'Walk into the cave in the north west. Dig down, dodge the rocks, and earn XP. It never spends SOL.' },
-  { icon: 'cart', title: 'Mini games', body: 'Three pavilions south of the plaza: Tunnel Collapse, Gold Rush Pot and Crash Cart. Stake ORE or SKR, with a new round every 40 seconds. 5% house fee. 18+ only, stake only what you can afford to lose.' },
-  { icon: 'quest', title: 'Quests and ranks', body: 'QUEST has nine daily quests across the whole game, plus achievements. Claim each one for XP. RANKS shows miners by level, ORE mined on chain and Brawl points, for today, this month, this year or all time. Clans will be available soon.' },
+  { icon: 'cart', title: 'Mini games', body: 'Three pavilions south of the plaza: Tunnel Collapse, Gold Rush Pot and Crash Cart. Stake ORE or SKR, with a new round every 40 seconds. 1% house fee. 18+ only, stake only what you can afford to lose.' },
+  { icon: 'quest', title: 'Quests and ranks', body: 'QUEST has nine daily quests across the whole game, plus achievements. Claim each one for XP. RANKS shows miners by level, ORE mined on chain and Brawl points, for today, this month, this year or all time. Start or join a clan in CLANS.' },
   { icon: 'bag', title: 'Gear Market', body: 'The vending machine in front of the market hall, north east of the plaza. Browse all 555 pieces of gear coming in the first drop. BAG shows the Gali NFTs your wallet holds.' },
   { icon: 'cart', title: 'Carts and scooters', body: 'Mine carts and scooters stand all over the lobby, and anyone can take one. Walk up and press E, or tap RIDE. You roll about twice as fast. Press E again to get off: it stays where you left it for everyone. A hit knocks you off, and you cannot swing while riding.' },
   { icon: 'user', title: 'Profile and wallet', body: 'PROFILE holds your wallet, gear and settings. The power button next to it disconnects your wallet from any screen.' },
@@ -1091,7 +1194,12 @@ export function GlobalHosts() {
   }, []);
   return (
     <>
-      {nameReady && name && renaming ? <NamePrompt first={false} onDone={() => useRename.getState().setOpen(false)} /> : null}
+      {nameReady && name && renaming ? (
+        // its own modal, so it opens above the Profile sheet (a modal too) when Change name is tapped there
+        <Modal transparent visible animationType="fade" onRequestClose={() => useRename.getState().setOpen(false)}>
+          <NamePrompt first={false} onDone={() => useRename.getState().setOpen(false)} />
+        </Modal>
+      ) : null}
       {help ? <HowToPlay onClose={() => setHelp(false)} /> : null}
     </>
   );
@@ -1101,14 +1209,54 @@ function NamePrompt({ first, onDone }: { first: boolean; onDone: () => void }) {
   const [v, setV] = useState(useName.getState().name);
   const [err, setErr] = useState('');
   const [sex, setSex] = useState<'m' | 'f'>(useName.getState().sex);
-  const save = () => {
-    if (!cleanName(v)) {
+  const [busy, setBusy] = useState('');
+  /** the server wants 0.1 SOL for this rename (changed in the last 30 days); `next` is when it is free again */
+  const [pay, setPay] = useState<{ lamports: number; next: string | null } | null>(null);
+  const owner = useGame((s) => s.wallet.owner);
+  const finish = (name: string) => {
+    useName.getState().set(name);
+    useName.getState().setSex(sex);
+    onDone();
+  };
+  /** A connected wallet's name lives on the server: renames are free once every 30 days, sooner cost 0.1 SOL. */
+  const rename = async (name: string, sig?: string) => {
+    const r = await playRename(name, sig);
+    if ('ok' in r) return finish(r.name);
+    if ('pay' in r) return setPay({ lamports: r.lamports, next: r.next });
+    setErr(r.error);
+  };
+  const save = async () => {
+    if (busy) return;
+    const name = cleanName(v);
+    if (!name) {
       setErr('Use 2 to 14 letters, numbers, spaces, dots, dashes or underscores.');
       return;
     }
-    useName.getState().set(v);
-    useName.getState().setSex(sex);
-    onDone();
+    // first name, the same name (only the miner changed), or no wallet: nothing for the server to decide
+    if (first || name === useName.getState().name || !owner) return finish(name);
+    setBusy('Saving…');
+    try {
+      const no = await needPass();
+      if (no || playWallet() !== owner) return setErr(no ?? 'Sign in with the connected wallet, then try again.');
+      await rename(name);
+    } finally {
+      setBusy('');
+    }
+  };
+  const payAndRename = async () => {
+    if (busy || !pay || !owner) return;
+    setErr('');
+    setBusy('Waiting for your wallet…');
+    try {
+      const chain = await loadChain();
+      const sig = await chain.payNameChange(pay.lamports, owner);
+      setBusy('Saving…');
+      await rename(cleanName(v), sig);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Payment did not go through.');
+    } finally {
+      setBusy('');
+    }
   };
   return (
     <Scrim>
@@ -1118,8 +1266,9 @@ function NamePrompt({ first, onDone }: { first: boolean; onDone: () => void }) {
           onChangeText={(t) => {
             setV(t);
             setErr('');
+            setPay(null);
           }}
-          onSubmitEditing={save}
+          onSubmitEditing={() => void save()}
           placeholder="Your name"
           placeholderTextColor={COLORS.muted}
           maxLength={14}
@@ -1141,8 +1290,26 @@ function NamePrompt({ first, onDone }: { first: boolean; onDone: () => void }) {
             {err}
           </T>
         ) : null}
-        <Btn kind="gold" label={first ? 'ENTER THE LOBBY' : 'SAVE NAME'} onPress={save} />
-        {!first ? <Btn kind="ghost" small label="Cancel" onPress={onDone} /> : null}
+        {pay ? (
+          <>
+            <T style={{ textAlign: 'center', fontSize: 13, lineHeight: 19 }}>
+              You changed your name in the last 30 days.{pay.next ? ` It is free again on ${new Date(pay.next).toLocaleDateString()}.` : ''} Change it now for {pay.lamports / 1e9} SOL?
+            </T>
+            <Btn kind="gold" label={busy || `PAY ${pay.lamports / 1e9} SOL & RENAME`} disabled={Boolean(busy)} onPress={() => void payAndRename()} />
+          </>
+        ) : (
+          <Btn kind="gold" label={busy || (first ? 'ENTER THE LOBBY' : 'SAVE NAME')} disabled={Boolean(busy)} onPress={() => void save()} />
+        )}
+        {!first ? (
+          <>
+            {!pay ? (
+              <T v="muted" style={{ textAlign: 'center', fontSize: 12 }}>
+                Free once every 30 days. Sooner costs 0.1 SOL.
+              </T>
+            ) : null}
+            <Btn kind="ghost" small label="Cancel" onPress={onDone} />
+          </>
+        ) : null}
       </Window>
     </Scrim>
   );
@@ -1178,6 +1345,11 @@ export function LobbyBack() {
       </View>
       {ch.desktop && !LANDSCAPE_APP ? <IslandAuraBar left={RAIL_W + GUTTER} right={ch.right} bottom={bottom} /> : null}
       {LANDSCAPE_APP ? <FightPad zone="island" small right={ch.right} bottom={bottom + 54} hit={brawlOn} onHit={islandFight} onJump={islandJump} /> : null}
+      {ch.desktop || iRiding ? null : (
+        <View style={[styles.actCol, { right: 12, bottom: bottom + 58 + 62 }]} pointerEvents="box-none">
+          <TouchSkills group="island" onUse={(i) => skillAt(i, islandSkill)} />
+        </View>
+      )}
       {ch.desktop ? null : (
         // phones: the action buttons sit on the right, above CAVE RUN, where a thumb rests
         <View style={[styles.actCol, { right: 12, bottom: bottom + 58 }]} pointerEvents="box-none">

@@ -1,11 +1,20 @@
 /**
- * Pages for what is coming: Clans shows only "will be available soon" until it opens.
- * Also here: the period picker every rank board shares, and the SOON tag.
+ * The Clans page (social only, no money): find, make, join and run a clan of up to 10 miners, ranked by the ORE its
+ * members mine. Server: supabase/functions/clan + supabase/sql/clans.sql.
+ * Also here: the period picker every rank board shares, the SOON tag and the ComingSoon card.
  */
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { COLORS } from '../game/constants';
 import { PERIODS, type Period } from '../game/ranks';
-import { Choice, PixelBox, T } from './kit';
+import { fmtOreAmt } from '../game/pot';
+import { needPass, onPlayPass, playWallet } from '../game/play';
+import { clanAsk, clanList, clanView, type ClanPeriod, type ClanRow, type ClanView } from '../game/clans';
+import { CLAN_LEVEL, CLAN_MAX, clanNameError, clanTagError, cleanClanName, cleanClanTag } from '../game/clanRules';
+import { useGame } from '../game/store';
+import { CLAN_POOL_ON } from '../game/clanPool';
+import { ClanPools, PoolHowTo } from './ClanPool';
+import { Btn, Choice, INPUT, PixelBox, T } from './kit';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 
@@ -51,9 +60,365 @@ export function ComingSoon({ icon, title, line }: { icon: PixName; title: string
 
 export const ClansSoon = () => <ComingSoon icon="users" title="CLANS" line="Build a clan with your crew or join one, level it up together and climb the clan ranks." />;
 
+const SOL = '#14f195';
+const NAVY = '#070d20';
+const ore = (v: number) => fmtOreAmt(Number(v) || 0);
+
+/** SIGN IN for a connected wallet that has not signed in yet; a line to connect when there is no wallet. */
+function SignInBtn() {
+  const owner = useGame((g) => g.wallet.owner);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!owner) return <T v="muted">Connect your wallet first.</T>;
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    const no = await needPass();
+    setBusy(false);
+    if (no) setErr(no);
+  };
+  return (
+    <View style={{ gap: 8, alignItems: 'center' }}>
+      <Btn kind="gold" label={busy ? 'CHECK YOUR WALLET' : 'SIGN IN WITH WALLET'} disabled={busy} onPress={() => void go()} />
+      <T v="tiny" style={{ color: COLORS.muted, textAlign: 'center' }}>One free signature. No transaction, no fee.</T>
+      {err ? <T style={{ color: COLORS.red, textAlign: 'center' }}>{err}</T> : null}
+    </View>
+  );
+}
+
+/** The real Clans page. */
+export function Clans() {
+  const [wallet, setWallet] = useState(playWallet());
+  const [view, setView] = useState<ClanView | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onPlayPass(setWallet), []);
+  const load = useCallback(async () => {
+    if (!playWallet()) return setView(null);
+    const r = await clanView();
+    if (r.ok) { setView(r); setErr(''); } else setErr(r.error);
+  }, []);
+  useEffect(() => { void load(); }, [load, wallet]);
+  /** Run one action, then reload the page. */
+  const act = useCallback(async (a: Parameters<typeof clanAsk>[0], body: Record<string, unknown> = {}) => {
+    setBusy(true);
+    const r = await clanAsk(a, body);
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return false; }
+    setErr('');
+    await load();
+    return true;
+  }, [load]);
+
+  if (!wallet) {
+    return (
+      <PixelBox fill="rgba(255,201,60,0.08)" hi={COLORS.gold} lo="#04060f" style={styles.soonCard}>
+        <PixIcon name="users" size={48} />
+        <T v="display" style={{ fontSize: 24, lineHeight: 26, color: COLORS.gold }}>CLANS</T>
+        <T style={{ textAlign: 'center' }}>Sign in to make or join a clan.</T>
+        <SignInBtn />
+      </PixelBox>
+    );
+  }
+  if (!view) {
+    return (
+      <View style={{ alignItems: 'center', gap: 10, padding: 24 }}>
+        {err ? <T style={{ color: COLORS.red, textAlign: 'center' }}>{err}</T> : <ActivityIndicator color={COLORS.gold} />}
+        {err ? <Btn small label="TRY AGAIN" onPress={() => void load()} /> : null}
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      {err ? <T style={{ color: COLORS.red }}>{err}</T> : null}
+      {CLAN_POOL_ON ? <PoolHowTo /> : null}
+      {CLAN_POOL_ON ? <ClanPools key={view.clan?.id ?? 0} /> : null}
+      {view.clan ? <MyClan view={view} busy={busy} act={act} /> : <FindClan view={view} busy={busy} act={act} />}
+    </View>
+  );
+}
+
+type ActFn = (a: Parameters<typeof clanAsk>[0], body?: Record<string, unknown>) => Promise<boolean>;
+
+function WeekAll({ period, onPick }: { period: ClanPeriod; onPick: (p: ClanPeriod) => void }) {
+  return (
+    <View style={styles.periods}>
+      <Choice label="THIS WEEK" on={period === 'week'} onPress={() => onPick('week')} />
+      <Choice label="ALL TIME" on={period === 'all'} onPress={() => onPick('all')} />
+    </View>
+  );
+}
+
+function TagChip({ tag }: { tag: string }) {
+  return (
+    <View style={styles.tag}>
+      <T v="display" style={{ fontSize: 13, lineHeight: 14, color: NAVY, letterSpacing: 1 }}>{tag}</T>
+    </View>
+  );
+}
+
+/* ---------- not in a clan: invites, make one, browse and apply ---------- */
+function FindClan({ view, busy, act }: { view: ClanView; busy: boolean; act: ActFn }) {
+  const [period, setPeriod] = useState<ClanPeriod>('week');
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<ClanRow[] | null>(null);
+  const [making, setMaking] = useState(false);
+  const refresh = useCallback(async () => {
+    const r = await clanList(period, q);
+    setRows(r.ok ? r.clans : []);
+  }, [period, q]);
+  useEffect(() => {
+    const t = setTimeout(() => void refresh(), q ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [refresh, q]);
+  const canMake = (view.level ?? 0) >= CLAN_LEVEL;
+  const applied = new Set(view.applied);
+
+  return (
+    <>
+      {view.invites.length ? (
+        <PixelBox fill="rgba(20,241,149,0.08)" hi={SOL} lo="#04060f" style={styles.box}>
+          <T v="display" style={styles.h}>INVITES</T>
+          {view.invites.map((c) => (
+            <View key={c.id} style={styles.row}>
+              <TagChip tag={c.tag} />
+              <T v="bold" style={{ flex: 1 }} numberOfLines={1}>{c.name}</T>
+              <Btn small kind="teal" label="JOIN" disabled={busy} onPress={() => void act('answer', { clan: c.id, yes: true })} />
+              <Btn small kind="ghost" label="NO" disabled={busy} onPress={() => void act('answer', { clan: c.id, yes: false })} />
+            </View>
+          ))}
+        </PixelBox>
+      ) : null}
+
+      {making ? (
+        <MakeClan busy={busy} act={act} onCancel={() => setMaking(false)} />
+      ) : (
+        <PixelBox fill="rgba(255,201,60,0.08)" hi={COLORS.gold} lo="#04060f" style={styles.box}>
+          <T v="display" style={styles.h}>MAKE A CLAN</T>
+          <T v="muted">Up to {CLAN_MAX} miners. {CLAN_POOL_ON ? 'Clans rank by the ORE their pool mines. You need 1 SOL for the pool.' : 'Clans rank by the ORE their members mine.'}</T>
+          <Btn kind="gold" label={canMake ? 'CREATE CLAN' : `REACH LEVEL ${CLAN_LEVEL}`} disabled={!canMake} onPress={() => setMaking(true)} />
+        </PixelBox>
+      )}
+
+      <PixelBox fill={COLORS.bg2} hi={COLORS.teal} lo="#04060f" style={styles.box}>
+        <T v="display" style={styles.h}>CLAN RANKS</T>
+        <WeekAll period={period} onPick={setPeriod} />
+        <TextInput
+          value={q}
+          onChangeText={(s) => setQ(s.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 16))}
+          placeholder="Search name or tag"
+          placeholderTextColor={COLORS.muted}
+          style={INPUT}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {period === 'week' ? <T v="tiny" style={{ color: COLORS.muted }}>Week starts Monday 00:00 UTC.</T> : null}
+        {rows === null ? (
+          <ActivityIndicator color={COLORS.gold} />
+        ) : rows.length === 0 ? (
+          <T v="muted">{q ? 'No clan by that name.' : 'No clans yet. Make the first one.'}</T>
+        ) : (
+          rows.map((c) => {
+            const full = c.members >= CLAN_MAX;
+            const mine = applied.has(c.id);
+            return (
+              <View key={c.id} style={styles.row}>
+                <T v="num" style={styles.rank}>#{c.rank}</T>
+                <TagChip tag={c.tag} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T v="bold" numberOfLines={1}>{c.name}</T>
+                  <T v="tiny" style={{ color: COLORS.muted }}>
+                    {c.members}/{CLAN_MAX} · <T v="tiny" style={{ color: COLORS.gold }}>{ore(c.ore)} ORE</T>
+                  </T>
+                </View>
+                {mine ? (
+                  <Btn small kind="ghost" label="SENT" sub="Tap to take back" disabled={busy} onPress={() => void act('unapply', { clan: c.id })} />
+                ) : (
+                  <Btn small label={full ? 'FULL' : 'APPLY'} disabled={busy || full} onPress={() => void act('apply', { clan: c.id })} />
+                )}
+              </View>
+            );
+          })
+        )}
+      </PixelBox>
+    </>
+  );
+}
+
+function MakeClan({ busy, act, onCancel }: { busy: boolean; act: ActFn; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
+  const [tried, setTried] = useState(false);
+  const nameErr = clanNameError(name);
+  const tagErr = clanTagError(tag);
+  const submit = async () => {
+    setTried(true);
+    if (nameErr || tagErr) return;
+    if (await act('create', { name: cleanClanName(name), tag: cleanClanTag(tag) })) onCancel();
+  };
+  return (
+    <PixelBox fill="rgba(255,201,60,0.08)" hi={COLORS.gold} lo="#04060f" style={styles.box}>
+      <T v="display" style={styles.h}>NEW CLAN</T>
+      <T v="label">NAME</T>
+      <TextInput value={name} onChangeText={(s) => setName(s.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 16))} placeholder="3-16 letters or numbers" placeholderTextColor={COLORS.muted} style={INPUT} autoCorrect={false} />
+      <T v="label">TAG</T>
+      <TextInput value={tag} onChangeText={(s) => setTag(s.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4))} placeholder="2-4, like ORE" placeholderTextColor={COLORS.muted} style={INPUT} autoCapitalize="characters" autoCorrect={false} />
+      {tried && (nameErr || tagErr) ? <T style={{ color: COLORS.red }}>{nameErr ?? tagErr}</T> : null}
+      <View style={styles.btnRow}>
+        <Btn kind="gold" label="CREATE" disabled={busy} onPress={() => void submit()} style={{ flex: 1 }} />
+        <Btn kind="ghost" label="CANCEL" disabled={busy} onPress={onCancel} style={{ flex: 1 }} />
+      </View>
+    </PixelBox>
+  );
+}
+
+/** Clan ranks for the Ranks page: read-only, this week or all time. */
+export function ClanBoard() {
+  const [period, setPeriod] = useState<ClanPeriod>('week');
+  const [rows, setRows] = useState<ClanRow[] | null>(null);
+  const [wallet, setWallet] = useState(playWallet());
+  useEffect(() => onPlayPass(setWallet), []);
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    if (wallet) void clanList(period, '').then((r) => live && setRows(r.ok ? r.clans : []));
+    return () => { live = false; };
+  }, [period, wallet]);
+  if (!wallet) return <View style={{ gap: 10, alignItems: 'center' }}><T v="muted">Sign in to see clan ranks.</T><SignInBtn /></View>;
+  return (
+    <View style={{ gap: 10 }}>
+      <WeekAll period={period} onPick={setPeriod} />
+      <T v="tiny" style={{ color: COLORS.muted }}>ORE mined by each clan's {CLAN_POOL_ON ? 'pool' : 'members'}{period === 'week' ? ' since Monday 00:00 UTC' : ''}.</T>
+      {rows === null ? <ActivityIndicator color={COLORS.gold} /> : rows.length === 0 ? <T v="muted">No clans yet.</T> : rows.map((c) => (
+        <View key={c.id} style={styles.row}>
+          <T v="num" style={styles.rank}>#{c.rank}</T>
+          <TagChip tag={c.tag} />
+          <T v="bold" style={{ flex: 1 }} numberOfLines={1}>{c.name}</T>
+          <T v="tiny" style={{ color: COLORS.muted }}>{c.members}/{CLAN_MAX}</T>
+          <T v="num" style={{ color: COLORS.gold }}>{ore(c.ore)}</T>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/* ---------- in a clan ---------- */
+function MyClan({ view, busy, act }: { view: ClanView; busy: boolean; act: ActFn }) {
+  const clan = view.clan!;
+  const members = view.members ?? [];
+  const [period, setPeriod] = useState<ClanPeriod>('week');
+  const [invite, setInvite] = useState('');
+  const [sure, setSure] = useState(false);
+  // with the pool on, a clan's ORE is only what its pool mined (gali_clan_board)
+  const [poolOre, setPoolOre] = useState(0);
+  useEffect(() => {
+    if (!CLAN_POOL_ON) return;
+    let live = true;
+    void clanList(period, clan.tag).then((r) => live && r.ok && setPoolOre(Number(r.clans.find((c) => c.id === clan.id)?.ore) || 0));
+    return () => { live = false; };
+  }, [period, clan.id, clan.tag, view]);
+  const total = CLAN_POOL_ON ? poolOre : members.reduce((n, m) => n + (period === 'week' ? m.week : m.total), 0);
+  const rank = period === 'week' ? clan.rankWeek : clan.rankAll;
+  const sorted = [...members].sort((a, b) => (period === 'week' ? b.week - a.week : b.total - a.total));
+  const apps = (view.requests ?? []).filter((r) => r.kind === 'apply');
+  const invited = (view.requests ?? []).filter((r) => r.kind === 'invite');
+  const alone = members.length <= 1;
+
+  return (
+    <>
+      <PixelBox fill="rgba(255,201,60,0.08)" hi={COLORS.gold} lo="#04060f" style={styles.box}>
+        <View style={styles.row}>
+          <TagChip tag={clan.tag} />
+          <T v="display" style={{ fontSize: 24, lineHeight: 26, color: COLORS.gold, flex: 1 }} numberOfLines={1}>{clan.name}</T>
+        </View>
+        <WeekAll period={period} onPick={setPeriod} />
+        <View style={styles.stats}>
+          <Stat label="RANK" value={`#${rank ?? '-'}`} color={COLORS.teal} />
+          <Stat label="ORE" value={ore(total)} color={COLORS.gold} />
+          <Stat label="MEMBERS" value={`${members.length}/${CLAN_MAX}`} color={SOL} />
+        </View>
+        {period === 'week' ? <T v="tiny" style={{ color: COLORS.muted }}>Week starts Monday 00:00 UTC.</T> : null}
+      </PixelBox>
+
+      <PixelBox fill={COLORS.bg2} hi={COLORS.teal} lo="#04060f" style={styles.box}>
+        <T v="display" style={styles.h}>MEMBERS</T>
+        {sorted.map((m) => (
+          <View key={m.wallet} style={styles.row}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T v="bold" numberOfLines={1} style={m.me ? { color: COLORS.teal } : undefined}>
+                {m.name || `${m.wallet.slice(0, 4)}…${m.wallet.slice(-4)}`}{m.owner ? '  ★ OWNER' : ''}
+              </T>
+              <T v="tiny" style={{ color: COLORS.muted }}>Level {m.level}</T>
+            </View>
+            {CLAN_POOL_ON ? null : <T v="num" style={{ color: COLORS.gold }}>{ore(period === 'week' ? m.week : m.total)} ORE</T>}
+            {clan.owner && !m.me ? <Btn small kind="red" label="KICK" disabled={busy} onPress={() => void act('kick', { wallet: m.wallet })} /> : null}
+          </View>
+        ))}
+      </PixelBox>
+
+      {clan.owner ? (
+        <PixelBox fill="rgba(20,241,149,0.06)" hi={SOL} lo="#04060f" style={styles.box}>
+          <T v="display" style={styles.h}>INVITE</T>
+          <View style={styles.btnRow}>
+            <TextInput value={invite} onChangeText={(s) => setInvite(s.slice(0, 24))} placeholder="Gali name" placeholderTextColor={COLORS.muted} style={[INPUT, { flex: 1, minWidth: 0 }]} autoCapitalize="none" autoCorrect={false} />
+            <Btn kind="teal" label="SEND" disabled={busy || !invite.trim() || members.length >= CLAN_MAX} onPress={() => void act('invite', { name: invite.trim() }).then((ok) => ok && setInvite(''))} />
+          </View>
+          {invited.map((r) => (
+            <View key={r.wallet} style={styles.row}>
+              <T style={{ flex: 1 }} numberOfLines={1}>{r.name || r.wallet.slice(0, 6)} <T v="tiny" style={{ color: COLORS.muted }}>invited</T></T>
+              <Btn small kind="ghost" label="CANCEL" disabled={busy} onPress={() => void act('review', { wallet: r.wallet, yes: false })} />
+            </View>
+          ))}
+          <T v="display" style={[styles.h, { marginTop: 6 }]}>REQUESTS</T>
+          {apps.length === 0 ? <T v="muted">No requests right now.</T> : apps.map((r) => (
+            <View key={r.wallet} style={styles.row}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T v="bold" numberOfLines={1}>{r.name || r.wallet.slice(0, 6)}</T>
+                <T v="tiny" style={{ color: COLORS.muted }}>Level {r.level}</T>
+              </View>
+              <Btn small kind="teal" label="OK" disabled={busy || members.length >= CLAN_MAX} onPress={() => void act('review', { wallet: r.wallet, yes: true })} />
+              <Btn small kind="ghost" label="NO" disabled={busy} onPress={() => void act('review', { wallet: r.wallet, yes: false })} />
+            </View>
+          ))}
+        </PixelBox>
+      ) : null}
+
+      {sure ? (
+        <PixelBox fill="rgba(255,77,94,0.08)" hi={COLORS.red} lo="#04060f" style={styles.box}>
+          <T>{clan.owner ? (alone ? 'You are alone, so the clan will be deleted.' : 'The longest member becomes the owner.') : 'Leave this clan?'}</T>
+          <View style={styles.btnRow}>
+            <Btn kind="red" label="LEAVE" disabled={busy} onPress={() => void act('leave').then(() => setSure(false))} style={{ flex: 1 }} />
+            <Btn kind="ghost" label="STAY" disabled={busy} onPress={() => setSure(false)} style={{ flex: 1 }} />
+          </View>
+        </PixelBox>
+      ) : (
+        <Btn kind="ghost" label="LEAVE CLAN" disabled={busy} onPress={() => setSure(true)} />
+      )}
+    </>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={styles.stat}>
+      <T v="tiny" style={{ color: COLORS.muted }}>{label}</T>
+      <T v="display" style={{ fontSize: 20, lineHeight: 22, color }} numberOfLines={1}>{value}</T>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   periods: { flexDirection: 'row', gap: 6 },
   soon: { position: 'absolute', right: 3, top: -6, backgroundColor: COLORS.gold, paddingHorizontal: 4, paddingVertical: 1 },
   soonInline: { backgroundColor: COLORS.gold, paddingHorizontal: 10, paddingVertical: 4 },
   soonCard: { alignItems: 'center', gap: 12, paddingVertical: 36, paddingHorizontal: 20 },
+  box: { gap: 10, padding: 14 },
+  h: { fontSize: 18, lineHeight: 20, color: COLORS.text, letterSpacing: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  btnRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  rank: { width: 34, color: COLORS.teal },
+  tag: { backgroundColor: COLORS.gold, paddingHorizontal: 6, paddingVertical: 3 },
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, minWidth: 0, gap: 2, padding: 8, backgroundColor: 'rgba(7,13,32,0.6)' },
 });

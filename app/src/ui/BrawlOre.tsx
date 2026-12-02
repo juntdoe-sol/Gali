@@ -7,6 +7,11 @@
  * The fight runs in the canvas (pixel/BrawlOreView, engine/brawlore.ts); this screen is the menu around it and
  * the results. It opens where the old arena opened (useArena.open).
  */
+import { useSkills } from '../game/skills';
+import { SKILL_INFO } from '../game/brawl2/specials';
+import { SkillLoadout } from './SkillShop';
+import { useMarket } from '../game/market';
+import { fightLoadout } from '../game/skills';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +34,7 @@ import { atlasSource } from '../pixel/atlasSource';
 import BrawlOreView, { type BrawlOreRef } from '../pixel/BrawlOreView';
 import { myLook } from '../pixel/PixelMine';
 import { Btn, Choice, INPUT, T } from './kit';
+import { CupCard } from './CupCard';
 import { MineAnywhere, useMinePanel } from './MineAnywhere';
 import { LANDSCAPE_APP, useLayout } from './layout';
 
@@ -159,7 +165,7 @@ export function BrawlOreScreen() {
     setResult(null);
     setSoloNote(false);
     setStage('fight');
-    ref.current?.begin({ mode: omatch.mode, diff: 'normal', name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp, seed: omatch.seed, net: { role: omatch.host === me ? 'host' : 'guest', me, mid: omatch.mid, host: omatch.host, players: omatch.players } });
+    ref.current?.begin({ mode: omatch.mode, diff: 'normal', name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp, skills: fightLoadout(), seed: omatch.seed, net: { role: omatch.host === me ? 'host' : 'guest', me, mid: omatch.mid, host: omatch.host, players: omatch.players } });
   }, [phase, omatch, stage, name]);
 
   // nobody came: bots instead
@@ -169,20 +175,26 @@ export function BrawlOreScreen() {
     setSoloNote(true);
     setResult(null);
     setStage('fight');
-    ref.current?.begin({ mode: lastQ.current === 'ffa' ? 'ffa' : '1v1', diff: 'normal', name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp });
+    ref.current?.begin({ mode: lastQ.current === 'ffa' ? 'ffa' : '1v1', diff: 'normal', name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp, skills: fightLoadout() });
   }, [solo, stage, name]);
 
+  // every fight starts with picking your three skills (from the ones you own)
+  const [ready, setReady] = useState<(() => void) | null>(null);
   const fight = () => {
     setResult(null);
     setSoloNote(false);
     setStage('fight');
-    ref.current?.begin({ mode, diff, name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp });
+    ref.current?.begin({ mode, diff, name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp, skills: fightLoadout() });
   };
-  const find = (q: Queue, need = 0, made = false) => {
+  const find = async (q: Queue, need = 0, made = false) => {
     lastQ.current = q;
     setResult(null);
     setStage('search');
-    search(q, { name: name || 'Miner', look: myLook(), weapon: 'pick', sp: myWeapon().sp }, useGame.getState().wallet.owner, { need, made });
+    // a skill pass that is missing or nearly out: get a fresh one first, so paid skills count online
+    const pass = useSkills.getState().pass;
+    const owner = useGame.getState().wallet.owner;
+    if (owner && (!pass || pass.exp - Date.now() < 15 * 60_000)) await useSkills.getState().refresh().catch(() => undefined);
+    search(q, { name: name || 'Miner', look: myLook(), weapon: 'pick', sp: myWeapon().sp, sk: fightLoadout().map((k) => k ?? ''), kp: useSkills.getState().pass }, useGame.getState().wallet.owner, { need, made });
   };
   // call out: tell the rivals, make the card; fight now (wait in the room) or later (a reminder at the time)
   const callOut = (rivals: Rival[], n: number, at: number) => {
@@ -218,6 +230,8 @@ export function BrawlOreScreen() {
   }, [open, join]);
   const onEvent = (e: BrawlEvent) => {
     if (e.t === 'sfx') play(SFX[e.name] ?? 'pop');
+    else if (e.t === 'skillSfx') play(`sk_${e.k}` as Sound);
+    else if (e.t === 'hitSfx') play(`hit_${e.k}` as Sound);
     else if (e.t === 'card') setCardUrl(e.url);
     else if (e.t === 'net') sendNet(e.e, e.p);
     else if (e.t === 'end') {
@@ -305,7 +319,9 @@ export function BrawlOreScreen() {
                   </T>
                 )}
               </View>
+              <CupCard signedIn={Boolean(owner)} onPlay={(room) => setReady(() => () => find(`code:${room}`))} />
               <SpecialCard name={wpn.info.name} line={wpn.info.line} item={wpn.item.name} color={wpn.info.color} keyHint={touch ? 'SP button' : 'I or E'} short={short} />
+              <SkillRow touch={touch} />
               <View style={styles.tabs}>
                 <Tab label="FIGHT ONLINE" on={tab === 'online'} onPress={() => setTab('online')} />
                 <Tab label="PRACTICE VS BOTS" on={tab === 'bots'} onPress={() => setTab('bots')} />
@@ -327,17 +343,17 @@ export function BrawlOreScreen() {
                       <Choice key={d} label={l} sub={s} on={diff === d} onPress={() => setDiff(d)} />
                     ))}
                   </View>
-                  <Btn kind="gold" label="FIGHT" onPress={fight} />
+                  <Btn kind="gold" label="FIGHT" onPress={() => setReady(() => fight)} />
                 </>
               ) : (
                 <>
-                  <Btn kind="gold" label="FIND A MATCH" onPress={() => find(mode)} />
+                  <Btn kind="gold" label="FIND A MATCH" onPress={() => setReady(() => () => find(mode))} />
                   <Btn kind="red" label="CALL OUT A MINER" sub="Challenge a Gali miner or a friend on X" onPress={() => setCalling(true)} />
                   <T v="label" style={styles.lbl}>
                     PRIVATE ROOM
                   </T>
                   <View style={[styles.row, { alignItems: 'center' }]}>
-                    <Btn kind="plain" label="NEW ROOM" onPress={() => find(`code:${newCode()}`, 0, true)} style={{ flex: 1 }} />
+                    <Btn kind="plain" label="NEW ROOM" onPress={() => setReady(() => () => find(`code:${newCode()}`, 0, true))} style={{ flex: 1 }} />
                     <TextInput
                       value={code}
                       onChangeText={(t) => setCode(cleanCode(t))}
@@ -348,14 +364,14 @@ export function BrawlOreScreen() {
                       maxLength={4}
                       style={styles.code}
                     />
-                    <Btn kind="plain" label="JOIN" disabled={code.length !== 4} onPress={() => find(`code:${code}`)} />
+                    <Btn kind="plain" label="JOIN" disabled={code.length !== 4} onPress={() => setReady(() => () => find(`code:${code}`))} />
                   </View>
                 </>
               )}
               <T v="muted" style={{ fontSize: 11, textAlign: 'center' }}>
                 {touch
-                  ? 'Left thumb: move. Right: JUMP, LIGHT, HEAVY, DODGE, SP. Hold down + a button to aim down. HEAVY in the air without down flies you up.'
-                  : 'A/D move · W or Space jump · S down · J light · K heavy · L or Shift dodge · I or E special. Heavy in the air flies you up; down + heavy slams.'}
+                  ? 'Left thumb: move. Right: JUMP, LIGHT, HEAVY, DODGE, SP, SKILL. Hold side or down + SKILL for your other skills. HEAVY in the air without down flies you up.'
+                  : 'A/D move · W or Space jump · S down · J light · K heavy · L or Shift dodge · I or E special · U or Q skill (+ A/D or S for the others). Heavy in the air flies you up; down + heavy slams.'}
               </T>
             </StreetCard>
           </ScrollView>
@@ -379,11 +395,35 @@ export function BrawlOreScreen() {
             onClose={() => setCalling(false)}
             onPick={(r, n, at) => {
               setCalling(false);
-              callOut(r, n, at);
+              setReady(() => () => callOut(r, n, at));
             }}
           />
         ) : null}
         {stage === 'called' ? <Called card={cardUrl} onDone={() => setStage('menu')} /> : null}
+        {ready && stage === 'menu' ? (
+          <View style={[styles.centerAbs, { backgroundColor: 'rgba(6,4,12,0.82)' }]}>
+            <StreetCard tone="gold" style={[styles.card, { gap: 10 }]}>
+              <Neon size={26} color={COLORS.gold}>PICK YOUR SKILLS</Neon>
+              <T v="muted" style={{ textAlign: 'center', fontSize: 12 }}>
+                {touch ? 'SKILL, SKILL + side, SKILL + down.' : 'Q or U, with A / D for the side slot, with S for the down slot.'} Each waits 7 seconds after use.
+              </T>
+              <SkillLoadout title="YOUR THREE" compact />
+              <View style={styles.row}>
+                <Btn kind="plain" label="BACK" onPress={() => setReady(null)} style={{ flex: 1 }} />
+                <Btn
+                  kind="gold"
+                  label="FIGHT"
+                  onPress={() => {
+                    const go = ready;
+                    setReady(null);
+                    go();
+                  }}
+                  style={{ flex: 2 }}
+                />
+              </View>
+            </StreetCard>
+          </View>
+        ) : null}
         {stage === 'done' && result ? (
           <View style={styles.centerAbs} pointerEvents="box-none">
             <StreetCard tone={result.place === 1 ? 'gold' : 'pink'} style={styles.card}>
@@ -906,6 +946,28 @@ export function CalloutPopup({ inside = false }: { inside?: boolean }) {
           <Btn kind="plain" label="LATER" onPress={() => useCallout.setState({ incoming: null })} style={{ flex: 1 }} />
         </View>
       </View>
+    </View>
+  );
+}
+
+/** Your three Fight Club skills, and a way to change them (the Bag) or get more (the Market). */
+function SkillRow({ touch }: { touch: boolean }) {
+  const loadout = useSkills((st) => st.loadout);
+  const has = useSkills((st) => st.has);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <T v="tiny" style={{ color: '#ff8ad8', letterSpacing: 1 }}>SKILLS ({touch ? 'SKILL BUTTON' : 'U OR Q'})</T>
+      {loadout.map((k, j) => {
+        const info = k && has(k) ? SKILL_INFO[k] : null;
+        return (
+          <View key={j} style={{ paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: info?.color ?? 'rgba(255,255,255,0.2)' }}>
+            <T v="tiny" style={{ color: info?.color ?? 'rgba(255,255,255,0.4)' }}>{['', '\u2194 ', '\u2193 '][j]}{info?.name ?? 'EMPTY'}</T>
+          </View>
+        );
+      })}
+      <Pressable onPress={() => useMarket.getState().show(undefined, 'skills')} accessibilityRole="button">
+        <T v="tiny" style={{ color: '#ffc93c', textDecorationLine: 'underline' }}>MORE SKILLS</T>
+      </Pressable>
     </View>
   );
 }

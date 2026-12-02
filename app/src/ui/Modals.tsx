@@ -277,10 +277,30 @@ export function WalletPicker() {
                 const { hovered, pressed, focused } = st as { hovered?: boolean; pressed: boolean; focused?: boolean };
                 return (
                   <PixelBox fill={hovered ? '#1d2d5e' : '#0b1430'} hi={hovered ? COLORS.gold : '#2d4282'} lo="#04060f" shadow={pressed ? 0 : 1} style={[styles.walletRow, { transform: [{ translateY: pressed ? U : 0 }] }]}>
-                    {w.icon ? <Image source={{ uri: w.icon }} style={styles.walletIcon} /> : <PixIcon name="wallet" size={32} />}
-                    <T v="display" style={{ fontSize: 22, flex: 1 }}>
-                      {w.name}
-                    </T>
+                    {w.icon ? <Image source={{ uri: w.icon }} style={styles.walletIcon} /> : <PixIcon name={w.name === 'Email' ? 'mail' : 'wallet'} size={32} />}
+                    {w.name === 'Email' ? (
+                      <View style={{ flex: 1 }}>
+                        <T v="display" style={{ fontSize: 22 }}>
+                          Sign in with email
+                        </T>
+                        <T v="muted" style={{ fontSize: 12 }}>
+                          No wallet app? We make you one.
+                        </T>
+                      </View>
+                    ) : w.name === 'Wallet app' ? (
+                      <View style={{ flex: 1 }}>
+                        <T v="display" style={{ fontSize: 22 }}>
+                          Wallet app
+                        </T>
+                        <T v="muted" style={{ fontSize: 12 }}>
+                          Seed Vault, Phantom, Solflare
+                        </T>
+                      </View>
+                    ) : (
+                      <T v="display" style={{ fontSize: 22, flex: 1 }}>
+                        {w.name}
+                      </T>
+                    )}
                     {i < 9 ? <Kbd k={String(i + 1)} /> : null}
                     <T v="display" style={{ fontSize: 20, color: hovered ? COLORS.gold : COLORS.muted }}>
                       {'>'}
@@ -291,6 +311,7 @@ export function WalletPicker() {
               }}
             </Pressable>
           ))}
+          {wallets.length > 0 && wallets.every((w) => w.name === 'Email') ? <NoWallet withEmail /> : null}
           <WalletFeedback />
         </Window>
       </Scrim>
@@ -302,11 +323,11 @@ export function WalletPicker() {
  * No Solana wallet in this browser. Phones have no wallet extensions, so the way in is a wallet app's own
  * browser (Phantom and Solflare open any page there); computers can add an extension and try again.
  */
-function NoWallet() {
+function NoWallet({ withEmail }: { withEmail?: boolean }) {
   const { mouse } = useLayout();
   const connect = useGame((s) => s.connect);
-  const here = typeof window !== 'undefined' && window.location ? window.location.href : 'https://betatest.gali.lol';
-  const ref = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://betatest.gali.lol';
+  const here = typeof window !== 'undefined' && window.location ? window.location.href : 'https://play.gali.lol';
+  const ref = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://play.gali.lol';
   const open = (u: string) => {
     if (typeof window !== 'undefined') window.location.href = u;
   };
@@ -314,9 +335,13 @@ function NoWallet() {
   return (
     <View style={{ gap: 10 }}>
       <T style={{ fontSize: 14, lineHeight: 20 }}>
-        {mouse
-          ? 'This browser has no Solana wallet. Add the Phantom, Solflare or Jupiter extension, then try again.'
-          : 'Phone browsers have no Solana wallet. Open Gali inside your wallet app instead: it has its own browser.'}
+        {withEmail
+          ? mouse
+            ? 'Have a Solana wallet? Add the Phantom, Solflare or Jupiter extension, then try again.'
+            : 'Have a wallet app? Open Gali inside it instead: it has its own browser.'
+          : mouse
+            ? 'This browser has no Solana wallet. Add the Phantom, Solflare or Jupiter extension, then try again.'
+            : 'Phone browsers have no Solana wallet. Open Gali inside your wallet app instead: it has its own browser.'}
       </T>
       {mouse ? null : (
         <>
@@ -342,7 +367,7 @@ export function LiveNotice() {
         <Window title="REAL SOL, REAL ROUNDS" onClose={decline} width={LANDSCAPE_APP ? 640 : 460} accent={COLORS.gold}>
           <Bullet icon="ore" text="With a wallet connected you play live rounds on ORE's board on Solana mainnet with real SOL. ORE keeps 1% of every spot, plus 10% more of spots that miss. Only the gold spot mines ORE." />
           <Bullet icon="wallet" text={`Your wallet signs every deploy and every claim, and your SOL goes straight to ORE. Gali adds a ${Number(PLATFORM_FEE_BPS) / 100}% fee on SOL you deploy, paid in the same transaction.`} />
-          <Bullet icon="warn" text="This is a game of chance with real SOL. Only play with SOL you can afford to lose." muted />
+          <Bullet icon="warn" text="Mining uses real SOL. Some rounds return less SOL than you put in." muted />
           <Btn kind="skr" label="Got it · connect wallet" onPress={accept} kbd="ENTER" />
           <EnterKey fn={accept} />
         </Window>
@@ -419,7 +444,7 @@ export function WalletGate() {
             {mouse && desktop ? 'PRESS ENTER TO START' : 'TAP CONNECT TO START'}
           </T>
           <T v="muted" style={{ textAlign: 'center', marginTop: 8, fontSize: 12 }}>
-            Every deploy and claim is signed by your wallet on Solana mainnet. 18+.
+            Every deploy and claim is signed by your wallet on Solana mainnet.
           </T>
         </Frame>
       </ModalCenter>

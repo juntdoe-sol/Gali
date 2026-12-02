@@ -35,6 +35,7 @@ import { createNoopSigner, createSignerFromKeypair, generateSigner, publicKey, s
 import { create, mplCore } from 'npm:@metaplex-foundation/mpl-core@1.10.0';
 import { isWallet, readPass } from '../_shared/pass.ts';
 import { minerAddress } from '../_shared/ore.ts';
+import { scrub } from '../_shared/scrub.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const cors = {
@@ -43,7 +44,7 @@ const cors = {
 };
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 function fail(e: unknown) {
-  console.error('nft', (e as Error)?.message ?? e);
+  console.error('nft', scrub(e));
   return reply(500, { error: 'Something went wrong. Try again.' });
 }
 

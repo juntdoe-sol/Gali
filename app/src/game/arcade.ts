@@ -22,21 +22,21 @@ export const GAME_META: Record<GameId, { name: string; line: string; how: string
   tunnel: {
     name: 'TUNNEL COLLAPSE',
     line: 'Pick a tunnel. One caves in.',
-    how: 'Five tunnels, one cave-in. Miners in the other four tunnels split the stakes of the collapsed one, minus the 5% house fee. Nobody in the collapsed tunnel, or everyone in it: everyone is refunded.',
+    how: 'Five tunnels, one cave-in. Miners in the other four tunnels split the stakes of the collapsed one, minus a 1% house fee. Nobody in the collapsed tunnel, or everyone in it: everyone is refunded.',
     color: '#ff9a3d',
     icon: '⛏',
   },
   pot: {
     name: 'GOLD RUSH POT',
     line: 'Buy in. One miner strikes gold.',
-    how: 'Every stake buys tickets in the pot. One ticket is drawn and its miner takes the whole pot minus the 5% house fee. More tickets, better odds. A pot with one player is refunded.',
+    how: 'Every stake buys tickets in the pot. One ticket is drawn and its miner takes the whole pot minus a 1% house fee. More tickets, better odds. A pot with one player is refunded.',
     color: '#ffcf4a',
     icon: '💰',
   },
   crash: {
     name: 'CRASH CART',
     line: 'Pick a cash-out. Beat the crash.',
-    how: 'A minecart climbs and crashes at a random multiplier. Pick your cash-out before the round: if the cart reaches it, you win your stake times the cash-out. If it crashes first, the stake is lost. 5% house edge.',
+    how: 'A minecart climbs and crashes at a random multiplier. Pick your cash-out before the round: if the cart reaches it, you win your stake times the cash-out. If it crashes first, the stake is lost. 1% house edge (99% paid back on average).',
     color: '#3de0c8',
     icon: '🛒',
   },
@@ -80,7 +80,7 @@ export interface RoundResult {
   commit: string;
   secret: string;
   seed: string;
-  outcome: { collapsed?: number; pool?: string[]; winner?: string; pot?: string; crash?: number; void?: string; none?: boolean; fee?: string };
+  outcome: { collapsed?: number; pool?: string[]; winner?: string; pot?: string; crash?: number; rtp?: number; void?: string; none?: boolean; fee?: string };
   bets: { who: string; short: string; sig: string; amount: string; choice: number }[];
   pays: { who: string; short: string; amount: string; kind: 'win' | 'refund'; sig: string }[];
   /** what this wallet staked and got back, in token units */

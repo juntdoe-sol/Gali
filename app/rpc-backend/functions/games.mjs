@@ -21,8 +21,9 @@ const MAX_SCAN_PAGES = 20; // 20,000 signatures back; beyond that settle refuses
 const CONFIRM_POLL_MS = 1000;
 const SEND_BUDGET_MS = 10_000;
 const LATE_SCAN_MS = 10 * 60_000; // admin: stakes this recent may not be in the ledger yet
-const FEE_BPS = 500n; // 5% of the redistributed pot (Crash Cart: 5% built into the multiplier)
-const CAP_MULT = 5n; // one wallet may stake at most 5 x the top chip per round
+const FEE_BPS = 100n; // 1% of the redistributed pot (Crash Cart: 1% built into the multiplier, CRASH_RTP)
+const CRASH_RTP = 99n; // Crash Cart pays back 99% on average (was 95 before the 1% fee); sent with each result so clients verify old and new rounds
+const CAP_MULT = 2n; // one wallet may stake at most 2 x the top chip per round (about $10)
 const BATCH = 5; // payouts per transaction
 
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
@@ -36,8 +37,8 @@ const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
 export const TOKENS = {
-  o: { id: 'ore', mint: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', chips: ['0.01', '0.05', '0.1'] },
-  s: { id: 'skr', mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', chips: ['10', '50', '100'] },
+  o: { id: 'ore', mint: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', chips: ['0.013', '0.032', '0.064'] },
+  s: { id: 'skr', mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', chips: ['100', '250', '500'] },
 };
 export const GAMES = { t: 'tunnel', p: 'pot', c: 'crash' };
 const GAME_KEY = { tunnel: 't', pot: 'p', crash: 'c' };
@@ -181,6 +182,8 @@ function providers(env) {
   const list = [];
   const hk = env?.HELIUS_RPC_KEY;
   if (typeof hk === 'string' && hk && hk.length <= 256) list.push(`https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(hk)}`);
+  const hk2 = env?.HELIUS_RPC_KEY_2; // a second Helius account as the backup path
+  if (typeof hk2 === 'string' && hk2 && hk2.length <= 256 && hk2 !== hk) list.push(`https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(hk2)}`);
   const ak = env?.ALCHEMY_RPC_KEY;
   if (typeof ak === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(ak)) list.push(`https://solana-mainnet.g.alchemy.com/v2/${ak}`);
   return list;
@@ -426,9 +429,9 @@ export function playRound(game, bets, seed, ctx) {
     const prize = total - feeOf(total);
     return { outcome: { winner: winner.from, winnerSig: winner.sig, pot: String(total), fee: String(feeOf(total)) }, pays: [{ bet: winner, amount: prize, kind: 'win' }] };
   }
-  // crash: the cart crashes at m100/100; a bet with target t100 <= m100 pays stake * t100 / 100 (RTP about 95%)
+  // crash: the cart crashes at m100/100; a bet with target t100 <= m100 pays stake * t100 / 100 (RTP about CRASH_RTP %)
   const x = n % 1_000_000_000n;
-  let m100 = (95n * 1_000_000_000n) / (1_000_000_000n - x);
+  let m100 = (CRASH_RTP * 1_000_000_000n) / (1_000_000_000n - x);
   if (m100 < 100n) m100 = 100n;
   if (m100 > 1_000_000n) m100 = 1_000_000n;
   const pays = [];
@@ -436,7 +439,7 @@ export function playRound(game, bets, seed, ctx) {
     const t100 = BigInt(bet.choice) * 10n;
     if (t100 <= m100) pays.push({ bet, amount: (bet.amount * t100) / 100n, kind: 'win' });
   }
-  return { outcome: { crash: Number(m100) / 100 }, pays };
+  return { outcome: { crash: Number(m100) / 100, rtp: Number(CRASH_RTP) }, pays };
 }
 
 // ---------- validating stakes ----------
@@ -574,11 +577,14 @@ async function sendChildren(env, house, ledger, parent) {
 
 const shortKey = (k) => `${k.slice(0, 4)}…${k.slice(-4)}`;
 const suffix = (n) => n.toString(36);
-const roundKey = (g, t, round) => `${g}${t}${suffix(round)}`;
+/** LEDGER_PREFIX keeps a second house's rounds and transfers apart in the shared ledger (the Cloudflare server
+ *  uses 'cf.'; the old Bounded server used none). Payout labels start with the round key, so they follow it. */
+const prefixOf = (env) => (typeof env?.LEDGER_PREFIX === 'string' && /^[a-z0-9]{1,8}\.$/.test(env.LEDGER_PREFIX) ? env.LEDGER_PREFIX : '');
+const roundKey = (g, t, round, env) => `${prefixOf(env)}${g}${t}${suffix(round)}`;
 
 /** Works out a round's result from finalized chain data and records it, or returns the result already recorded. */
 async function recordRound(env, house, ledger, { g, t, round, now }) {
-  const key = roundKey(g, t, round);
+  const key = roundKey(g, t, round, env);
   const stored = await ledger.getRound(key);
   if (stored) return stored;
   if (now - startOf(round) > MAX_SETTLE_AGE_MS) throw Object.assign(new Error('This round is too old to settle. Ask support for a refund.'), { status: 410 });
@@ -748,7 +754,7 @@ async function sweep(env, house, token, floorUi, ts) {
   if (floor < BigInt(row.floorMin)) throw new Error(`The floor must be at least ${fmt(BigInt(row.floorMin), m.decimals)} ${info.id.toUpperCase()}`);
   const amount = BigInt(row.house) - BigInt(row.owed) - floor;
   if (amount <= 0n) throw new Error('Nothing above the floor to sweep');
-  const label = `sw${t}${suffix(Math.floor(ts / 1000))}`;
+  const label = `${prefixOf(env)}sw${t}${suffix(Math.floor(ts / 1000))}`;
   const ok = await ledger.addSend({ label, token: t, items: [{ to: row.revenueAta, amount: String(amount) }], pre: [{ ata: row.revenueAta, owner: tr.revenue }], memo: `gali1sweep|${t}|${ts}`, need: amount + floor, balance: BigInt(row.house) });
   if (!ok) throw new Error('Nothing above the floor to sweep');
   const r = await sendRecorded(env, house, ledger, label);
@@ -805,7 +811,7 @@ export async function configFor(env, house) {
 
 // Browsers may call the house only from these sites (deployed with --cors passthrough, so this function answers
 // preflight itself). The Android app sends no Origin and is unaffected. ALLOWED_ORIGINS (comma separated) overrides.
-const ORIGINS_DEFAULT = ['https://betatest.gali.lol', 'https://galiisland.bounded.page', 'https://galiadmin.bounded.page', 'https://gali.fun', 'https://www.gali.fun', 'http://localhost:8081'];
+const ORIGINS_DEFAULT = ['https://play.gali.lol', 'https://betatest.gali.lol', 'https://admin.gali.lol', 'https://galiisland.bounded.page', 'https://gali.fun', 'https://www.gali.fun', 'http://localhost:8081'];
 function originsOf(env) {
   const raw = typeof env?.ALLOWED_ORIGINS === 'string' ? env.ALLOWED_ORIGINS : '';
   const list = raw.split(',').map((x) => x.trim().replace(/\/$/, '')).filter((x) => /^https?:\/\/[^\s/]+$/.test(x));

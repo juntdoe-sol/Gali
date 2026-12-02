@@ -43,6 +43,40 @@ export function ticketOk(wallet: string | null, id: string, t: unknown): t is Ti
   return ok;
 }
 
+/** True when Gali's key signed this clan pool's address (supabase/functions/clan signPool). No SOL is sent without it. */
+export function poolAddressOk(clan: number, address: string, sig: unknown): boolean {
+  if (!key || !Number.isSafeInteger(clan) || typeof sig !== 'string' || sig.length > 100) return false;
+  try {
+    return ed25519.verify(unb64(sig), new TextEncoder().encode(`gali-clan-pool|${clan}|${address}`), key);
+  } catch {
+    return false;
+  }
+}
+
+/** A skill pass from the `play` function: the paid skills a wallet owns, signed by the same key. */
+export type SkillPass = { owned: string[]; exp: number; sig: string };
+export const skillPassText = (wallet: string, owned: string[], exp: number) => `gali-skills|${wallet}|${owned.join(',')}|${exp}`;
+const passSeen = new Map<string, boolean>();
+/** True when `p` is a pass from Gali's key for this wallet that has not run out. */
+export function skillPassOk(wallet: string | null | undefined, p: unknown): p is SkillPass {
+  if (!key || !wallet || !p || typeof p !== 'object') return false;
+  const { owned, exp, sig } = p as SkillPass;
+  if (!Array.isArray(owned) || owned.length > 40 || owned.some((k) => typeof k !== 'string' || k.length > 16)) return false;
+  if (!Number.isSafeInteger(exp) || exp < Date.now() || exp > Date.now() + 3 * 3600_000 || typeof sig !== 'string' || sig.length > 100) return false;
+  const text = skillPassText(wallet, owned, exp);
+  const hit = passSeen.get(text + sig);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  try {
+    ok = ed25519.verify(unb64(sig), new TextEncoder().encode(text), key);
+  } catch {
+    ok = false;
+  }
+  if (passSeen.size > 500) passSeen.clear();
+  passSeen.set(text + sig, ok);
+  return ok;
+}
+
 let mine: { id: string; t: Ticket } | null = null;
 let asking: Promise<void> | null = null;
 /** This player's ticket for `id`, fetched (and refreshed 10 minutes before it runs out) when needed. */

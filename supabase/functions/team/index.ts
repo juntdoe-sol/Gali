@@ -1,4 +1,4 @@
-// Gali team space for the admin page (galiadmin.bounded.page).
+// Gali team space for the admin page (admin.gali.lol).
 // A team wallet signs one login message; the reply is a 12-hour session that every other action carries.
 // Team wallets are rows in team_members (role owner or member). Only the owner adds or removes members.
 // Tasks, meetings, bug remarks (beta_bugs from gali.lol/beta) and the activity feed all go through here.
@@ -6,6 +6,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, reply, verify } from '../_shared/solana.ts';
 import { FEE_LOW_LAMPORTS, FEE_WALLET, feeTransfer, SIG_RE } from '../_shared/feeTopup.ts';
+import { scrub } from '../_shared/scrub.ts';
+
+let healthCache: { t: number; body: Record<string, unknown> } | null = null;
 
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db = createClient(Deno.env.get('SUPABASE_URL')!, SERVICE_KEY);
@@ -26,13 +29,18 @@ const ORE_PROGRAM = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 const CORE_PROGRAM = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d';
 const ORE_MINT = 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp';
 const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3';
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+/** The fund wallet: prizes, grants and investment land here; spends leave it after founder approval. */
+const FUND_WALLET = 'GAL1rphsmjzvEqUjNFLiY1a3RmAtsxi1ECZcCAHu5Mz6';
+const FUND_TOKENS = ['USDC', 'SOL', 'ORE', 'SKR'];
+const FOUNDER_ROLES = ['owner', 'admin'];
 const RPC_URL = Deno.env.get('RPC_URL') || Deno.env.get('SOLANA_RPC') || '';
 /** What each role may do beyond the shared team work (tasks, meetings, bugs, reviews, partners, content, health). */
 const CAPS: Record<string, string[]> = {
-  owner: ['members', 'release', 'announce', 'moderate', 'waitlist', 'revenue', 'money'],
-  admin: ['release', 'announce', 'moderate', 'waitlist', 'revenue'],
-  moderator: ['moderate', 'announce'],
-  member: [],
+  owner: ['members', 'release', 'announce', 'moderate', 'waitlist', 'revenue', 'money', 'inbox'],
+  admin: ['release', 'announce', 'moderate', 'waitlist', 'revenue', 'inbox'],
+  moderator: ['moderate', 'announce', 'inbox'],
+  member: ['inbox'],
 };
 const can = (role: string, cap: string) => (CAPS[role] ?? []).includes(cap);
 
@@ -59,15 +67,19 @@ async function sessionMember(session: unknown) {
 }
 
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+const DISCORD_MEDIA = 'https://rckvfpwtdyvvvjqqlffn.supabase.co/storage/v1/object/public/gali-content/discord/';
+const DISCORD_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 const dateOrNull = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
 const short = (w: string) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 const urlOrNull = (v: unknown, re = /^https?:\/\//) => { const u = clean(v, 300); return u && re.test(u) ? u : null; };
 const isoOrNull = (v: unknown) => { if (!v) return null; const d = new Date(String(v)); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
 
 /* ---------- revenue wallet history from chain ---------- */
+/** One Solana RPC call. Gives up after 6 s, and a node's HTML error page becomes a plain error (never the RPC URL). */
 async function rpcCall(method: string, params: unknown[]) {
-  const r = await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  const j = await r.json();
+  const r = await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6000) });
+  const j = await r.json().catch(() => null);
+  if (!j) throw new Error(`RPC ${method} failed (HTTP ${r.status})`);
   if (j.error) throw new Error(j.error.message);
   return j.result;
 }
@@ -108,8 +120,8 @@ async function syncRevenue() {
 }
 /* ---------- team chat, votes, money helpers ---------- */
 const TOKENS = ['SOL', 'ORE', 'SKR'];
-const DECIMALS: Record<string, number> = { SOL: 9, ORE: 11, SKR: 6 };
-const TOKEN_MINT: Record<string, string> = { ORE: ORE_MINT, SKR: SKR_MINT };
+const DECIMALS: Record<string, number> = { SOL: 9, ORE: 11, SKR: 6, USDC: 6 };
+const TOKEN_MINT: Record<string, string> = { ORE: ORE_MINT, SKR: SKR_MINT, USDC: USDC_MINT };
 const round = (n: number, d: number) => Math.floor(n * 10 ** d) / 10 ** d; // always round a cut down, never up
 
 /** Unread counts per thread: 'team' plus one key per member wallet that DMed me. */
@@ -167,6 +179,95 @@ async function revenueBalances() {
   } catch { return null; }
 }
 
+/** Live balances of the fund wallet (SOL, USDC, ORE, SKR; classic and Token-2022 accounts). */
+async function fundBalances() {
+  if (!RPC_URL) return null;
+  try {
+    const progs = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+    const [sol, ...lists] = await Promise.all([
+      rpcCall('getBalance', [FUND_WALLET, { commitment: 'confirmed' }]),
+      ...progs.map((programId) => rpcCall('getTokenAccountsByOwner', [FUND_WALLET, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }])),
+    ]);
+    const out: Record<string, number> = { SOL: Number(sol.value ?? 0) / 1e9, USDC: 0, ORE: 0, SKR: 0 };
+    for (const l of lists) for (const a of l.value ?? []) {
+      const info = a.account?.data?.parsed?.info;
+      for (const t of ['USDC', 'ORE', 'SKR']) if (info?.mint === TOKEN_MINT[t]) out[t] += Number(info.tokenAmount?.uiAmount ?? 0);
+    }
+    return out;
+  } catch { return null; }
+}
+const DEFAULT_RULES = { solo: 200, two: 1000, cats: [] as { k: string; label: string; pct: number; about?: string }[] };
+async function fundRules() {
+  const { data } = await db.from('team_settings').select('value').eq('key', 'fund_rules').maybeSingle();
+  return { ...DEFAULT_RULES, ...((data?.value as object) ?? {}) } as typeof DEFAULT_RULES;
+}
+async function founders() {
+  const { data, error } = await db.from('team_members').select('wallet,name,role').in('role', FOUNDER_ROLES).order('added_at'); // oldest first, so the first owner is "the owner"
+  if (error) throw error;
+  return (data ?? []) as Member[];
+}
+/** Who must approve a spend: under `solo` the owner (another founder when the owner asks), under `two` any 2 founders,
+ *  from `two` up (and anything from the reserve) every founder. Nobody approves their own request. */
+function spendNeed(s: { amount_usd: number | string; category: string; created_by: string }, rules: typeof DEFAULT_RULES, fs: Member[]) {
+  const others = fs.filter((f) => f.wallet !== s.created_by).map((f) => f.wallet);
+  const usd = Number(s.amount_usd);
+  const ownerW = fs.find((f) => f.role === 'owner')?.wallet;
+  if (s.category === 'reserve' || usd >= rules.two) return { tier: 'all', label: 'Every founder', ok: (a: string[]) => others.length > 0 && others.every((w) => a.includes(w)) };
+  if (usd >= rules.solo) { const n = Math.min(2, others.length); return { tier: 'two', label: '2 founders', ok: (a: string[]) => n > 0 && a.filter((w) => others.includes(w)).length >= n }; }
+  if (ownerW && ownerW !== s.created_by) return { tier: 'owner', label: 'The owner', ok: (a: string[]) => a.includes(ownerW) };
+  return { tier: 'one', label: '1 founder', ok: (a: string[]) => a.some((w) => others.includes(w)) };
+}
+/** Did the fund wallet itself send this transaction's money? */
+async function fromFund(sig: string, token: string) {
+  const tx = await rpcCall('getTransaction', [sig, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).catch(() => null);
+  if (!tx) return false;
+  if (token === 'SOL') {
+    const keys: string[] = tx.transaction.message.accountKeys.map((k: any) => (typeof k === 'string' ? k : k.pubkey));
+    const i = keys.indexOf(FUND_WALLET);
+    return i >= 0 && (tx.meta.postBalances[i] ?? 0) < (tx.meta.preBalances[i] ?? 0);
+  }
+  const sum = (list: any[]) => (list ?? []).filter((b) => b.owner === FUND_WALLET && b.mint === TOKEN_MINT[token]).reduce((a, b) => a + Number(b.uiTokenAmount?.uiAmount ?? 0), 0);
+  return sum(tx.meta.postTokenBalances) < sum(tx.meta.preTokenBalances);
+}
+
+/* ---------- books: daily SOL and MYR prices, cached in team_prices ---------- */
+const dayOf = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 10); // Malaysia date
+const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+/** Prices for every day from `from` to `to`: SOL in USD, and MYR per USD. Fetches what is missing, carries the last known
+ *  value over weekends and gaps, and never throws (a failed fetch just leaves values out). */
+async function pricesFor(from: string, to: string) {
+  const out: Record<string, Record<string, number>> = { SOL: {}, MYR: {} };
+  const load = async () => {
+    const { data } = await db.from('team_prices').select('day,sym,value').gte('day', addDay(from, -10)).lte('day', to).limit(10000);
+    for (const r of data ?? []) out[r.sym][r.day] = Number(r.value);
+  };
+  await load();
+  const today = dayOf(new Date().toISOString());
+  const last = to < today ? to : addDay(today, -1);
+  const missing = (sym: string) => { for (let d = from; d <= last; d = addDay(d, 1)) if (out[sym][d] === undefined) return true; return false; };
+  const rows: { day: string; sym: string; value: number }[] = [];
+  if (missing('SOL')) {
+    try {
+      const j = await (await fetch('https://api.kraken.com/0/public/OHLC?pair=SOLUSD&interval=1440')).json();
+      const list = Object.values(j.result ?? {}).find((v) => Array.isArray(v)) as any[] | undefined;
+      for (const c of list ?? []) rows.push({ day: new Date(Number(c[0]) * 1000).toISOString().slice(0, 10), sym: 'SOL', value: Number(c[4]) });
+    } catch (e) { console.error('sol prices', e); }
+  }
+  if (missing('MYR')) {
+    try {
+      const j = await (await fetch(`https://api.frankfurter.dev/v1/${addDay(from, -7)}..${to}?from=USD&to=MYR`)).json();
+      for (const [d, r] of Object.entries(j.rates ?? {})) rows.push({ day: d, sym: 'MYR', value: Number((r as any).MYR) });
+    } catch (e) { console.error('myr rates', e); }
+  }
+  if (rows.length) { await db.from('team_prices').upsert(rows.filter((r) => r.value > 0)); await load(); }
+  // carry the last known value forward (weekends, holidays, today)
+  for (const sym of ['SOL', 'MYR']) {
+    let prev: number | undefined;
+    for (let d = addDay(from, -10); d <= to; d = addDay(d, 1)) { if (out[sym][d] !== undefined) prev = out[sym][d]; else if (prev !== undefined) out[sym][d] = prev; }
+  }
+  return out;
+}
+
 /** Did this transaction land, and did the payee get the token? Best effort: a missing RPC only skips the check. */
 async function checkPayout(sig: string, to: string, token: string, amount: number) {
   if (!RPC_URL) return null;
@@ -202,9 +303,10 @@ async function log(actor: string, kind: string, text: string, ref: string | null
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return reply(405, { error: 'POST only' });
+  let action = '';
   try {
     const body = await req.json();
-    const action = String(body.action ?? '');
+    action = String(body.action ?? '');
 
     if (action === 'login') {
       const wallet = String(body.wallet ?? '');
@@ -224,7 +326,7 @@ Deno.serve(async (req) => {
     if (action === 'tv-agenda') {
       if (!(await tvKeyOk(body.tv_key))) return reply(401, { error: 'Not a known TV.' });
       const now = Date.now();
-      const { data: ownerRow } = await db.from('team_members').select('wallet').eq('role', 'owner').limit(1).maybeSingle();
+      const { data: ownerRow } = await db.from('team_members').select('wallet').eq('role', 'owner').order('added_at').limit(1).maybeSingle();
       const [meetings, tasks] = await Promise.all([
         db.from('team_meetings').select('id,title,starts_at,minutes,meet_url')
           .gte('starts_at', new Date(now - 2 * 3600_000).toISOString())
@@ -247,6 +349,28 @@ Deno.serve(async (req) => {
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return reply(200, { now: new Date().toISOString(), report: data });
+    }
+
+    // Mail to hello@gali.lol, sent here by the gali-mail Cloudflare Email Worker (deploy/gali-mail), which
+    // also forwards every message to Gmail. It carries INBOX_KEY, a secret set on both sides.
+    if (action === 'inbox-in') {
+      const want = Deno.env.get('INBOX_KEY') ?? '';
+      const got = String(body.key ?? '');
+      const sha = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+      if (want.length < 32 || (await sha(got)) !== (await sha(want))) return reply(401, { error: 'Not the mail worker.' });
+      const m = body.mail ?? {};
+      const atts = Array.isArray(m.attachments) ? m.attachments.slice(0, 30).map((a: any) => ({ name: clean(a?.name, 200), type: clean(a?.type, 100), size: Number(a?.size) || 0 })) : [];
+      const row = {
+        message_id: clean(m.message_id, 300) || null,
+        from_addr: clean(m.from_addr, 320), from_name: clean(m.from_name, 200), to_addr: clean(m.to_addr, 320),
+        reply_to: clean(m.reply_to, 320), subject: clean(m.subject, 500), body_text: clean(m.body_text, 100_000),
+        attachments: atts, raw_size: Number(m.raw_size) || 0,
+      };
+      const { error } = row.message_id
+        ? await db.from('team_inbox').upsert(row, { onConflict: 'message_id', ignoreDuplicates: true })
+        : await db.from('team_inbox').insert(row);
+      if (error) throw error;
+      return reply(200, { ok: true });
     }
 
     const me = await sessionMember(body.session);
@@ -273,7 +397,7 @@ Deno.serve(async (req) => {
       // ---------- everything the page needs in one call ----------
       case 'board': {
         const since = new Date(Date.now() - 30 * 864e5).toISOString();
-        const [members, tasks, meetings, bugs, builds, activity, reports, reviews, tvAdmins, allReviews, partners, content, anns] = await Promise.all([
+        const [members, tasks, meetings, bugs, builds, activity, reports, reviews, tvAdmins, allReviews, partners, content, anns, dposts] = await Promise.all([
           db.from('team_members').select('wallet,name,role,added_at,last_seen').order('added_at'),
           db.from('team_tasks').select('*').order('created_at', { ascending: false }).limit(500),
           db.from('team_meetings').select('*').gte('starts_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('starts_at').limit(200),
@@ -287,6 +411,7 @@ Deno.serve(async (req) => {
           db.from('team_partners').select('*').order('updated_at', { ascending: false }),
           db.from('team_content').select('*').order('post_at', { ascending: true, nullsFirst: false }).limit(300),
           db.from('game_announcements').select('*').order('created_at', { ascending: false }).limit(50),
+          db.from('discord_posts').select('*').order('post_at', { ascending: false }).limit(60),
         ]);
         for (const r of [members, tasks, meetings, bugs, builds, activity, reports, reviews, tvAdmins, allReviews, partners, content, anns]) if (r.error) throw r.error;
         // one feed: team actions plus what testers did on gali.lol/beta
@@ -296,12 +421,16 @@ Deno.serve(async (req) => {
           ...reviews.data!.map((r) => ({ at: r.updated_at, actor: null, kind: 'tester-review', text: `${r.username} left a ${r.stars}-star review`, ref: `review:${r.id}` })),
         ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 150);
         const tv = new Set(tvAdmins.data!.map((x) => x.wallet));
-        const [unread, extra] = await Promise.all([unreadFor(me.wallet), boardExtra(me.wallet)]);
+        const [unread, extra, inboxN] = await Promise.all([
+          unreadFor(me.wallet), boardExtra(me.wallet),
+          can(me.role, 'inbox') ? db.from('team_inbox').select('id', { count: 'exact', head: true }).is('read_at', null) : Promise.resolve({ count: 0 }),
+        ]);
         return reply(200, {
-          me: meOut, unread, ...extra,
+          me: meOut, unread, ...extra, inboxUnread: (inboxN as { count: number | null }).count ?? 0,
           members: members.data!.map((m) => ({ ...m, tv: tv.has(m.wallet) })),
           tasks: tasks.data, meetings: meetings.data, bugs: bugs.data, builds: builds.data, feed,
           reviews: allReviews.data, partners: partners.data, content: content.data, announcements: anns.data,
+          discordPosts: dposts.error ? [] : dposts.data,
         });
       }
 
@@ -402,6 +531,28 @@ Deno.serve(async (req) => {
         if (error) throw error;
         await log(me.wallet, 'meeting', `${who} scheduled "${title}"`, `meeting:${data.id}`);
         return reply(200, { meeting: data });
+      }
+      // ---------- auto-fix: approved bugs are picked up by the bug-fix worker on the owner's Mac (~/gali-bugfix) ----------
+      case 'bug-fix-approve': {
+        const no = need('release'); if (no) return no;
+        const id = Number(body.id);
+        if (!Number.isInteger(id)) return reply(400, { error: 'Bad bug id.' });
+        const note = clean(body.note, 600) || null;
+        const { data, error } = await db.from('beta_bugs').update({ fix_status: 'approved', fix_approved_by: me.wallet, fix_approved_at: new Date().toISOString(), fix_note: null, ...(note ? { team_note: note } : {}), updated_at: new Date().toISOString() })
+          .eq('id', id).or('fix_status.is.null,fix_status.in.(failed,cancelled,shipped)').select('id,title').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'This bug is already queued or being fixed.' });
+        await log(me.wallet, 'bug', `${who} approved an auto-fix for bug #${data.id} "${data.title}"`, `bug:${data.id}`);
+        return reply(200, { ok: true });
+      }
+      case 'bug-fix-cancel': {
+        const no = need('release'); if (no) return no;
+        const id = Number(body.id);
+        const { data, error } = await db.from('beta_bugs').update({ fix_status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id).eq('fix_status', 'approved').select('id,title').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'Only a fix that has not started can be cancelled.' });
+        await log(me.wallet, 'bug', `${who} cancelled the auto-fix for bug #${data.id}`, `bug:${data.id}`);
+        return reply(200, { ok: true });
       }
       case 'meeting-delete': {
         const { data, error } = await db.from('team_meetings').delete().eq('id', String(body.id)).select('title').maybeSingle();
@@ -511,6 +662,29 @@ Deno.serve(async (req) => {
         return reply(200, { rows: data });
       }
 
+      // ---------- hello@gali.lol inbox (every team role) ----------
+      case 'inbox': {
+        const no = need('inbox'); if (no) return no;
+        const [list, unread] = await Promise.all([
+          db.from('team_inbox').select('*').order('received_at', { ascending: false }).limit(300),
+          db.from('team_inbox').select('id', { count: 'exact', head: true }).is('read_at', null),
+        ]);
+        if (list.error) throw list.error;
+        const names = Object.fromEntries(((await db.from('team_members').select('wallet,name')).data ?? []).map((x) => [x.wallet, x.name || short(x.wallet)]));
+        return reply(200, { rows: (list.data ?? []).map((r) => ({ ...r, read_by_name: r.read_by ? names[r.read_by] ?? short(r.read_by) : null })), unread: unread.count ?? 0 });
+      }
+      case 'inbox-read': {
+        const no = need('inbox'); if (no) return no;
+        const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 500);
+        if (!ids.length) return reply(400, { error: 'Which email?' });
+        const read = body.read !== false;
+        let q = db.from('team_inbox').update(read ? { read_at: new Date().toISOString(), read_by: me.wallet } : { read_at: null, read_by: null }).in('id', ids);
+        if (read) q = q.is('read_at', null);
+        const { error } = await q;
+        if (error) throw error;
+        return reply(200, { ok: true });
+      }
+
       // ---------- lobby chat moderation ----------
       case 'chat': {
         const no = need('moderate'); if (no) return no;
@@ -541,6 +715,41 @@ Deno.serve(async (req) => {
         return reply(200, { ok: true });
       }
 
+      // ---------- docs notice board (docs.gali.lol #board; written by the board function) ----------
+      case 'ideas': { // every team member can read it
+        const { data: posts, error } = await db.from('board_posts').select('id,author_id,title,body,tag,hidden,created_at').order('created_at', { ascending: false }).limit(500);
+        if (error) throw error;
+        const ids = (posts ?? []).map((p) => p.id);
+        let votes: { post_id: string; value: number }[] = [], replies: { id: string; post_id: string; author_id: string; body: string; created_at: string }[] = [];
+        if (ids.length) {
+          const [v, r] = await Promise.all([
+            db.from('board_votes').select('post_id,value').in('post_id', ids),
+            db.from('board_replies').select('id,post_id,author_id,body,created_at').in('post_id', ids).order('created_at'),
+          ]);
+          if (v.error) throw v.error;
+          if (r.error) throw r.error;
+          votes = v.data ?? []; replies = r.data ?? [];
+        }
+        return reply(200, { posts, votes, replies });
+      }
+      case 'ideas-hide': {
+        const no = need('moderate'); if (no) return no;
+        const id = clean(body.id, 40), hidden = Boolean(body.hidden);
+        const { data, error } = await db.from('board_posts').update({ hidden }).eq('id', id).select('title').single();
+        if (error) throw error;
+        await log(me.wallet, 'moderation', `${who} ${hidden ? 'hid' : 'restored'} the board idea "${data.title}"`);
+        return reply(200, { ok: true });
+      }
+      case 'ideas-delete': {
+        const no = need('moderate'); if (no) return no;
+        const id = clean(body.id, 40), kind = body.kind === 'reply' ? 'board_replies' : 'board_posts';
+        const { data, error } = await db.from(kind).delete().eq('id', id).select(kind === 'board_posts' ? 'title' : 'body').single();
+        if (error) throw error;
+        const what = kind === 'board_posts' ? `the board idea "${(data as { title: string }).title}"` : 'a reply on the board';
+        await log(me.wallet, 'moderation', `${who} deleted ${what}`);
+        return reply(200, { ok: true });
+      }
+
       // ---------- daily bug check (written by the scheduled check into tv_reports) ----------
       case 'bug-reports': { // every team member can see it
         const days = Math.min(Math.max(Number(body.days ?? 14) || 14, 1), 60);
@@ -549,23 +758,86 @@ Deno.serve(async (req) => {
           .gte('created_at', new Date(Date.now() - days * 864e5).toISOString())
           .order('created_at', { ascending: false }).limit(100);
         if (error) throw error;
-        return reply(200, { rows: data });
+        // fixes the team queued from Bug check (bugcheck_fixes), for these reports
+        const ids = (data || []).map((r) => r.id);
+        const fx = ids.length ? await db.from('bugcheck_fixes').select('id,report_id,idx,status,summary,files,requested_by,requested_at,done_at,ship_by,shipped_at').in('report_id', ids) : { data: [], error: null };
+        if (fx.error) throw fx.error;
+        return reply(200, { rows: data, fixes: fx.data });
+      }
+      // ---------- Bug check fixes: queue findings for the bug-fix worker, then ship what it prepared ----------
+      case 'bugcheck-fix': {
+        const no = need('release'); if (no) return no;
+        const reportId = Number(body.report);
+        const idxs = (Array.isArray(body.idx) ? body.idx : [body.idx]).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 50);
+        if (!Number.isInteger(reportId) || !idxs.length) return reply(400, { error: 'Pick a finding to fix.' });
+        const { data: rep, error: re } = await db.from('tv_reports').select('id,details').eq('id', reportId).maybeSingle();
+        if (re) throw re;
+        const findings = Array.isArray(rep?.details?.findings) ? rep.details.findings : null;
+        if (!findings) return reply(400, { error: 'That report has no findings.' });
+        const { data: have, error: he } = await db.from('bugcheck_fixes').select('id,idx,status').eq('report_id', reportId).in('idx', idxs);
+        if (he) throw he;
+        const busy = new Set((have || []).filter((h) => !['failed', 'cancelled'].includes(h.status)).map((h) => h.idx));
+        const rows = idxs.filter((i) => findings[i] && ['new', 'open'].includes(findings[i].status) && !busy.has(i)).map((i) => ({
+          report_id: reportId, idx: i, status: 'queued', requested_by: me.wallet, requested_at: new Date().toISOString(),
+          finding: { text: String(findings[i].text || '').slice(0, 2000), severity: findings[i].severity || null, area: findings[i].area || null, remark: findings[i].remark || null },
+          started_at: null, done_at: null, summary: null, files: null, hashes: null, ship_by: null, ship_at: null, shipped_at: null,
+        }));
+        if (!rows.length) return reply(400, { error: 'Those findings are already queued, fixed or closed.' });
+        const { error } = await db.from('bugcheck_fixes').upsert(rows, { onConflict: 'report_id,idx' });
+        if (error) throw error;
+        await log(me.wallet, 'bug', `${who} asked Claude to fix ${rows.length} bug check ${rows.length === 1 ? 'finding' : 'findings'}`, `bugcheck:${reportId}`);
+        return reply(200, { ok: true, queued: rows.length });
+      }
+      case 'bugcheck-ship': {
+        const no = need('release'); if (no) return no;
+        const id = Number(body.id);
+        const { data, error } = await db.from('bugcheck_fixes').update({ status: 'shipping', ship_by: me.wallet, ship_at: new Date().toISOString(), started_at: null })
+          .eq('id', id).eq('status', 'ready').select('id,report_id,finding').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'Only a prepared fix can be shipped.' });
+        await log(me.wallet, 'bug', `${who} approved shipping a bug check fix: ${String(data.finding?.text || '').slice(0, 80)}`, `bugcheck:${data.report_id}`);
+        return reply(200, { ok: true });
+      }
+      case 'bugcheck-cancel': {
+        const no = need('release'); if (no) return no;
+        const id = Number(body.id);
+        const { data, error } = await db.from('bugcheck_fixes').update({ status: 'cancelled', done_at: new Date().toISOString() })
+          .eq('id', id).in('status', ['queued', 'ready', 'failed']).select('id').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'A fix that is running cannot be cancelled.' });
+        return reply(200, { ok: true });
       }
 
       // ---------- game health ----------
       case 'health': {
+        // 60 s cache per instance; on a slow-database timeout, show the last good answer (marked stale) instead of a 500
+        if (healthCache && Date.now() - healthCache.t < 60_000) return reply(200, healthCache.body);
         const { data, error } = await db.rpc('team_ops_health');
-        if (error) throw error;
-        return reply(200, { health: data, at: new Date().toISOString() });
+        if (error) {
+          if (healthCache) return reply(200, { ...healthCache.body, stale: true });
+          throw error;
+        }
+        healthCache = { t: Date.now(), body: { health: data, at: new Date().toISOString() } };
+        return reply(200, healthCache.body);
       }
 
       // ---------- revenue over time ----------
       case 'revenue': { // every team member can see revenue
         let sync: Record<string, unknown> = {};
-        try { sync = await syncRevenue(); } catch (e) { sync = { error: String((e as Error).message ?? e) }; }
-        const { data, error } = await db.from('team_revenue').select('*').gte('at', new Date(Date.now() - 90 * 864e5).toISOString()).order('at', { ascending: false }).limit(5000);
-        if (error) throw error;
-        return reply(200, { rows: data, sync });
+        try { sync = await syncRevenue(); } catch (e) { sync = { error: scrub(e) }; }
+        const since = new Date(Date.now() - 90 * 864e5).toISOString();
+        const [rv, nugs, cards] = await Promise.all([
+          db.from('team_revenue').select('*').gte('at', since).order('at', { ascending: false }).limit(5000),
+          db.from('gali_nugs_orders').select('id,wallet,pack,nugs,usd,token,amount,paid_at,sig').eq('status', 'paid').gte('paid_at', since).order('paid_at', { ascending: false }).limit(2000),
+          db.from('mining_cards').select('value,owner,paid_token,paid_amount,paid_sig,bought_at,status').gte('bought_at', since).order('bought_at', { ascending: false }).limit(2000),
+        ]);
+        for (const r of [rv, nugs, cards]) if (r.error) throw r.error;
+        // market sales for the page; wallets go out shortened only
+        const market = {
+          nugs: (nugs.data ?? []).map((o) => ({ ...o, wallet: short(o.wallet) })),
+          cards: (cards.data ?? []).map((c) => ({ ...c, owner: short(c.owner) })),
+        };
+        return reply(200, { rows: rv.data, market, sync });
       }
 
       // ---------- AI content: the team asks, Claude makes it on the owner's PC (team_ai_requests) ----------
@@ -668,6 +940,48 @@ Deno.serve(async (req) => {
         const { data, error } = await db.from('game_announcements').delete().eq('id', Number(body.id)).select('text').maybeSingle();
         if (error) throw error;
         if (data) await log(me.wallet, 'announce', `${who} took down "${data.text}"`);
+        return reply(200, { ok: true });
+      }
+
+      // ---------- Discord posts (the gali-discord bot posts them; a future time = event reminder) ----------
+      case 'discord-post-save': {
+        const no = need('announce'); if (no) return no;
+        const text = clean(body.text, 1800);
+        const link = urlOrNull(body.link, /^https:\/\//);
+        // media only from our own Discord upload folder (discord-upload below)
+        const media = typeof body.media_url === 'string' && body.media_url.startsWith(DISCORD_MEDIA) && /^[\w./-]+$/.test(body.media_url.slice(DISCORD_MEDIA.length)) ? body.media_url : null;
+        if (!text && !link && !media) return reply(400, { error: 'Write the post, or add a link, image or video.' });
+        const row = {
+          channel: ['events', 'x'].includes(body.channel) ? body.channel : 'announce', text, ping: body.ping === true,
+          post_at: isoOrNull(body.post_at) ?? new Date().toISOString(),
+          link, media_url: media, media_type: media ? (/\.(mp4|webm|mov)$/i.test(media) ? 'video' : 'image') : null,
+        };
+        const q = body.id
+          ? db.from('discord_posts').update(row).eq('id', Number(body.id)).is('posted_at', null).select('id').maybeSingle()
+          : db.from('discord_posts').insert({ ...row, created_by: me.wallet }).select('id').single();
+        const { data, error } = await q;
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'That post is already on Discord.' });
+        const later = new Date(row.post_at).getTime() > Date.now() + 90e3;
+        await log(me.wallet, 'announce', `${who} ${later ? 'scheduled' : 'posted'} on Discord: "${clean(text, 80)}"`);
+        return reply(200, { ok: true });
+      }
+      case 'discord-upload': { // a signed upload URL for one image or video of a Discord post
+        const no = need('announce'); if (no) return no;
+        const ext = DISCORD_EXT[String(body.type)];
+        if (!ext) return reply(400, { error: 'Use a PNG, JPG, GIF, WebP, MP4, WebM or MOV file.' });
+        if (Number(body.size) > 50 * 1024 * 1024) return reply(400, { error: 'Keep the file under 50 MB.' });
+        const path = `discord/${crypto.randomUUID()}.${ext}`;
+        const up = await db.storage.from('gali-content').createSignedUploadUrl(path);
+        if (up.error) throw up.error;
+        return reply(200, { url: up.data.signedUrl, public: DISCORD_MEDIA + path.slice('discord/'.length) });
+      }
+      case 'discord-post-delete': {
+        const no = need('announce'); if (no) return no;
+        const { data, error } = await db.from('discord_posts').delete().eq('id', Number(body.id)).is('posted_at', null).select('text').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'Already posted. Delete it in Discord.' });
+        await log(me.wallet, 'announce', `${who} cancelled the Discord post "${clean(data.text, 80)}"`);
         return reply(200, { ok: true });
       }
 
@@ -838,13 +1152,13 @@ Deno.serve(async (req) => {
       // ---------- money: split, everyone's cut, withdrawals ----------
       case 'money': {
         let sync: Record<string, unknown> = {};
-        if (body.sync !== false) { try { sync = await syncRevenue(); } catch (e) { sync = { error: String((e as Error).message ?? e) }; } }
+        if (body.sync !== false) { try { sync = await syncRevenue(); } catch (e) { sync = { error: scrub(e) }; } }
         const [earn, split, wd, members, fees, balances] = await Promise.all([
           db.rpc('team_earnings'),
           currentSplit(),
           db.from('team_withdrawals').select('*').order('created_at', { ascending: false }).limit(500),
           db.from('team_members').select('wallet,name,role'),
-          db.from('team_revenue').select('source,sol,ore,skr,at').eq('failed', false).in('source', ['mining', 'arcade', 'nft']),
+          db.from('team_revenue').select('source,sol,ore,skr,at').eq('failed', false).in('source', ['mining', 'arcade', 'nft', 'nugs', 'cards']),
           revenueBalances(),
         ]);
         if (earn.error) throw earn.error;
@@ -857,7 +1171,7 @@ Deno.serve(async (req) => {
           const add = (k: string, t: string, v: number) => { if (v > 0) { totals[k] ??= {}; totals[k][t] = (totals[k][t] ?? 0) + v; } };
           for (const t of TOKENS) {
             const v = Number((r as any)[t.toLowerCase()]) || 0;
-            if (t !== 'SOL' && r.source !== 'arcade') continue;
+            if (t !== 'SOL' && !['arcade', 'nugs', 'cards'].includes(r.source)) continue;
             add('all', t, v); add(r.source, t, v);
             if (new Date(r.at).getTime() > d30) add('d30', t, v);
           }
@@ -945,6 +1259,259 @@ Deno.serve(async (req) => {
         return reply(200, { ok: true });
       }
 
+      // ---------- books: every income and spend in one ledger, valued in USD and MYR ----------
+      case 'books': {
+        const to = dateOrNull(body.to) ?? dayOf(new Date().toISOString());
+        const from = dateOrNull(body.from) ?? `${to.slice(0, 4)}-01-01`;
+        if (from > to) return reply(400, { error: 'The start date is after the end date.' });
+        const [rev, funds, spends, wds, ledger, members] = await Promise.all([
+          db.rpc('team_revenue_daily', { p_from: from, p_to: to }),
+          db.from('team_funds').select('id,name,source,amount,currency,received_on,tx_sig,link').eq('status', 'received').gte('received_on', from).lte('received_on', to),
+          db.from('team_fund_spends').select('id,category,amount_usd,token,token_amount,to_wallet,purpose,paid_at,tx_sig,link').eq('status', 'paid'),
+          db.from('team_withdrawals').select('id,wallet,token,amount,paid_at,tx_sig').eq('status', 'paid'),
+          db.from('team_ledger').select('*').gte('on_date', from).lte('on_date', to).order('on_date', { ascending: false }).limit(5000),
+          db.from('team_members').select('wallet,name'),
+        ]);
+        for (const r of [rev, funds, spends, wds, ledger]) if (r.error) throw r.error;
+        const nm = (w: string) => { const m = (members.data ?? []).find((x) => x.wallet === w); return m?.name || short(w); };
+        const px = await pricesFor(from, to);
+        type Row = { date: string; kind: 'income' | 'expense'; source: string; category: string; description: string; amount: number; currency: string; usd: number | null; myr: number | null; ref: string | null; ledger_id?: number; paid_by?: string };
+        const rows: Row[] = [];
+        const value = (date: string, amount: number, cur: string, fallbackUsd: number | null = null) => {
+          const usd = cur === 'USD' || cur === 'USDC' ? amount : cur === 'SOL' && px.SOL[date] ? amount * px.SOL[date] : cur === 'MYR' && px.MYR[date] ? amount / px.MYR[date] : fallbackUsd;
+          const myr = cur === 'MYR' ? amount : usd !== null && px.MYR[date] ? usd * px.MYR[date] : null;
+          return { usd: usd === null ? null : Math.round(usd * 100) / 100, myr: myr === null ? null : Math.round(myr * 100) / 100 };
+        };
+        const SRC: Record<string, string> = { mining: 'Mining fees', arcade: 'Arcade fees', nft: 'NFT claim fees', nugs: 'NUGS pack sales', cards: 'Mining Card sales' };
+        for (const r of (rev.data ?? []) as any[]) {
+          for (const [t, v] of [['SOL', Number(r.sol)], ['ORE', Number(r.ore)], ['SKR', Number(r.skr)]] as [string, number][]) {
+            if (!(v > 0)) continue;
+            rows.push({ date: r.day, kind: 'income', source: 'Revenue wallet', category: SRC[r.source] ?? r.source, description: `${SRC[r.source] ?? r.source} for the day`, amount: v, currency: t, ...value(r.day, v, t), ref: null });
+          }
+        }
+        for (const f of funds.data ?? []) rows.push({ date: f.received_on, kind: 'income', source: 'Fund wallet', category: 'Prize / grant / investment', description: `${f.name}${f.source ? ` (${f.source})` : ''}`, amount: Number(f.amount), currency: f.currency, ...value(f.received_on, Number(f.amount), f.currency), ref: f.tx_sig ? `tx:${f.tx_sig}` : f.link });
+        for (const sp of spends.data ?? []) {
+          const d = dayOf(sp.paid_at); if (d < from || d > to) continue;
+          rows.push({ date: d, kind: 'expense', source: 'Fund wallet', category: sp.category, description: `${sp.purpose} (to ${short(sp.to_wallet)})`, amount: Number(sp.token_amount), currency: sp.token, ...value(d, Number(sp.token_amount), sp.token, Number(sp.amount_usd)), ref: sp.tx_sig ? `tx:${sp.tx_sig}` : sp.link });
+        }
+        for (const w of wds.data ?? []) {
+          const d = dayOf(w.paid_at); if (d < from || d > to) continue;
+          rows.push({ date: d, kind: 'expense', source: 'Revenue wallet', category: 'Founder payout', description: `Revenue share paid to ${nm(w.wallet)}`, amount: Number(w.amount), currency: w.token, ...value(d, Number(w.amount), w.token), ref: w.tx_sig ? `tx:${w.tx_sig}` : null });
+        }
+        for (const l of ledger.data ?? []) rows.push({ date: l.on_date, kind: l.kind, source: l.paid_by === 'company' ? 'Off chain (company)' : `Off chain (paid by ${nm(l.paid_by)})`, category: l.category, description: l.description, amount: Number(l.amount), currency: l.currency, ...value(l.on_date, Number(l.amount), l.currency), ref: l.receipt, ledger_id: l.id, paid_by: l.paid_by });
+        rows.sort((a, b) => (a.date === b.date ? a.kind.localeCompare(b.kind) : b.date.localeCompare(a.date)));
+        return reply(200, { from, to, rows, ledger: ledger.data ?? [] });
+      }
+      case 'ledger-save': {
+        const description = clean(body.description, 300);
+        if (description.length < 3) return reply(400, { error: 'Say what it was.' });
+        const on_date = dateOrNull(body.on_date);
+        if (!on_date) return reply(400, { error: 'Pick the date.' });
+        const amount = Math.round(Number(body.amount) * 1e6) / 1e6;
+        if (!(amount > 0)) return reply(400, { error: 'Enter the amount.' });
+        const currency = ['MYR', 'USD', 'SOL', 'USDC'].includes(body.currency) ? body.currency : 'MYR';
+        const paid_by = body.paid_by === 'company' || !WALLET_RE.test(String(body.paid_by ?? '')) ? 'company' : String(body.paid_by);
+        const row = { on_date, kind: body.kind === 'income' ? 'income' : 'expense', category: clean(body.category, 60) || 'other', description, amount, currency, paid_by, receipt: urlOrNull(body.receipt) };
+        if (body.id) {
+          const { data: old } = await db.from('team_ledger').select('created_by').eq('id', Number(body.id)).maybeSingle();
+          if (!old) return reply(404, { error: 'No such entry.' });
+          if (!owner && old.created_by !== me.wallet) return reply(403, { error: 'Only the owner or whoever added it can change this entry.' });
+          const { error } = await db.from('team_ledger').update(row).eq('id', Number(body.id));
+          if (error) throw error;
+        } else {
+          const { error } = await db.from('team_ledger').insert({ ...row, created_by: me.wallet });
+          if (error) throw error;
+          await log(me.wallet, 'money', `${who} added ${row.kind === 'income' ? 'income' : 'a bill'} to the books: ${amount} ${currency}, ${description.slice(0, 80)}`);
+        }
+        return reply(200, { ok: true });
+      }
+      case 'ledger-delete': {
+        const { data: old } = await db.from('team_ledger').select('created_by,description').eq('id', Number(body.id)).maybeSingle();
+        if (!old) return reply(404, { error: 'No such entry.' });
+        if (!owner && old.created_by !== me.wallet) return reply(403, { error: 'Only the owner or whoever added it can remove this entry.' });
+        const { error } = await db.from('team_ledger').delete().eq('id', Number(body.id));
+        if (error) throw error;
+        await log(me.wallet, 'money', `${who} removed "${old.description.slice(0, 80)}" from the books`);
+        return reply(200, { ok: true });
+      }
+
+      // ---------- launch checklist: what must be settled before going public ----------
+      case 'launch': {
+        const { data, error } = await db.from('team_launch').select('*').order('sort').order('id');
+        if (error) throw error;
+        return reply(200, { items: data ?? [] });
+      }
+      case 'launch-save': {
+        const title = clean(body.title, 160);
+        if (!title) return reply(400, { error: 'Give the item a title.' });
+        const num = (v: unknown) => (v === '' || v === null || v === undefined || !(Number(v) >= 0) ? null : Math.round(Number(v)));
+        const row = {
+          title, detail: clean(body.detail, 1000),
+          area: ['deadline', 'legal', 'security', 'infra', 'product', 'money', 'marketing'].includes(body.area) ? body.area : 'product',
+          priority: ['must', 'should', 'nice'].includes(body.priority) ? body.priority : 'must',
+          cost_min: num(body.cost_min), cost_max: num(body.cost_max) ?? num(body.cost_min),
+          cost_kind: body.cost_kind === 'month' ? 'month' : 'once', cost_note: clean(body.cost_note, 160),
+          owner: WALLET_RE.test(String(body.owner ?? '')) ? body.owner : null, due_on: dateOrNull(body.due_on), updated_at: new Date().toISOString(),
+        };
+        if (body.id) {
+          const { error } = await db.from('team_launch').update(row).eq('id', Number(body.id));
+          if (error) throw error;
+          await log(me.wallet, 'task', `${who} updated the launch item "${title}"`);
+        } else {
+          const { data: last } = await db.from('team_launch').select('sort').order('sort', { ascending: false }).limit(1).maybeSingle();
+          const { error } = await db.from('team_launch').insert({ ...row, sort: (last?.sort ?? 0) + 10, created_by: me.wallet });
+          if (error) throw error;
+          await log(me.wallet, 'task', `${who} added the launch item "${title}"`);
+        }
+        return reply(200, { ok: true });
+      }
+      case 'launch-toggle': {
+        const done = !!body.done;
+        const { data, error } = await db.from('team_launch').update({ done, done_by: done ? me.wallet : null, done_at: done ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+          .eq('id', Number(body.id)).select('title').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(404, { error: 'No such item.' });
+        await log(me.wallet, 'task', done ? `${who} ticked off "${data.title}" for launch` : `${who} reopened "${data.title}" for launch`);
+        return reply(200, { ok: true });
+      }
+      case 'launch-delete': {
+        if (!owner) return reply(403, { error: 'Only the owner can remove a launch item.' });
+        const { data, error } = await db.from('team_launch').delete().eq('id', Number(body.id)).select('title').maybeSingle();
+        if (error) throw error;
+        if (data) await log(me.wallet, 'task', `${who} removed the launch item "${data.title}"`);
+        return reply(200, { ok: true });
+      }
+
+      // ---------- funds: prizes, grants and investment won, applied for or received ----------
+      case 'funds': {
+        const [funds, spends, rules, fs, balances] = await Promise.all([
+          db.from('team_funds').select('*').order('created_at', { ascending: false }).limit(500),
+          db.from('team_fund_spends').select('*').order('created_at', { ascending: false }).limit(500),
+          fundRules(), founders(), fundBalances(),
+        ]);
+        if (funds.error) throw funds.error;
+        if (spends.error) throw spends.error;
+        const list = (spends.data ?? []).map((x: any) => { const n = spendNeed(x, rules, fs); return { ...x, need: n.label, tier: n.tier }; });
+        return reply(200, { funds: funds.data ?? [], spends: list, rules, founders: fs, balances, fundWallet: FUND_WALLET });
+      }
+      case 'fund-spend-request': {
+        const rules = await fundRules();
+        const category = String(body.category ?? '');
+        if (!rules.cats.some((c) => c.k === category)) return reply(400, { error: 'Pick a budget category.' });
+        const usd = Math.round(Number(body.amount_usd) * 100) / 100;
+        if (!(usd > 0)) return reply(400, { error: 'Enter the cost in USD.' });
+        const token = String(body.token ?? 'USDC').toUpperCase();
+        if (!FUND_TOKENS.includes(token)) return reply(400, { error: 'Pay in USDC, SOL, ORE or SKR.' });
+        const amount = round(Number(body.token_amount), DECIMALS[token]);
+        if (!(amount > 0)) return reply(400, { error: `Enter how much ${token} to send.` });
+        const to = clean(body.to_wallet, 44);
+        if (!WALLET_RE.test(to)) return reply(400, { error: 'That is not a Solana wallet address.' });
+        if (to === FUND_WALLET) return reply(400, { error: 'That is the fund wallet itself.' });
+        const purpose = clean(body.purpose, 600);
+        if (purpose.length < 10) return reply(400, { error: 'Say what it is for (at least a short sentence).' });
+        const { data, error } = await db.from('team_fund_spends').insert({ created_by: me.wallet, category, amount_usd: usd, token, token_amount: amount, to_wallet: to, purpose, link: urlOrNull(body.link) }).select('id').single();
+        if (error) throw error;
+        await log(me.wallet, 'money', `${who} asked the fund for $${usd} (${category}): ${purpose.slice(0, 80)}`, `spend:${data.id}`);
+        return reply(200, { ok: true });
+      }
+      case 'fund-spend-approve':
+      case 'fund-spend-reject': {
+        if (!FOUNDER_ROLES.includes(me.role)) return reply(403, { error: 'Only founders (owner and admins) approve fund spends.' });
+        const { data: sp } = await db.from('team_fund_spends').select('*').eq('id', Number(body.id)).maybeSingle();
+        if (!sp) return reply(404, { error: 'No such request.' });
+        if (sp.status !== 'requested') return reply(400, { error: `This request is already ${sp.status}.` });
+        if (sp.created_by === me.wallet) return reply(400, { error: 'Someone else has to decide on your own request.' });
+        const now = new Date().toISOString();
+        if (action === 'fund-spend-reject') {
+          const { error } = await db.from('team_fund_spends').update({ status: 'rejected', decided_by: me.wallet, decided_at: now, decision_note: clean(body.note, 300) || null }).eq('id', sp.id).eq('status', 'requested');
+          if (error) throw error;
+          await log(me.wallet, 'money', `${who} rejected a fund spend of $${sp.amount_usd}`, `spend:${sp.id}`);
+          return reply(200, { ok: true });
+        }
+        const approvals = (sp.approvals ?? []) as { wallet: string; at: string }[];
+        if (approvals.some((a) => a.wallet === me.wallet)) return reply(400, { error: 'You already approved this.' });
+        approvals.push({ wallet: me.wallet, at: now });
+        const need = spendNeed(sp, await fundRules(), await founders());
+        const done = need.ok(approvals.map((a) => a.wallet));
+        const { error } = await db.from('team_fund_spends').update({ approvals, ...(done ? { status: 'approved', decided_by: me.wallet, decided_at: now } : {}) }).eq('id', sp.id).eq('status', 'requested');
+        if (error) throw error;
+        await log(me.wallet, 'money', done ? `${who} approved a fund spend of $${sp.amount_usd}, ready to pay` : `${who} approved a fund spend of $${sp.amount_usd} (${need.label.toLowerCase()} needed)`, `spend:${sp.id}`);
+        return reply(200, { ok: true, approved: done });
+      }
+      case 'fund-spend-cancel': {
+        const { data, error } = await db.from('team_fund_spends').update({ status: 'cancelled', decided_by: me.wallet, decided_at: new Date().toISOString() })
+          .eq('id', Number(body.id)).eq('created_by', me.wallet).in('status', ['requested', 'approved']).select('amount_usd').maybeSingle();
+        if (error) throw error;
+        if (!data) return reply(400, { error: 'Only your own request, before it is paid, can be cancelled.' });
+        await log(me.wallet, 'money', `${who} cancelled a fund spend of $${data.amount_usd}`);
+        return reply(200, { ok: true });
+      }
+      case 'fund-spend-paid': {
+        if (!FOUNDER_ROLES.includes(me.role)) return reply(403, { error: 'Only founders mark fund spends paid.' });
+        const sig = clean(body.tx_sig, 100);
+        if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(sig)) return reply(400, { error: 'Paste the transaction signature from your wallet, Squads or Solscan.' });
+        const { data: sp } = await db.from('team_fund_spends').select('*').eq('id', Number(body.id)).maybeSingle();
+        if (!sp) return reply(404, { error: 'No such request.' });
+        if (sp.status !== 'approved') return reply(400, { error: sp.status === 'requested' ? 'It still needs approval before it can be paid.' : `This request is ${sp.status}.` });
+        const problem = (await checkPayout(sig, sp.to_wallet, sp.token, Number(sp.token_amount))) ?? (RPC_URL && !(await fromFund(sig, sp.token)) ? 'That transaction did not send from the fund wallet.' : null);
+        if (problem && !body.force) return reply(400, { error: problem, canForce: true });
+        const { error } = await db.from('team_fund_spends').update({ status: 'paid', tx_sig: sig, paid_at: new Date().toISOString(), paid_by: me.wallet }).eq('id', sp.id).eq('status', 'approved');
+        if (error) return reply(400, { error: error.code === '23505' ? 'That transaction is already used for another spend.' : error.message });
+        await log(me.wallet, 'money', `${who} paid a fund spend of $${sp.amount_usd} (${sp.token_amount} ${sp.token})`, `spend:${sp.id}`);
+        return reply(200, { ok: true });
+      }
+      case 'fund-rules-set': {
+        if (!owner) return reply(403, { error: 'Only the owner changes the fund budget and limits.' });
+        const solo = Math.round(Number(body.solo)), two = Math.round(Number(body.two));
+        if (!(solo > 0 && two > solo)) return reply(400, { error: 'The 2-founder limit must be above the owner limit, both above 0.' });
+        const cats = (Array.isArray(body.cats) ? body.cats : []).slice(0, 12).map((c: any) => ({
+          k: clean(c?.k, 24).toLowerCase().replace(/[^a-z0-9_]/g, '') || clean(c?.label, 24).toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+          label: clean(c?.label, 40), pct: Math.round(Number(c?.pct) * 10) / 10, about: clean(c?.about, 120),
+        })).filter((c: any) => c.label && c.k && c.pct >= 0);
+        const sum = cats.reduce((a: number, c: any) => a + c.pct, 0);
+        if (!cats.length || Math.abs(sum - 100) > 0.05) return reply(400, { error: `The categories add up to ${sum}%. Make them 100%.` });
+        const { error } = await db.from('team_settings').upsert({ key: 'fund_rules', value: { solo, two, cats }, updated_at: new Date().toISOString(), updated_by: me.wallet });
+        if (error) throw error;
+        await log(me.wallet, 'money', `${who} changed the fund budget and approval limits`);
+        return reply(200, { ok: true });
+      }
+      case 'fund-save': {
+        const name = clean(body.name, 120);
+        if (!name) return reply(400, { error: 'Give the fund a name.' });
+        const amount = Number(body.amount);
+        if (!(amount >= 0)) return reply(400, { error: 'Enter the amount as a number.' });
+        const status = ['applied', 'won', 'claiming', 'received', 'lost'].includes(body.status) ? body.status : 'won';
+        const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, 30)
+          .map((s: any) => ({ text: clean(s?.text, 200), done: !!s?.done })).filter((s: any) => s.text);
+        const tx = clean(body.tx_sig, 100);
+        const row = {
+          name, source: clean(body.source, 160), kind: ['prize', 'grant', 'investment', 'other'].includes(body.kind) ? body.kind : 'prize',
+          amount, currency: clean(body.currency, 10).toUpperCase() || 'USD', status,
+          expected_on: dateOrNull(body.expected_on), received_on: dateOrNull(body.received_on) ?? (status === 'received' ? new Date().toISOString().slice(0, 10) : null),
+          to_wallet: WALLET_RE.test(String(body.to_wallet ?? '')) ? body.to_wallet : null, tx_sig: tx || null,
+          link: urlOrNull(body.link), notes: clean(body.notes, 2000), steps, updated_at: new Date().toISOString(),
+        };
+        if (body.id) {
+          const { data: before } = await db.from('team_funds').select('status').eq('id', Number(body.id)).maybeSingle();
+          if (!before) return reply(404, { error: 'No such fund.' });
+          const { error } = await db.from('team_funds').update(row).eq('id', Number(body.id));
+          if (error) throw error;
+          await log(me.wallet, 'money', before.status !== status ? `${who} moved the fund ${name} to ${status}` : `${who} updated the fund ${name}`);
+        } else {
+          const { error } = await db.from('team_funds').insert({ ...row, created_by: me.wallet });
+          if (error) throw error;
+          await log(me.wallet, 'money', `${who} added the fund ${name}`);
+        }
+        return reply(200, { ok: true });
+      }
+      case 'fund-delete': {
+        if (!owner) return reply(403, { error: 'Only the owner can remove a fund.' });
+        const { data, error } = await db.from('team_funds').delete().eq('id', Number(body.id)).select('name').maybeSingle();
+        if (error) throw error;
+        if (data) await log(me.wallet, 'money', `${who} removed the fund ${data.name}`);
+        return reply(200, { ok: true });
+      }
+
       // ---------- settings: the admin app APK link ----------
       case 'settings-set': {
         const no = need('release'); if (no) return no;
@@ -1012,10 +1579,69 @@ Deno.serve(async (req) => {
         });
       }
 
+      // ---------- Gali Tester Cup (sql/tester-cup.sql): hosts edit it, draw the bracket, fix a result ----------
+      case 'cup-get': {
+        const { data: ev } = await db.from('cup_events').select('*').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (!ev) return reply(200, { cup: null });
+        const [{ data: entries }, { data: matches }] = await Promise.all([
+          db.from('cup_entries').select('wallet,x_handle,joined_at,seed').eq('event', ev.id).order('joined_at'),
+          db.from('cup_matches').select('*').eq('event', ev.id).order('round').order('slot'),
+        ]);
+        const ws = [...new Set((entries ?? []).map((e) => e.wallet))];
+        const { data: miners } = ws.length ? await db.from('gali_miners').select('wallet,name').in('wallet', ws) : { data: [] };
+        const nm = new Map((miners ?? []).map((m) => [m.wallet, m.name]));
+        const { data: rooms } = await db.rpc('cup_rooms', { p_event: ev.id });
+        return reply(200, { cup: ev, entries: (entries ?? []).map((e) => ({ ...e, name: nm.get(e.wallet) || e.x_handle })), matches: matches ?? [], rooms: rooms ?? {} });
+      }
+      case 'cup-save': {
+        const stop = need('announce'); if (stop) return stop;
+        const id = clean(body.id, 40);
+        const starts = body.starts_at ? new Date(String(body.starts_at)) : null;
+        const { error } = await db.from('cup_events').update({
+          title: clean(body.title, 80) || 'Gali Tester Cup', blurb: clean(body.blurb, 400), prize: clean(body.prize, 120),
+          starts_at: starts && !Number.isNaN(starts.getTime()) ? starts.toISOString() : null,
+        }).eq('id', id);
+        if (error) throw error;
+        await log(me.wallet, 'cup', `${who} edited the cup`);
+        return reply(200, { ok: true });
+      }
+      case 'cup-seed': {
+        const stop = need('announce'); if (stop) return stop;
+        const { data, error } = await db.rpc('cup_seed', { p_event: clean(body.id, 40) });
+        if (error) throw error;
+        if (data !== 'ok') return reply(400, { error: data === 'few' ? 'At least 2 players must sign up first.' : data === 'started' ? 'The bracket is already drawn.' : 'That cup is gone.' });
+        await log(me.wallet, 'cup', `${who} closed sign-ups and drew the cup bracket`);
+        return reply(200, { ok: true });
+      }
+      case 'cup-reopen': {
+        const stop = need('announce'); if (stop) return stop;
+        const id = clean(body.id, 40);
+        await db.from('cup_matches').delete().eq('event', id);
+        await db.from('cup_entries').update({ seed: null }).eq('event', id);
+        const { error } = await db.from('cup_events').update({ status: 'signup', champion: null }).eq('id', id);
+        if (error) throw error;
+        await log(me.wallet, 'cup', `${who} reopened cup sign-ups (bracket cleared)`);
+        return reply(200, { ok: true });
+      }
+      case 'cup-winner': {
+        const stop = need('announce'); if (stop) return stop;
+        const id = clean(body.id, 40), round = Number(body.round), slot = Number(body.slot);
+        const { data: m } = await db.from('cup_matches').select('a,b').eq('event', id).eq('round', round).eq('slot', slot).maybeSingle();
+        if (!m) return reply(404, { error: 'That match is gone.' });
+        const winner = body.side === 'a' ? m.a : body.side === 'b' ? m.b : null;
+        const { data, error } = await db.rpc('cup_set_winner', { p_event: id, p_round: round, p_slot: slot, p_winner: winner, p_by: me.wallet });
+        if (error) throw error;
+        if (data !== 'ok') return reply(400, { error: 'Could not set that winner.' });
+        await log(me.wallet, 'cup', `${who} set a cup result by hand`);
+        return reply(200, { ok: true });
+      }
+
       default:
         return reply(400, { error: 'unknown action' });
     }
   } catch (e) {
-    return reply(500, { error: String((e as Error).message ?? e) });
+    const msg = scrub(e);
+    console.error('team', action || '(no action)', msg); // these used to go unlogged
+    return reply(500, { error: msg });
   }
 });

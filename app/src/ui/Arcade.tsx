@@ -80,7 +80,7 @@ function useVerified(r: RoundResult | undefined) {
       const o = r.outcome;
       if (o.collapsed !== undefined && Number(n % 5n) !== o.collapsed) return false;
       if (o.crash !== undefined) {
-        let m = (95n * 1_000_000_000n) / (1_000_000_000n - (n % 1_000_000_000n));
+        let m = (BigInt(o.rtp ?? 95) * 1_000_000_000n) / (1_000_000_000n - (n % 1_000_000_000n)); // rounds before the 1% fee carry no rtp: 95
         if (m < 100n) m = 100n;
         if (m > 1_000_000n) m = 1_000_000n;
         if (Number(m) / 100 !== o.crash) return false;

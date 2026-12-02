@@ -1,4 +1,5 @@
 import { useBrawl } from '../game/brawl';
+import { PixSwitch } from './PixSwitch';
 import { FEATURE_GALI_PROGRAM } from '../config/features';
 import { useEffect, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -11,7 +12,7 @@ import { isLive, isOnChain, useGame, useLevelXp, usePoints } from '../game/store
 import { chainReady, CLUSTER, oreLive, PROGRAM_ID_STR, short, SKR_MINT_STR, type BoardRound } from '../chain/light';
 import { PERIOD_WORDS, useMinerRanks, type Period } from '../game/ranks';
 import { tierOf, useFcRank } from '../game/brawl2/rank';
-import { ClansSoon, ComingSoon, PeriodPicker } from './Clans';
+import { ClanBoard, Clans, PeriodPicker } from './Clans';
 import { loadBoard, loadChain } from '../chain/lazy';
 import { ADMIN_FEE, fmtOreAmt, fmtSol, POT_FEE, practiceMotherlode, practiceOreMotherlode, simPot, soloMask } from '../game/pot';
 import { Bar, Btn, Card, Choice, FocusRing, Frame, IconBtn, INPUT, Kbd, PixelBox, Pill, T, U } from './kit';
@@ -27,6 +28,11 @@ import { RoundNowList } from './Dock';
 import { MilestoneQuests } from './Milestones';
 import { useNft } from '../game/nft';
 import { useOreHits, type OreHit } from '../game/oreHits';
+import { ReportBugRow } from './ReportBug';
+import { SkillLoadout } from './SkillShop';
+import { InviteFriends } from './InviteFriends';
+import { refreshMarket, useOreStats } from '../game/oreStats';
+import { useName, useRename } from '../game/username';
 
 const ORE_PROGRAM_STR = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 
@@ -53,7 +59,7 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
       {tab === 'bag' && <Inventory />}
       {tab === 'skr' && FEATURE_GALI_PROGRAM && <SkrTab />}
       {tab === 'ranks' && <Ranks />}
-      {tab === 'clans' && <ClansSoon />}
+      {tab === 'clans' && <Clans />}
       {tab === 'me' && <Me />}
     </ScrollView>
   );
@@ -91,19 +97,6 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
 }
 
 /** A pixel on/off switch. */
-function PixSwitch({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label}>
-      {(st) => (
-        <PixelBox fill={value ? '#15809a' : '#050817'} hi={value ? COLORS.teal : '#02040c'} lo={value ? '#0a4250' : '#22356f'} style={styles.switch}>
-          <PixelBox fill={value ? '#ffffff' : '#5f6f95'} hi={value ? '#ffffff' : '#8ea2cc'} lo={value ? '#9aeaff' : '#2d3a5e'} style={[styles.knob, { left: value ? 24 : 4 }]} />
-          {(st as { focused?: boolean }).focused ? <FocusRing /> : null}
-        </PixelBox>
-      )}
-    </Pressable>
-  );
-}
-
 function Quests() {
   const save = useGame((s) => s.save);
   const claim = useGame((s) => s.claimQuest);
@@ -322,8 +315,6 @@ const hitAgo = (iso: string) => {
 /** Every Gali miner's solo wins and motherlode hits, newest first (recorded by the server from ORE's accounts). */
 function BigHits({ owner }: { owner: string | null }) {
   const { hits, status, load } = useOreHits();
-  const [more, setMore] = useState(false);
-  const [moreMine, setMoreMine] = useState(false);
   // one list at a time: your own hits, or every other Gali miner's
   const [view, setView] = useState<'you' | 'all'>('all');
   useEffect(() => {
@@ -337,42 +328,43 @@ function BigHits({ owner }: { owner: string | null }) {
   // your own hits first, then everyone else's
   const mineList = owner ? list.filter((h) => h.wallet === owner) : [];
   const others = list.filter((h) => h.wallet !== owner);
-  const mineShown = moreMine ? mineList : mineList.slice(0, 4);
-  const shown = more ? others : others.slice(0, 8);
+  // every hit at once: the sheet scrolls
+  const mineShown = mineList;
+  const shown = others;
   const who = (h: OreHit) => (h.wallet === owner ? 'You' : h.name || short(h.wallet));
+  // what a hit brought in, in dollars at today's prices: its ORE plus the SOL that came back
+  const market = useOreStats((s) => s.market);
+  useEffect(() => {
+    void refreshMarket();
+  }, []);
+  const usdOf = (h: OreHit) => {
+    if (h.ore === null || !market?.oreUsd) return null;
+    return h.ore * market.oreUsd + (h.solBack ?? 0) * (market.solUsd ?? 0);
+  };
+  const usd = (n: number) => `$${n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2)}`;
   const row = (h: OreHit) => {
             const mine = h.wallet === owner;
             const lodeHit = h.kind === 'motherlode';
             return (
-              <PixelBox key={`${h.roundId}-${h.kind}-${h.wallet}`} fill="rgba(9,14,34,0.9)" hi={mine ? COLORS.gold : lodeHit ? COLORS.teal : '#22356f'} lo="#04060f" style={styles.past}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <PixIcon name={lodeHit ? 'gem' : 'star'} size={18} />
-                  <T v="bold" style={{ flex: 1, color: mine ? COLORS.gold : COLORS.text }} numberOfLines={1}>
+              <PixelBox key={`${h.roundId}-${h.kind}-${h.wallet}`} fill="rgba(9,14,34,0.9)" hi={mine ? COLORS.gold : lodeHit ? COLORS.teal : '#22356f'} lo="#04060f" u={1.5} style={styles.hitRow}>
+                {/* one line: who, what it was worth, the ORE; a second small line with the round and the SOL */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <PixIcon name={lodeHit ? 'gem' : 'star'} size={14} />
+                  <T v="bold" style={{ flex: 1, fontSize: 13, color: mine ? COLORS.gold : COLORS.text }} numberOfLines={1}>
                     {who(h)}
                   </T>
-                  <T v="display" style={{ fontSize: 18, color: lodeHit ? COLORS.teal : COLORS.gold, fontVariant: ['tabular-nums'] }}>
+                  {usdOf(h) !== null ? (
+                    <T v="display" style={{ fontSize: 17, lineHeight: 18, color: COLORS.green, fontVariant: ['tabular-nums'] }}>≈ {usd(usdOf(h)!)}</T>
+                  ) : null}
+                  <T v="display" style={{ fontSize: 15, lineHeight: 18, minWidth: 64, textAlign: 'right', color: lodeHit ? COLORS.teal : COLORS.gold, fontVariant: ['tabular-nums'] }}>
                     {h.ore === null ? '…' : `${fmtOreAmt(h.ore)} ORE`}
                   </T>
                 </View>
-                <T v="muted" style={styles.hitMeta}>
-                  {lodeHit ? `MOTHERLODE${h.share !== null && h.share < 1 ? ` · ${(h.share * 100).toFixed(h.share < 0.01 ? 2 : 1)}% of the gold spot` : ''}` : '★ Solo win'} · #
-                  {(h.roundId % 100000).toLocaleString()} · {h.approx ? '~' : ''}
+                <T v="muted" style={styles.hitMeta} numberOfLines={1}>
+                  {lodeHit ? `Motherlode${h.share !== null && h.share < 1 ? ` ${(h.share * 100).toFixed(h.share < 0.01 ? 2 : 1)}%` : ''}` : 'Solo win'} · #{(h.roundId % 100000).toLocaleString()} · {h.approx ? '~' : ''}
                   {hitAgo(h.at)}
+                  {h.solIn !== null && h.solBack !== null ? ` · ${fmtSol(h.solIn)} → ${h.solExact ? '' : '~'}${fmtSol(h.solBack)} SOL` : ''}
                 </T>
-                {h.solIn !== null && h.solBack !== null ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, marginTop: 4 }}>
-                    <T v="muted" style={{ fontSize: 12 }}>
-                      Deployed <T v="display" style={styles.hitNum}>{fmtSol(h.solIn)} SOL</T>
-                    </T>
-                    <T v="muted" style={{ fontSize: 12 }}>
-                      Back after fees{' '}
-                      <T v="display" style={styles.hitNum}>
-                        {h.solExact ? '' : '~'}
-                        {fmtSol(h.solBack)} SOL
-                      </T>
-                    </T>
-                  </View>
-                ) : null}
               </PixelBox>
             );
           };
@@ -388,7 +380,7 @@ function BigHits({ owner }: { owner: string | null }) {
         </T>
       </View>
       <T v="muted" style={{ marginTop: 4 }}>
-        Every round a Gali miner took the whole ORE on a ★ solo spot, and every motherlode they were on the gold spot for.
+        Every round a Gali miner took the whole ORE on a ★ solo spot, and every motherlode they were on the gold spot for. Dollar amounts: the ORE plus the SOL that came back, at today's prices.
       </T>
       {status === 'loading' && !hits.length ? (
         <T v="muted" style={{ marginTop: 8 }}>
@@ -411,14 +403,12 @@ function BigHits({ owner }: { owner: string | null }) {
               ) : !mineList.length ? (
                 <T v="muted">No big hits for you yet. Take a ★ solo spot and the whole ORE can be yours, or be on the gold spot when a motherlode hits.</T>
               ) : (
-                <View style={{ gap: 6 }}>{mineShown.map(row)}</View>
+                <View style={{ gap: 3 }}>{mineShown.map(row)}</View>
               )}
-              {mineList.length > 4 ? <Btn small label={moreMine ? 'Show fewer' : `Show all ${mineList.length}`} onPress={() => setMoreMine((m) => !m)} /> : null}
             </>
           ) : (
             <>
-              {!others.length ? <T v="muted">Nothing yet. The first solo win shows up here.</T> : <View style={{ gap: 6 }}>{shown.map(row)}</View>}
-              {others.length > 8 ? <Btn small label={more ? 'Show fewer' : `Show all ${others.length}`} onPress={() => setMore((m) => !m)} /> : null}
+              {!others.length ? <T v="muted">Nothing yet. The first solo win shows up here.</T> : <View style={{ gap: 3 }}>{shown.map(row)}</View>}
             </>
           )}
         </>
@@ -593,7 +583,7 @@ function Ranks() {
         ))}
       </View>
       {tab === 'clans' ? (
-        <ComingSoon icon="users" title="CLAN RANKS" line="Clans ranked by the XP their miners earn, today, this month, this year and all time." />
+        <ClanBoard />
       ) : (
         <>
           {tab === 'brawl' ? null : <PeriodPicker period={period} onPick={setPeriod} />}
@@ -745,6 +735,114 @@ function BrawlSwitch() {
   );
 }
 
+/** On web, the player signed in with email (a Privy wallet Gali made for them), not a wallet app. */
+function emailWallet() {
+  if (Platform.OS !== 'web') return false;
+  try {
+    return globalThis.localStorage?.getItem('gali-web-wallet') === 'Email';
+  } catch {
+    return false;
+  }
+}
+
+/** Email wallets have no wallet app, so the full address (to add SOL) and the key export live here. */
+function EmailWalletRow({ owner }: { owner: string }) {
+  const toast = useGame((s) => s.toast);
+  const [send, setSend] = useState(false);
+  const copy = () =>
+    void navigator.clipboard?.writeText(owner).then(
+      () => toast('Wallet address copied', 'good'),
+      () => toast(owner, 'info'),
+    );
+  const exportKey = () =>
+    void loadChain()
+      .then((c) => c.exportEmailWallet())
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : 'Could not open the key window', 'bad'));
+  return (
+    <View style={{ marginTop: 10, gap: 6 }}>
+      <T v="muted">Email wallet. Send SOL to this address to play:</T>
+      <T selectable style={{ fontSize: 12 }}>{owner}</T>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Btn small label="Copy address" onPress={copy} />
+        <Btn small label="Send SOL out" onPress={() => setSend((v) => !v)} />
+        <Btn small kind="ghost" label="Show private key" onPress={exportKey} />
+      </View>
+      {send ? <SendOut owner={owner} onDone={() => setSend(false)} /> : null}
+    </View>
+  );
+}
+
+/** Send SOL from the email wallet to any Solana address: check, then the wallet's own approval. */
+function SendOut({ owner, onDone }: { owner: string; onDone: () => void }) {
+  const sol = useGame((s) => s.wallet.sol);
+  const toast = useGame((s) => s.toast);
+  const refresh = useGame((s) => s.refreshWallet);
+  const [to, setTo] = useState('');
+  const [amt, setAmt] = useState('');
+  const [check, setCheck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  // the network fee stays behind
+  const max = Math.max(0, Math.floor((sol - 0.00001) * 1e9) / 1e9);
+  const n = Number(amt);
+  const addrOk = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to.trim()) && to.trim() !== owner;
+  const ok = addrOk && n > 0 && n <= max;
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const chain = await loadChain();
+      await chain.sendSolOut(to.trim(), Math.round(n * 1e9), owner);
+      toast(`Sent ${n} SOL to ${short(to.trim())}`, 'good');
+      void refresh();
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not send. Try again.');
+      setCheck(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: 6, marginTop: 4 }}>
+      <TextInput value={to} onChangeText={(v) => { setTo(v); setCheck(false); setErr(''); }} placeholder="Solana address to send to" placeholderTextColor={COLORS.muted} autoCapitalize="none" autoCorrect={false} style={[INPUT, { fontSize: 13 }]} />
+      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        <TextInput value={amt} onChangeText={(v) => { setAmt(v.replace(/[^0-9.]/g, '')); setCheck(false); setErr(''); }} placeholder="SOL" placeholderTextColor={COLORS.muted} keyboardType="decimal-pad" style={[INPUT, { flex: 1 }]} />
+        <Btn small label="Max" onPress={() => { setAmt(String(max)); setCheck(false); }} />
+      </View>
+      {to.trim() && !addrOk ? <T style={{ color: COLORS.red, fontSize: 12 }}>{to.trim() === owner ? 'That is this wallet.' : 'That is not a Solana address.'}</T> : null}
+      {n > max ? <T style={{ color: COLORS.red, fontSize: 12 }}>You have {max} SOL to send.</T> : null}
+      {err ? <T style={{ color: COLORS.red, fontSize: 12 }}>{err}</T> : null}
+      {check ? (
+        <>
+          <T style={{ fontSize: 13 }}>Send {n} SOL to {to.trim()}? A transfer can't be undone.</T>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn small kind="gold" label={busy ? 'Sending…' : 'Yes, send'} disabled={busy} onPress={() => void go()} />
+            <Btn small kind="ghost" label="Back" disabled={busy} onPress={() => setCheck(false)} />
+          </View>
+        </>
+      ) : (
+        <Btn small kind="gold" label="Review" disabled={!ok} onPress={() => setCheck(true)} />
+      )}
+    </View>
+  );
+}
+
+/** The player's Gali name, and the way to change it (free once every 30 days, sooner 0.1 SOL: see NamePrompt). */
+function NameCard() {
+  const name = useName((n) => n.name);
+  return (
+    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flex: 1 }}>
+        <T v="label">Name</T>
+        <T v="display" style={{ fontSize: 22 }}>{name || 'No name yet'}</T>
+        <T v="muted" style={{ fontSize: 12 }}>Free to change once every 30 days. Sooner costs 0.1 SOL.</T>
+      </View>
+      <Btn small label="Change name" onPress={() => useRename.getState().setOpen(true)} />
+    </Card>
+  );
+}
+
 function Me() {
   const w = useGame((s) => s.wallet);
   const save = useGame((s) => s.save);
@@ -752,6 +850,7 @@ function Me() {
   const { connect, disconnect, airdrop, setMute, setMusicOff, setAutoPopBig, refreshWallet, sweepSession } = useGame.getState();
   return (
     <>
+      <NameCard />
       <Card>
         <T v="label">Wallet</T>
         {w.owner ? (
@@ -775,6 +874,7 @@ function Me() {
               {CLUSTER === 'devnet' ? <Btn small label="+1 devnet SOL" onPress={() => void airdrop()} /> : null}
               <Btn small kind="ghost" label="Disconnect" onPress={() => void disconnect()} />
             </View>
+            {emailWallet() ? <EmailWalletRow owner={w.owner} /> : null}
           </>
         ) : (
           <>
@@ -783,6 +883,8 @@ function Me() {
           </>
         )}
       </Card>
+      <SkillLoadout />
+      <InviteFriends />
       <View style={styles.grid}>
         {[
           ['Rounds played', String(w.player?.rounds ?? save.digs)],
@@ -817,9 +919,10 @@ function Me() {
         <PixIcon name="bot" size={22} />
         <PixSwitch value={Boolean(save.autoPopBig)} onChange={setAutoPopBig} label="Big pop-up for every autopilot round" />
       </Card>
+      <ReportBugRow />
       {live ? (
         <T v="muted">
-          Live mode: real rounds on ORE&apos;s mainnet board, about every 80 seconds. Put SOL on 1 to 25 spots and one strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest comes back for you to claim. The gold spot mines the round&apos;s ORE, split by SOL there, or all to one miner on a solo spot. Gali never holds your SOL. ORE is credited as the board Gali plays on; Gali is not affiliated with or endorsed by ORE. This is a game of chance with real money: 18+ only, and only play with SOL you can afford to lose.
+          Live mode: real rounds on ORE&apos;s mainnet board, about every 80 seconds. Put SOL on 1 to 25 spots and one strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest comes back for you to claim. The gold spot mines the round&apos;s ORE, split by SOL there, or all to one miner on a solo spot. Gali never holds your SOL. ORE is credited as the board Gali plays on; Gali is not affiliated with or endorsed by ORE. Mining uses real SOL: some rounds return less than you put in.
         </T>
       ) : (
       <T v="muted">How it works: each minute is a round on an island with 25 mining spots. Put SOL on 1 to 25 spots. One spot strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest of your SOL comes back to claim. The gold spot mines the round's ORE, split by SOL there, or on one of the round's 10 solo spots (★) taken whole by one miner, with odds equal to their share. Fewer spots pay more points: 1,000 for a single spot, 40 for all 25. A 1-in-500 motherlode pays out the whole SKR Motherlode Pool on top. Everything lands in Unclaimed until you claim it. This is a game of chance: only play with SOL you can afford to lose.</T>
@@ -852,8 +955,8 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: 'center', width: 40, height: U * 2, backgroundColor: '#3a5290', marginTop: 8, marginBottom: 4 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, paddingBottom: 10, borderBottomColor: '#22356f', borderBottomWidth: U },
   past: { padding: 12 },
-  hitMeta: { fontFamily: 'Jersey15_400Regular', fontSize: 14, lineHeight: 16, marginTop: 3, letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
-  hitNum: { fontSize: 15, lineHeight: 16, color: COLORS.text, fontVariant: ['tabular-nums'] },
+  hitRow: { paddingHorizontal: 8, paddingVertical: 5 },
+  hitMeta: { fontFamily: 'Jersey15_400Regular', fontSize: 13, lineHeight: 14, marginTop: 1, paddingLeft: 20, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: { width: '48.5%', padding: 12, gap: 4 },

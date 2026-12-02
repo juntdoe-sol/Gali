@@ -16,6 +16,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { ed25519 } from 'npm:@noble/curves@2.4.0/ed25519.js';
 import bs58 from 'npm:bs58@6';
+import { scrub } from '../_shared/scrub.ts';
 
 const ORE_PROGRAM = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 const BOARD = 'BrcSxdp1nXFzou1YyDnQJcPNBNHgoypZmTsyKBSLLXzi';
@@ -30,10 +31,14 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 const RPC = Deno.env.get('RPC_URL') ?? '';
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+// Helius is shared with the bots: on 429 or a dropped connection, back off (0.8, 1.6, 3.2, 6.4 s) instead of failing the run
 async function rpc(method: string, params: unknown[]) {
-  for (let i = 0; i < 2; i++) {
-    const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-    if (r.status === 429 && i === 0) { await new Promise((ok) => setTimeout(ok, 800)); continue; }
+  for (let i = 0; ; i++) {
+    let r: Response;
+    try { r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); }
+    catch (e) { if (i < 4) { await sleep(800 * 2 ** i); continue; } throw new Error(`${method}: RPC unreachable (${scrub(e, 80)})`); }
+    if (r.status === 429 && i < 4) { await r.body?.cancel(); await sleep(800 * 2 ** i); continue; }
     if (!r.ok) throw new Error(`${method}: RPC HTTP ${r.status}`);
     const j = await r.json();
     if (j.error) throw new Error(`${method}: ${j.error.message}`);
@@ -44,6 +49,7 @@ const b64bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function accounts(keys: string[]): Promise<(Uint8Array | null)[]> {
   const out: (Uint8Array | null)[] = [];
   for (let i = 0; i < keys.length; i += BATCH) {
+    if (i) await sleep(150); // pace big catch-ups so they don't burst the shared RPC limit
     const r = await rpc('getMultipleAccounts', [keys.slice(i, i + BATCH), { encoding: 'base64', commitment: 'confirmed' }]);
     for (const v of r.value) out.push(v && v.owner === ORE_PROGRAM ? b64bytes(v.data[0]) : null);
   }
@@ -165,7 +171,7 @@ Deno.serve(async (req) => {
     let market: Record<string, unknown> | null = null;
     if (stale(mk?.prices_at)) {
       try { const p = await prices(); market = { ...(p.sol ? { sol_usd: p.sol } : {}), ...(p.ore ? { ore_usd: p.ore } : {}), prices_at: new Date().toISOString() }; }
-      catch (e) { console.error(String((e as Error).message)); }
+      catch (e) { console.error('prices', scrub(e)); }
     }
     if (stale(mk?.totals_at) && list.length) {
       minerAccts = await accounts(await minerKeys(list));
@@ -314,8 +320,8 @@ Deno.serve(async (req) => {
     }
     return json(200, { current: String(current), checked: ids.length, through: String(done), hits: hits.length, motherlodes: lodes.length, filled });
   } catch (e) {
-    const msg = String((e as Error).message ?? e);
+    const msg = scrub(e);
     console.error('ore-hits failed:', msg);
-    return json(/RPC HTTP 429/.test(msg) ? 503 : 500, { error: msg });
+    return json(/RPC HTTP 429|RPC unreachable/.test(msg) ? 503 : 500, { error: msg });
   }
 });

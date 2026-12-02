@@ -20,6 +20,7 @@ export interface Env {
 const FLUSH_MS = 60;
 const DEFAULT_ORIGINS = [
   'https://galiisland.bounded.page',
+  'https://play.gali.lol',
   'https://betatest.gali.lol',
   'https://gali.lol',
   'https://www.gali.lol',

@@ -7,6 +7,7 @@
  * sends is trusted: every field is clamped, every colour checked, chat is length-capped
  * and rate-limited per sender, and one sender cannot fill the room with invented players.
  */
+import { remoteSkill } from './skillFx';
 import { boundWallet, idFor } from './peerId';
 import { playReport } from './play';
 import type { RealtimeChannel } from '@supabase/realtime-js';
@@ -188,6 +189,11 @@ export const useLobby = create<LobbyState>((set, get) => ({
     void channel?.send({ type: 'broadcast', event: 'emote', payload: { id: get().me, e } });
   },
 }));
+
+/** Tell the lobby you used a skill, so everyone's canvas plays it on your miner (game/skillFx.ts). */
+export function sendLobbySkill(k: string) {
+  void channel?.send({ type: 'broadcast', event: 'skfx', payload: { id: useLobby.getState().me, k } });
+}
 
 /* ---------------- transport ---------------- */
 let channel: RealtimeChannel | null = null;
@@ -490,6 +496,7 @@ export function joinLobby() {
   const ch = client.channel('gali-lobby', { config: { broadcast: { self: false, ack: false } } });
   ch.on('broadcast', { event: 'state' }, ({ payload }) => onState(payload))
     .on('broadcast', { event: 'emote' }, ({ payload }) => onEmote(payload))
+    .on('broadcast', { event: 'skfx' }, ({ payload }) => remoteSkill('lobby', payload))
     .on('broadcast', { event: 'bye' }, ({ payload }) => onBye(payload))
     .on('broadcast', { event: 'bx' }, ({ payload }) => roomHooks.onBx?.('lobby', payload))
     .on('broadcast', { event: 'rd' }, ({ payload }) => rideHooks.onRd?.(payload))

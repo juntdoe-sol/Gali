@@ -47,7 +47,8 @@ const cleanBody = (b: unknown) =>
 
 /* ---------------- chain check for tips ---------------- */
 async function rpc(method: string, params: unknown[]) {
-  const r = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  // 8 s cap: a hung RPC call used to hold the request until the 160 s gateway timeout (504)
+  const r = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) });
   const j = await r.json();
   if (j.error) throw new Error(j.error.message);
   return j.result;

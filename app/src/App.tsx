@@ -30,7 +30,13 @@ import { Sheet } from './ui/Sheet';
 import { MarketWindow } from './ui/Market';
 import { MineAnywhere } from './ui/MineAnywhere';
 import { MotherlodeAlert } from './ui/MotherlodeAlert';
+import { NugsWelcome } from './ui/NugsWelcome';
+import './game/referrals'; // keeps a ?ref= invite code until sign-in, then links it
+import './game/nugsShop'; // a paid NUGS order not credited yet is sent again at sign-in
+import './game/cardShop'; // a paid Mining Card without its code yet is asked for again at sign-in
 import { GlobalHosts } from './ui/Lobby';
+import { CardHosts } from './ui/MiningCards';
+import { watchCardRun } from './game/cardRun';
 import { Coach } from './ui/Coach';
 import { CertClaimPopup } from './ui/CertClaim';
 import { useNft } from './game/nft';
@@ -53,6 +59,7 @@ import { useLobby } from './game/lobby';
 import { useCave } from './game/caveStore';
 import { useArcade } from './game/arcade';
 import { HollowSplash } from './ui/Season';
+import { EmailHost } from './chain/nativeEmail';
 
 
 // lets browser tests watch the game state
@@ -99,9 +106,18 @@ export default function App() {
   return <Game />;
 }
 
+/** set only by the localhost __sheet preview hook */
+let previewNoGate = false;
+
 function Game() {
   const fontsLoaded = useAppFonts();
   const [sheet, setSheet] = useState<SheetTab | null>(null);
+  const [, setPeek] = useState(0);
+  // local preview only (localhost): window.__sheet('rounds') opens a sheet without a wallet
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !/^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname ?? '')) return;
+    (window as unknown as { __sheet: (t: SheetTab | null) => void }).__sheet = (t) => { previewNoGate = true; setPeek((n) => n + 1); setSheet(t); };
+  }, []);
   const onboarded = useGame((s) => s.save.onboarded);
   // the mining tutorial's last step opens Quests
   const questsAt = useTut((s) => s.questsAt);
@@ -122,6 +138,7 @@ function Game() {
       window.addEventListener('keydown', unlock, true);
     } else initAudio();
     void useGame.getState().boot().then(() => startSoundscape());
+    watchCardRun();
     // Check this wallet in on the miner ranks whenever its level, XP or points change (throttled)
     const checkIn = () => {
       const g = useGame.getState();
@@ -138,7 +155,10 @@ function Game() {
       if (!owner || owner === pulled) return;
       pulled = owner;
       void fetchMiner(owner).then((m) => {
-        if (m) useGame.getState().mergeProgress(m);
+        if (!m) return;
+        useGame.getState().mergeProgress(m);
+        // the wallet's name lives on the server (renames there are limited): use it on this device too
+        if (m.name && m.name !== useName.getState().name) useName.getState().set(m.name);
       });
     };
     pull();
@@ -190,6 +210,7 @@ function Game() {
   // The island draws straight away; the interface waits for its fonts.
   return (
     <SafeAreaProvider>
+      <EmailHost>
       <View style={styles.root}>
         <StatusBar style="light" hidden={LANDSCAPE_APP} />
         <Edges>
@@ -198,6 +219,7 @@ function Game() {
         </Edges>
         <Splash fontsLoaded={fontsLoaded} />
       </View>
+      </EmailHost>
     </SafeAreaProvider>
   );
 }
@@ -283,7 +305,7 @@ function MineOffIsland() {
 }
 
 function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTab | null) => void }) {
-  const guest = useGame((s) => oreLive && !s.wallet.owner);
+  const guest = useGame((s) => oreLive && !s.wallet.owner) && !previewNoGate;
   const owner = useGame((s) => s.wallet.owner);
   const { desktop } = useLayout();
   useHotkeys(sheet, setSheet, desktop && !guest);
@@ -332,7 +354,9 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
         <University />
         <DmSheet />
         <MotherlodeAlert />
+        <NugsWelcome />
         <GlobalHosts />
+        <CardHosts />
     </>
   );
 }

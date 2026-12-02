@@ -5,14 +5,14 @@
 ### Mining ORE should feel like a game. Now it does.
 
 **A pixel open world on Solana Seeker, built on top of ORE's live mining board.**
-Walk into a shared town and ride a mine cart around it. Head to the island and deploy SOL on real ORE rounds, or let a bot play them. Stay for Fight Club, the arcade, the Arena and the people.
+Walk into a shared town and ride a mine cart around it. Head to the island and deploy SOL on real ORE rounds, or let autopilot play them. Stay for Fight Club, the arcade, the Arena and the people.
 
 [![Live on Solana mainnet](https://img.shields.io/badge/Solana-mainnet%20beta-14F195?style=for-the-badge&logo=solana&logoColor=black)](https://betatest.gali.lol)
-[![Built for Seeker](https://img.shields.io/badge/Built%20for-Seeker-ffcf4a?style=for-the-badge)](https://expo.dev/accounts/gali-app/projects/gali/builds/3cd0a6d6-2aaf-41f0-9bf5-3cedeab7c386)
+[![Built for Seeker](https://img.shields.io/badge/Built%20for-Seeker-ffcf4a?style=for-the-badge)](https://expo.dev/accounts/gali-app/projects/gali/builds/22619e86-5cb6-4d53-8bea-0ca1f7e126f5)
 [![Plays ORE's board](https://img.shields.io/badge/Plays-ORE's%20board-ff8a1e?style=for-the-badge)](https://ore.supply)
 [![License MIT](https://img.shields.io/badge/license-MIT-3de0c8?style=for-the-badge)](LICENSE)
 
-**[Play on desktop](https://betatest.gali.lol)** · **[Android APK](https://expo.dev/accounts/gali-app/projects/gali/builds/3cd0a6d6-2aaf-41f0-9bf5-3cedeab7c386)** · **[gali.lol](https://gali.lol)** · **[Docs](https://docs.gali.lol)** · **[Demo video](https://www.youtube.com/watch?v=PCXDZZQpGm8)** · **[@Gali_Game](https://x.com/Gali_Game)**
+**[Play on desktop](https://betatest.gali.lol)** · **[Android APK](https://expo.dev/accounts/gali-app/projects/gali/builds/22619e86-5cb6-4d53-8bea-0ca1f7e126f5)** · **[gali.lol](https://gali.lol)** · **[Docs](https://docs.gali.lol)** · **[Demo video](https://www.youtube.com/watch?v=PCXDZZQpGm8)** · **[@Gali_Game](https://x.com/Gali_Game)**
 
 🏆 **Winner of CLOCK IN** (Solana Mobile) and the **ORE track**. Also submitted to the **Colosseum Crypto World's Fair**.
 
@@ -47,7 +47,7 @@ The result: the same ORE round, with a reason to stay for the next one.
 
 ## Try it in 60 seconds
 
-1. Open **[betatest.gali.lol](https://betatest.gali.lol)** in a desktop browser, or install the **[Android APK](https://expo.dev/accounts/gali-app/projects/gali/builds/3cd0a6d6-2aaf-41f0-9bf5-3cedeab7c386)** on a Seeker.
+1. Open **[betatest.gali.lol](https://betatest.gali.lol)** in a desktop browser, or install the **[Android APK](https://expo.dev/accounts/gali-app/projects/gali/builds/22619e86-5cb6-4d53-8bea-0ca1f7e126f5)** on a Seeker.
 2. Connect a Solana wallet (or sign in with email on the web) and pick a miner name.
 3. Walk down the pier (or tap **GO → ORE ISLAND**).
 4. In **LITE**, tap **+0.01** and **DEPLOY**. That is one round of 0.01 SOL across all 25 spots, on mainnet.
@@ -62,14 +62,13 @@ This is real SOL on mainnet. There is no cap on how much you deploy, so only min
 | | Feature | What it does | On chain |
 |---|---|---|---|
 | **Mine** | ORE Island, Lite and Pro | Lite turns an amount into rounds across all 25 spots, like ORE's own Lite. Pro lets you pick spots, SOL per round and rounds. Mining works from anywhere in the game. | Yes, ORE's board |
-| | Autopilot | One approval funds ORE's own automation. Rounds keep playing with the game closed, run by a server executor that can deploy but never withdraw. TOP UP adds rounds without stopping it; STOP returns unused SOL. | Yes, ORE automation |
-| | BOT tab | **Bot** plays your own rules every round. **AI bot** (Safe, Solo hunter, Motherlode chaser) is tuned by a team of AI agents from its own results. Stop-loss and limits always hold. [Details](#gali-ai-mining) | Yes, ORE automation |
+| | Autopilot | One approval funds ORE's own automation. Rounds keep playing with the game closed, run by a server executor that can deploy but never withdraw. TOP UP adds rounds without stopping it; STOP returns unused SOL. **Skip expensive rounds** sits out rounds where buying ORE would cost less than mining it. | Yes, ORE automation |
 | | Rounds | Past rounds, Big Hits (every Gali solo win and motherlode with its USD value) and the current round's miners. | Reads ORE |
 | | Mining Cards | A card worth $10 to $1,000 in mining. Its code starts autopilot from the mining panel, with a reveal, progress and claim. | Yes |
 | | Claims and the hold reminder | Claim returned SOL and mined ORE. A pop-up reminds you that holding unrefined ORE earns a share of the 10% other miners pay to claim. | Yes |
 | | ORE Stats panel | Your ORE, unrefined, refined and refined in 24 hours, plus all Gali miners combined, counted from when you joined Gali. | Reads ORE |
 | **Play** | The lobby | A shared pixel town for up to 100 players: walk, chat, DMs, stickers, 12 dances, emotes, tips. | Tips are real transfers |
-| | Fight Club | A platform fighter in the Street Fightclub warehouse: 1v1, free-for-all and private rooms online, or against bots. Six stages, 23 skills with their own effects and sounds, three picked before each fight, and a Fight Club rank. Call out other miners by name or on X. | No, XP only |
+| | Fight Club | A platform fighter in the Street Fightclub warehouse: 1v1, free-for-all and private rooms online, or against bots. Six stages, 23 skills with their own effects and sounds, three picked before each fight, and a Fight Club rank. Call out other miners by name or on X. The **Gali Tester Cup**, a 16-player knockout, is signed up for and played from the Fight Club menu, with the live bracket on [gali.lol/event](https://gali.lol/event). | No, XP only |
 | | Carts and scooters | Public rides all over the lobby and the island. Anyone can take one, and it stays where you leave it. | No |
 | | Arcade | Tunnel Collapse, Gold Rush Pot and Crash Cart, played in ORE or SKR against a funded house. 40-second rounds with a commit-reveal draw anyone can verify. 18+. | Yes, SPL transfers |
 | | The Arena | Up to 12 players in Last Miner Standing, King of the Hill or a co-op Mole King boss. Levels unlock powers. | No, XP only |
@@ -115,7 +114,7 @@ Gali plays straight on ORE's program: every deploy and claim calls it directly, 
 | ORE program (mainnet) | [`oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv`](https://solscan.io/account/oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv) | Deploy, checkpoint, claim and automation. `app/src/chain/ore/consts.ts` |
 | ORE mint | [`oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp`](https://solscan.io/token/oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp) | ORE balances, tips, arcade tables (11 decimals) |
 | SKR mint | [`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`](https://solscan.io/token/SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3) | SKR tips and arcade tables. `app/src/chain/light.ts` |
-| Arcade house wallet | [`9ma7yr5cMEWjZCWFHnQ1SGzYe7qQMumiRb7H6mfavPMz`](https://solscan.io/account/9ma7yr5cMEWjZCWFHnQ1SGzYe7qQMumiRb7H6mfavPMz) | Holds arcade stakes during a round, pays winners. `app/src/chain/arcade.ts` |
+| Arcade house wallet | [`GAL1Wjk8VTBhdhjrPo7GJxXzGax2rYtgwVKzcG2kA83F`](https://solscan.io/account/GAL1Wjk8VTBhdhjrPo7GJxXzGax2rYtgwVKzcG2kA83F) | Holds arcade stakes during a round, pays winners. `app/src/chain/arcade.ts` |
 | Platform fee wallet | [`HDa2MTDdZXnrjTs6RRUUzEqCcrWMWu1fM673Cg7pzQMw`](https://solscan.io/account/HDa2MTDdZXnrjTs6RRUUzEqCcrWMWu1fM673Cg7pzQMw) | Receives the 1% fee inside the deploy transaction, plus NUGS packs, Mining Cards, AI passes and certificate fees. `app/src/chain/light.ts` |
 | Gali program (`programs/gali`) | `GamTh2wWNNGU6CB5G3aF7Xeu1m7fQEtd9caRGtgPcMmV` | In development. Runs on a local validator in the tests. IDL: `target/idl/gali.json` |
 | ORE mock (`programs/ore-mock`) | `oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv` | Test-only. Loaded at ORE's address on the local validator so the tests run offline |
@@ -135,7 +134,7 @@ flowchart LR
     PROXY[Read proxy<br/>api.gali.lol, no keys in the app]
     ARC[Arcade server<br/>commit-reveal, house wallet]
     SB[Supabase<br/>realtime lobby, chat, ranks,<br/>XP, NUGS, edge functions]
-    EXE[Autopilot and AI bot<br/>run every minute]
+    EXE[Autopilot<br/>runs every minute]
     RATE[ore-rate job<br/>hourly refining rate]
   end
   ORE[(ORE program<br/>board, rounds, miners, automation)]
@@ -163,7 +162,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **App test suites** | Wallet safety, live clock, poll budget, lobby and its networking, rides, Brawl, the Arena, Cave Run, autopilot, AI mining, scoring and the arcade server. `cd app && npm test`, no wallet or network needed. |
+| **App test suites** | Wallet safety, live clock, poll budget, lobby and its networking, rides, Brawl, the Arena, Cave Run, autopilot, scoring and the arcade server. `cd app && npm test`, no wallet or network needed. |
 | **33 program tests** | `programs/gali` against `programs/ore-mock` at ORE's address on a local validator. |
 | **CI on every push** | Type checks, all suites, Android and web builds, dependency checks and a secret scan over the source and the built bundles. |
 | **Verifiable arcade** | The house publishes a hash before each round and the secret after it, so anyone can check the draw. |
@@ -174,11 +173,10 @@ flowchart LR
 
 ## Business model
 
-- **ORE mining:** a 1% platform fee on SOL deployed, stated in the [docs](https://docs.gali.lol). It goes to a fixed revenue wallet in the same transaction, on LITE, PRO, autopilot and the bot alike. Gali never takes a cut of winnings.
-- **Gali AI:** a 0.1 SOL pass for 7 days of the AI bot, after a free first week.
+- **ORE mining:** a 1% platform fee on SOL deployed, stated in the [docs](https://docs.gali.lol). It goes to a fixed revenue wallet in the same transaction, on LITE, PRO and autopilot alike. Gali never takes a cut of winnings.
 - **NUGS packs:** 5,500 NUGS for $25, 15,000 for $50, 50,000 for $100, paid in SKR or ORE.
 - **Mining Cards:** sold in the Market for SKR or ORE.
-- **Arcade:** a 5% house fee on Tunnel Collapse and Gold Rush Pot, and a house edge on Crash Cart.
+- **Arcade:** a 1% house fee on Tunnel Collapse and Gold Rush Pot, and a 1% house edge on Crash Cart (99% paid back on average).
 - **Small fees:** 0.0025 SOL to mint a certificate; a name change is free once in 30 days, otherwise 0.1 SOL.
 - **Next:** cosmetic gear as NFTs with resale royalties (see the roadmap).
 
@@ -188,7 +186,7 @@ flowchart LR
 
 | Stage | What |
 |---|---|
-| **Now** | Mainnet beta on desktop web and Android (version 1.9). Regular APK releases from tester feedback. Gali AI mining, Fight Club with skills, NUGS and the Market are live. |
+| **Now** | Mainnet beta on desktop web and Android (version 1.10). Regular APK releases from tester feedback. Fight Club with skills, the Gali Tester Cup, NUGS and the Market are live. Gali AI mining was removed on 24 November 2026. |
 | **In development** | The Gali program (`programs/gali`): points, streaks, an SKR jackpot on ORE's motherlode, gear and staking, tested against a mock of ORE. Its screens stay behind `EXPO_PUBLIC_FEATURE_GALI_PROGRAM` until it ships. A Gali app for Android TV (`tv/`) that pairs with a Seeker. One-tap Seeker Connect. |
 | **Planned** | Gear as tradeable NFTs and a player Market. Clans. More seasons and events. |
 
@@ -222,7 +220,7 @@ ORE is credited as the board Gali plays on. Gali is not affiliated with or endor
 | `app/` | Expo (React Native) app for Android and web. Canvas engines in `app/src/engine`, game state in `app/src/game`, chain code in `app/src/chain` |
 | `app/rpc-backend/` | Read proxy and the arcade server (`functions/games.mjs`) |
 | `deploy/` | Cloudflare Workers: `gali-web` (betatest.gali.lol), `gali-api` (api.gali.lol), `gali-admin`, `gali-docs`, `gali-tv` |
-| `supabase/` | Edge functions (`play`, `autopilot`, `ai-miner`, `ai-tune`, `ai-pass`, `ore-rate`, `ore-hits`, `round-miners`, `nft`, `dm`, chat, `team`) and SQL for chat, ranks, XP, NUGS, the Market, autopilot, AI mining and ORE stats |
+| `supabase/` | Edge functions (`play`, `autopilot`, `ai-miner`, `ai-tune`, `ai-pass` (unused), `ore-rate`, `ore-hits`, `round-miners`, `nft`, `dm`, chat, `team`) and SQL for chat, ranks, XP, NUGS, the Market, autopilot, AI mining and ORE stats |
 | `programs/gali` | Anchor program, in development |
 | `programs/ore-mock` | Test-only stand-in for ORE's program |
 | `tests/gali.ts` | Program tests against the mock (33 cases) |
@@ -294,25 +292,9 @@ The script starts a throwaway validator with ORE's mock at ORE's address and Gal
 
 The lobby, chat and ranks run on one Supabase project. SQL lives in `supabase/sql/`; each file says what to replace (`<PROJECT_REF>`, `<CRON_SECRET>`) and what to run first. Store the cron key in Supabase Vault, never in a file. Edge functions deploy with `supabase functions deploy <name> --no-verify-jwt`; each one checks its own secret.
 
-### Gali AI mining
+### Gali AI mining (removed)
 
-A BOT tab next to LITE and PRO, with two modes the player picks and saves (`gali_bot_settings`, through `ai-pass` with a wallet sign-in):
-
-- **Bot**: no AI. Each round the bot plays the player's own rules: the quietest N spots, SOL per spot, skip spots over X SOL, only when the motherlode holds at least X ORE. Safe and Aggressive presets fill the rules in.
-- **AI bot**: the player picks a style and the review agents tune it from that style's own results. **Safe** plays only spots worth more than they cost, with a margin. **Solo hunter** spends the round's budget on the quietest spots for the best chance of the solo 1 ORE, below break-even if the agents learn it pays. **Motherlode chaser** does the same, only when the motherlode is big.
-
-Both modes respect the player's limits: most per spot (ORE enforces it), most per round, and a stop-loss counted from when the settings were saved. Autopilot stays separate on LITE and PRO.
-
-A player's first week is free (one per wallet, only for a wallet that never had a pass; it needs a wallet sign-in, no fee). After that a pass is 0.1 SOL for 7 days, paid to the revenue wallet. With a pass the player funds an ORE automation that names the Gali AI key as its executor. ORE's DiscretionaryBps strategy lets that key pick the spots and the amount per spot each round, never more than the player's per-spot limit, and nothing else: it can't withdraw, and STOP returns the balance. Returned SOL goes back into the automation, so the balance shows how it is doing. Gali's fee is the same 1% as LITE and PRO, taken by ORE from each round the AI plays and paid to the AI key, which passes it on to the revenue wallet. Rounds it sits out cost nothing. ORE only charges that fee on a round's first deploy, so the AI plays one stake size per round in one deploy.
-
-- **`ai-miner`** runs every minute. Near the end of each round it reads the board and plays only spots where the ORE a player can expect is worth more than the SOL ORE keeps, with a margin. It sits out every other round. A bigger motherlode makes more spots worth it. After the draw it works out each player's result from ORE's own accounts. The strategy is in `supabase/functions/_shared/aiStrategy.ts`.
-- **`ai-tune`** runs five Claude agents. Every 15 minutes a round reviewer (Haiku 5.5) reads every round the AI decided and writes lessons (`gali_ai_lessons`), shown in the AI tab. Every 3 hours a team of four reviews the settings on Haiku 5.5, and once a day on Sonnet 5.5 for a deeper review that weighs the week; both read the round reviewer's lessons. Claude spend is capped at `AI_MONTHLY_BUDGET_USD` (default $10) for all of them together, spread evenly over the month, and quiet stretches with no new rounds or votes make no calls. The team: a results analyst and a feedback reader work in parallel, a risk checker sets hard limits (a minimum margin, a maximum share of balance per round), and a lead decides the settings and writes the learning log entry, including how subscribers' feedback was used. Code clamps every value, enforces the risk limits and limits how far one review can move a setting, so a bad answer can't push the AI outside safe limits.
-- **`ai-pass`** checks the 0.1 SOL payment on chain before it adds 7 days (a payment counts once). It also starts the free week, takes subscribers' feedback (a vote and an optional comment, once every 2 hours, links stripped) and serves the learning log, all for signed-in wallets only, and feedback and the log only for a live pass.
-- **The app** shows how many miners have a live pass, what Gali AI made all of them and each of them, and your own result. Subscribers also see the hourly learning log and can vote on how it plays every 2 hours.
-
-Setup: create a new key for the AI (not the autopilot key) and keep about 0.05 SOL on it for network fees. Then run `supabase secrets set AI_EXECUTOR_KEY='[...]' ANTHROPIC_API_KEY=...` (`ai-pass` also uses the `DM_SECRET` and `RPC_URL` that are already set), deploy the three functions with `--no-verify-jwt`, run `supabase/sql/ai-mining.sql`, and build the app with `EXPO_PUBLIC_FEATURE_AI_MINING=1` and `EXPO_PUBLIC_AI_EXECUTOR=<its public key>`. The AI never plays without a fresh ORE price (under 30 minutes old), so the `ore-hits` job must be running.
-
-What it can't do: ORE's draw is random, so no strategy sees the winning spot. On a busy board, squares already sit close to break-even, so expect the AI to sit out many rounds.
+The BOT tab and Gali AI mining were taken out of the game on 24 November 2026, and their cron jobs were deleted. The `ai-miner`, `ai-tune` and `ai-pass` functions are still deployed but nothing calls them; `supabase/sql/ai-mining.sql` can bring the jobs back. Autopilot on LITE and PRO is unchanged.
 
 ### Check ORE's layout
 
