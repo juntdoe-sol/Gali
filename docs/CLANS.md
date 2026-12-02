@@ -18,7 +18,7 @@ Status: planning only. Nothing built yet.
 - No member claims. The vault claims ORE and pays out once a week.
 - Weekly payout: Monday 00:00 MYT. Owner gets 5% of the clan's ORE. The rest goes to members by their share of SOL deployed that week.
 - Leaving or kicked: SOL returns right away. ORE comes with the next weekly payout.
-- Gali fee: 0.25% on vault deploys for beta testers. May change at public launch.
+- Gali fee: 1% on vault deploys, the same as every other mining deploy.
 
 ## Ranking
 - Clans rank by ORE mined. Weekly reset Monday 00:00 MYT.
