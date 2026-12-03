@@ -320,7 +320,7 @@ Changing your name within 30 days Gali 0.1 SOL (free once every 30 days) Sent to
 Mining Cards Gali The card's price, in SKR or ORE (when the Market opens) The card's SOL is sent to your wallet when you claim it
 Email sign-in wallet Nobody 0% Privy's embedded wallet, yours to send from or export
 Tips, and tokens sent in a message Nobody 0% Sent wallet to wallet
-Mining and the arcade use real tokens, for players 18 and older. Some rounds return less than you put in.
+Mining and the arcade use real tokens. Some rounds return less than you put in. The arcade is for players 18 and older.
 B13Questions
 What is ORE mining?
 Every round of about 80 seconds, ORE's board has 25 spots and only one gets mined. Miners deploy SOL onto the spots they want to work. The mined spot produces 1 ORE, shared by SOL on it, and SOL on the other spots comes back minus a small fee. Try it on the practice island.
