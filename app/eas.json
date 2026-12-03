@@ -52,7 +52,10 @@
         "EXPO_PUBLIC_WORLD_KEY": "sb_publishable_Kyd6aSVrdTjDRkUK3bw5bA_GIM_5PFh",
         "EXPO_PUBLIC_TICKET_KEY": "8eqMhsRzKt1G7CcRJEtpPUAKZQDsfizsGShxMQGHRXnn",
         "EXPO_PUBLIC_FEATURE_AI_MINING": "1",
-        "EXPO_PUBLIC_AI_EXECUTOR": "24k5E2QeRzEMcxMATQC9uS9tiV5sPxX19rD4eBQoHtmR"
+        "EXPO_PUBLIC_AI_EXECUTOR": "24k5E2QeRzEMcxMATQC9uS9tiV5sPxX19rD4eBQoHtmR",
+        "EXPO_PUBLIC_CARD_WALLET": "Dg4HrUJLyxeWc1TQr9HR6ymLHiCRxMFYcM3DgqkkHX6U",
+        "EXPO_PUBLIC_PRIVY_APP_ID": "cmwmbqz7i03mp0glar43odexk",
+        "EXPO_PUBLIC_PRIVY_CLIENT_ID": "client-WY6fkgogM52MhyAhpkmdATibtrQXsRWJYzifXdre38jc6"
       },
       "android": {
         "image": "latest",

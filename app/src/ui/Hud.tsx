@@ -13,8 +13,9 @@ import { useView } from '../pixel/view';
 import { useMinersHere } from './World';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
-import { GUTTER, LANDSCAPE_APP, RAIL_W, TOP_H, useLayout } from './layout';
+import { GUTTER, LANDSCAPE_APP, PHONE_APP, RAIL_W, TOP_H, useLayout } from './layout';
 import { HollowBadge } from './Season';
+import { openHelp } from '../game/help';
 import { useSkills } from '../game/skills';
 import { LODE_WORD, lodeTier, useLodeGrowth } from '../game/motherlode';
 import { refreshMarket, useOreStats } from '../game/oreStats';
@@ -182,6 +183,76 @@ function NugsStat() {
 const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e5 ? `${Math.round(n / 1e3)}K` : n.toLocaleString());
 
 /**
+ * The upright phone's header, the same in the lobby and on ORE Island: the logo and the buttons you need, then level, SOL
+ * and NUGS in three even chips. Your name, ORE and disconnect are in Profile. Fits a 360 px wide screen.
+ */
+export function PhoneTop({ place, dot, onMenu, onHelp }: { place: string; dot?: string; onMenu: () => void; onHelp: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { lvl, pct, sol } = useStats();
+  const live = useGame(isLive);
+  const ore = useGame((s) => s.wallet.ore);
+  const slim = { flex: 1, minWidth: 0 } as const;
+  return (
+    <View style={[styles.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
+      <View style={[styles.row, { height: 44 }]} pointerEvents="box-none">
+        <View style={{ alignItems: 'center' }}>
+          <Image source={require('../../assets/brand/wordmark.png')} style={{ width: 78, height: 34 }} resizeMode="contain" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: -2, paddingHorizontal: 5, backgroundColor: 'rgba(8,13,32,0.86)' }}>
+            {dot ? <View style={{ width: 6, height: 6, backgroundColor: dot }} /> : null}
+            <T v="display" numberOfLines={1} style={{ fontSize: 12, lineHeight: 12, color: COLORS.gold }}>
+              {place}
+            </T>
+          </View>
+        </View>
+        <View style={styles.chipRow}>
+          {live ? (
+            <PixelBox fill="rgba(8,13,32,0.86)" hi="rgba(60,86,160,0.5)" lo="#04060f" style={[styles.stat, { height: 40, paddingHorizontal: 8 }]}>
+              <PixIcon name="ore" size={18} />
+              <T v="display" numberOfLines={1} style={{ fontSize: 17, lineHeight: 19, maxWidth: 62 }}>
+                {ore.toLocaleString(undefined, { maximumFractionDigits: ore < 1 ? 3 : 1 })}
+              </T>
+            </PixelBox>
+          ) : null}
+          <IconBtn onPress={onHelp} label="How to play">
+            <T v="display" style={{ fontSize: 22, color: COLORS.gold }}>
+              ?
+            </T>
+          </IconBtn>
+          <InboxBtn />
+          <IconBtn onPress={onMenu} label="Profile">
+            <PixIcon name="user" size={20} />
+          </IconBtn>
+        </View>
+      </View>
+      <View style={[styles.row, { marginTop: 6, gap: 6 }]} pointerEvents="none">
+        <View style={slim}>
+          <PixelBox fill="rgba(8,13,32,0.86)" hi="rgba(60,86,160,0.5)" lo="#04060f" style={[styles.stat, { paddingHorizontal: 6 }]}>
+            <PixelBox fill={COLORS.teal} hi="#d9fbff" lo="#15809a" edge="#021418" style={styles.lvl}>
+              <T v="display" style={{ color: '#032026', fontSize: 16, lineHeight: 17 }}>
+                {lvl}
+              </T>
+            </PixelBox>
+            <View style={{ flex: 1 }}>
+              <Bar pct={pct} colors={['#15809a', COLORS.teal]} height={6} />
+            </View>
+          </PixelBox>
+        </View>
+        <View style={slim}>
+          <Stat icon="sol" value={sol.toFixed(sol >= 100 ? 1 : 3)} />
+        </View>
+        <View style={slim}>
+          <PhoneNugs />
+        </View>
+      </View>
+    </View>
+  );
+}
+function PhoneNugs() {
+  const nugs = useSkills((s) => s.nugs);
+  return <Stat icon="nugs" color={COLORS.gold} value={nugs === null ? '…' : compact(nugs)} />;
+}
+
+/**
  * The top bar. On a computer it is the same bar on every screen (ORE Island, the lobby): only the title box
  * changes, from `place`. `right` keeps it clear of whatever sits on the right.
  */
@@ -221,7 +292,7 @@ export function TopBar({ onMenu, place = ISLAND_PLACE, right }: { onMenu: () => 
           {FEATURE_GALI_PROGRAM && streak >= 2 ? <Stat icon="fire" color={COLORS.red} value={`x${streak}`} tip={`${streak} rounds in a row on the gold spot.`} /> : null}
         </View>
         <Tip text="How to play (?)" side="bottom" width={150}>
-          <IconBtn onPress={() => globalThis.window?.dispatchEvent(new CustomEvent('gali:help'))} label="How to play" kbd="?">
+          <IconBtn onPress={() => openHelp()} label="How to play" kbd="?">
             <T v="display" style={{ fontSize: 22, color: COLORS.gold }}>
               ?
             </T>
@@ -233,6 +304,7 @@ export function TopBar({ onMenu, place = ISLAND_PLACE, right }: { onMenu: () => 
     );
   }
 
+  if (PHONE_APP) return <PhoneTop place="ORE ISLAND" onMenu={onMenu} onHelp={() => openHelp()} />;
   return (
     <View style={[styles.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
       <View style={styles.row}>
@@ -356,6 +428,43 @@ export function RoundCard({ embedded }: { embedded?: boolean }) {
           : 'STRIKE!';
   const timeLabel = syncing ? (liveClockError ? 'BOARD OFFLINE' : 'SYNCING') : idle ? (clockPhase === 'waiting' ? 'FIRST DEPLOY' : 'ROUND SOON') : locking ? 'LOCKED' : 'TIME LEFT';
 
+  // a phone held sideways: two short rows on top of the mining panel (ui/Side.tsx MineColumn)
+  if (embedded && TIGHT) {
+    const mine = run && run.total > 1 ? `AUTO ${run.total - run.left}/${run.total}` : pending ? `YOU ${covered} · ${fmtSol(pending.total)}` : null;
+    return (
+      <View style={styles.strip}>
+        <View style={styles.stripRow}>
+          <View style={[styles.chipRow, { flexShrink: 1, minWidth: 0 }]}>
+            {liveMode ? <View style={{ width: 6, height: 6, backgroundColor: COLORS.red }} /> : null}
+            <T v="display" numberOfLines={1} style={{ fontSize: 16, lineHeight: 17, color: cave ? COLORS.red : COLORS.text }}>
+              {liveMode && !liveClock ? 'ROUND' : `#${(roundId % 100000).toLocaleString()}`}
+            </T>
+            <PixIcon name="pick" size={14} style={{ marginLeft: 4 }} />
+            <T v="bold" numberOfLines={1} style={{ fontSize: 13, color: COLORS.muted }}>{miners}</T>
+          </View>
+          <View style={styles.chipRow}>
+            {syncing ? null : <T v="label" numberOfLines={1} style={{ fontSize: 11, lineHeight: 12 }}>{timeLabel}</T>}
+            <T v="display" numberOfLines={1} style={{ fontSize: 22, lineHeight: 23, color: timeColor }}>{timeValue}</T>
+          </View>
+        </View>
+        <Segments pct={phase === 'mining' && !idle ? (left / span) * 100 : 0} hot={secs <= 5 || locking} />
+        <View style={styles.stripRow}>
+          <View style={styles.chipRow}>
+            <PixIcon name="sol" size={14} />
+            <T v="display" numberOfLines={1} style={{ fontSize: 16, lineHeight: 17 }}>{live ? fmtSol(pot.total, 2) : '0'}</T>
+            <PixIcon name="oreLogo" size={14} style={{ marginLeft: 6 }} />
+            <T v="display" numberOfLines={1} style={{ fontSize: 16, lineHeight: 17, color: grew ? '#ffffff' : tier === 'normal' ? COLORS.teal : COLORS.gold }}>
+              {orePool.toFixed(orePool < 100 ? 1 : 0)}
+            </T>
+          </View>
+          <T v="display" numberOfLines={1} style={{ fontSize: 14, lineHeight: 15, flexShrink: 1, textAlign: 'right', color: mine ? COLORS.gold : COLORS.muted }}>
+            {mine ?? (liveMode && oreUsd ? `≈ $${Math.round(orePool * oreUsd).toLocaleString()}` : 'MOTHERLODE')}
+          </T>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <Frame style={embedded ? styles.roundEmbedded : [styles.round, { top }]} glow={cave ? COLORS.red : tier === 'huge' ? COLORS.gold : undefined}>
       {embedded ? null : (
@@ -388,7 +497,7 @@ export function RoundCard({ embedded }: { embedded?: boolean }) {
         <BigStat icon="sol" value={live ? fmtSol(pot.total, pot.total < 1 ? 4 : 2) : '0'} label="DEPLOYED" color={COLORS.text} />
         <View style={styles.divider} />
         <BigStat
-          icon="ore"
+          icon="oreLogo"
           value={orePool.toFixed(orePool < 100 ? 1 : 0)}
           label={tier === 'normal' ? 'MOTHERLODE' : `${LODE_WORD[tier]} MOTHERLODE`}
           color={grew ? '#ffffff' : tier === 'normal' ? COLORS.teal : COLORS.gold}
@@ -483,6 +592,8 @@ export function Section({ title, children, right }: { title: string; children: R
 }
 
 const styles = StyleSheet.create({
+  strip: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 3 },
+  stripRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   top: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 12 },
   deskTop: { position: 'absolute', top: GUTTER, height: TOP_H - GUTTER, flexDirection: 'row', alignItems: 'center', gap: 16 },
   deskTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 44 },

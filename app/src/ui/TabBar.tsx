@@ -267,17 +267,13 @@ function Rail({ active, onTab, inSheet, lobby }: { active: SheetTab | null; onTa
       {C ? null : (
         <View style={styles.railBrand}>
           <Image source={require('../../assets/brand/wordmark.png')} style={styles.railLogo} resizeMode="contain" accessibilityLabel="Gali" />
-          <View style={styles.beta} accessibilityLabel="Beta">
-            <T v="display" style={styles.betaText}>
-              BETA
-            </T>
-          </View>
         </View>
       )}
       {C ? null : <View style={{ flex: 1 }} />}
       {C ? null : <View style={{ gap: 4, alignSelf: 'stretch' }}>{tabs.map(item)}</View>}
       {C ? null : <View style={{ flex: 1 }} />}
       {C ? null : <View style={styles.railRule} />}
+      {C ? null : (
       <Pressable
         onPress={mine}
         accessibilityRole="button"
@@ -299,7 +295,7 @@ function Rail({ active, onTab, inSheet, lobby }: { active: SheetTab | null; onTa
           </>
         )}
       </Pressable>
-      {C ? <View style={styles.railRule} /> : null}
+      )}
       {C ? <View style={{ gap: 1, alignSelf: 'stretch' }}>{tabs.map(item)}</View> : null}
       {C ? <View style={{ flex: 1 }} /> : null}
       {chat ? <View style={{ alignSelf: 'stretch', marginTop: C ? 0 : 8 }}>{item(chat)}</View> : null}
@@ -343,8 +339,6 @@ const styles = StyleSheet.create({
   railEdge: { position: 'absolute', right: 0, top: 0, bottom: 0, width: U, backgroundColor: COLORS.trim, opacity: 0.6 },
   railBrand: { alignItems: 'center', marginBottom: 14 },
   railLogo: { width: 70, height: 31 },
-  beta: { marginTop: 3, backgroundColor: COLORS.gold, paddingHorizontal: 5, borderWidth: 1, borderColor: '#04060f' },
-  betaText: { fontSize: 12, lineHeight: 13, letterSpacing: 2, color: '#070d20' },
   railMineLow: { alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
   railMine: { alignItems: 'center', paddingTop: C ? 16 : 30, marginBottom: C ? 0 : 4 },
   railRule: { alignSelf: 'stretch', height: U, backgroundColor: '#22356f', marginVertical: C ? 4 : 12, marginHorizontal: 6 },

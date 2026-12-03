@@ -5,6 +5,7 @@
 // In practice mode, a few labelled bots wander the quarry instead.
 // The Supabase client and the chain code are loaded on demand (startWorld / a peer's identity claim),
 // so neither is in the startup bundle.
+import { remoteSkill } from './skillFx';
 import type { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js';
 import type { Keypair } from '@solana/web3.js';
 import { create } from 'zustand';
@@ -209,6 +210,7 @@ function wire() {
         useWorld.setState((s) => ({ emotes: { ...s.emotes, [id]: { emoji: e, at: Date.now() } } }));
     })
     .on('broadcast', { event: 'bx' }, ({ payload }) => roomHooks.onBx?.('island', payload))
+    .on('broadcast', { event: 'skfx' }, ({ payload }) => remoteSkill('island', payload))
     .on('broadcast', { event: 'rd' }, ({ payload }) => islandRideHooks.onRd?.(payload))
     .on('broadcast', { event: 'rds' }, ({ payload }) => islandRideHooks.onRds?.(payload))
     .on('broadcast', { event: 'bye' }, ({ payload }) => {
@@ -466,4 +468,9 @@ export function thinkBots(spots: [number, number][], wander: () => [number, numb
     }
   }
   if (changed) useWorld.setState({ peers: next });
+}
+
+/** Tell ORE Island you used a skill, so everyone's canvas plays it on your miner (game/skillFx.ts). */
+export function sendWorldSkill(k: string) {
+  void channel?.send({ type: 'broadcast', event: 'skfx', payload: { id: useWorld.getState().me, k } });
 }

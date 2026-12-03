@@ -1,14 +1,14 @@
 /**
- * Gali Mining Cards: bought in the Market with SKR or ORE, each card is a code that funds an autopilot run with SOL
+ * Gali Mining Cards: bought in the Market with SOL (game/cardShop.ts), each card is a code that funds an autopilot run with SOL
  * and comes with a fixed free pack (game items when the NFT market opens, XP, extras). Contents are fixed and printed
  * on the card: nothing is random.
  *
  * Redeeming a code (the mining panel): the server marks it used, adds the XP, books the items and sends the card's
- * SOL to the player's wallet from Gali's house wallet; the app then starts an all-spots autopilot with exactly that
+ * SOL to the player's wallet from Gali's card wallet; the app then starts an all-spots autopilot with exactly that
  * SOL, and shows what the run brought in when it ends (game/cardRun.ts). The SOL value is fixed when the card is
  * bought (dollar price at that day's SOL price), so a code is worth the same SOL whenever it is used.
  *
- * Buying opens with the Market; until then the cards show, and Buy says when.
+ * A card's code can be given away: whoever redeems it gets the SOL and the pack.
  * Card art: scripts/nft/mining-cards/card.py (2 second loops).
  */
 import { Platform } from 'react-native';
@@ -44,8 +44,8 @@ export const CARD_TIERS: CardTier[] = [
 
 export const tierOf = (v: number) => CARD_TIERS.find((t) => t.value === v) ?? null;
 
-/** Buying opens with the Market. */
-export const CARDS_FOR_SALE = false;
+/** On sale once the build knows Gali's card wallet (EXPO_PUBLIC_CARD_WALLET), which every card payment goes to. */
+export const CARDS_FOR_SALE = Boolean(process.env.EXPO_PUBLIC_CARD_WALLET);
 
 const ART: Record<CardValue, { gif: number; png: number }> = {
   10: { gif: require('../../assets/market/cards/card-10.gif'), png: require('../../assets/market/cards/card-10-still.png') },

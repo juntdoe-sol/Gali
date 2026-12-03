@@ -23,7 +23,7 @@ const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const CALLOUT_MS = 30 * 60_000;
 /** the FIGHT popup comes this long before the time */
 const EARLY_MS = 60_000;
-export const WEB_BASE = 'https://betatest.gali.lol';
+export const WEB_BASE = 'https://play.gali.lol';
 
 export interface Rival {
   name: string;

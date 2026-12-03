@@ -16,6 +16,7 @@
 //   send   { pass, to, body, name }       -> { msg }
 //   tip    { pass, to, token, amount, sig, name } -> { msg }
 //   block  { pass, who, on }              -> { ok }
+//   report { pass, who?, mid?, name, place, reason, note, block? } -> { ok, blocked }   (sql/player-reports.sql)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { checkSignIn, isWallet, makePass, readPass } from '../_shared/pass.ts';
 
@@ -47,7 +48,8 @@ const cleanBody = (b: unknown) =>
 
 /* ---------------- chain check for tips ---------------- */
 async function rpc(method: string, params: unknown[]) {
-  const r = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  // 8 s cap: a hung RPC call used to hold the request until the 160 s gateway timeout (504)
+  const r = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) });
   const j = await r.json();
   if (j.error) throw new Error(j.error.message);
   return j.result;
@@ -186,6 +188,40 @@ Deno.serve(async (req) => {
       if (q.on) await db.from('dm_blocks').upsert({ wallet: me, blocked: who });
       else await db.from('dm_blocks').delete().eq('wallet', me).eq('blocked', who);
       return reply(200, { ok: true });
+    }
+
+    if (a === 'report') {
+      const place = String(q.place), reason = String(q.reason);
+      if (!['chat', 'dm', 'lobby', 'island', 'other'].includes(place) || !['abuse', 'scam', 'cheat', 'name', 'other'].includes(reason)) return reply(400, { error: 'Pick a reason' });
+      const line = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+      const note = line(q.note, 300);
+      let name = line(q.name, 32);
+      let wallet: string | null = isWallet(q.who) ? q.who : null;
+      let proof = '';
+      // a chat line: what it said and who wrote it come from our own table, not from the reporter
+      if (typeof q.mid === 'string' && /^[a-z0-9-]{4,40}$/.test(q.mid)) {
+        const { data } = await db.from('lobby_chat').select('name, body, wallet, at').eq('mid', q.mid).maybeSingle();
+        if (data) {
+          wallet = data.wallet;
+          name = data.name;
+          proof = `${data.at} ${data.body}`;
+        }
+      }
+      if (place === 'dm' && wallet) {
+        const { data } = await db.from('dms').select('at, body').eq('sender', wallet).eq('recipient', me).order('id', { ascending: false }).limit(8);
+        proof = (data ?? []).reverse().map((m) => `${m.at} ${m.body}`).join('\n').slice(0, 3000);
+      }
+      if (!wallet && !name) return reply(400, { error: 'Say who you are reporting' });
+      if (wallet === me) return reply(400, { error: "That's you" });
+      const day = new Date(Date.now() - 86_400_000).toISOString();
+      const { count, error: ce } = await db.from('player_reports').select('id', { count: 'exact', head: true }).eq('reporter', me).gt('at', day);
+      if (ce) return fail(ce);
+      if ((count ?? 0) >= 20) return reply(429, { error: 'That is 20 reports today. Try again tomorrow.' });
+      const { error } = await db.from('player_reports').insert({ reporter: me, wallet, name, place, reason, note, proof });
+      if (error) return fail(error);
+      const blocked = Boolean(q.block && wallet);
+      if (blocked) await db.from('dm_blocks').upsert({ wallet: me, blocked: wallet });
+      return reply(200, { ok: true, blocked });
     }
 
     return reply(400, { error: 'unknown action' });

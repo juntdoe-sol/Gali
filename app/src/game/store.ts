@@ -272,6 +272,8 @@ interface GameState {
   sweepSession: () => Promise<void>;
   connect: (webWallet?: string) => Promise<void>;
   acceptLive: () => void;
+  /** the phone app's one start card: it says this is real SOL, so one tap accepts that and signs in (`how`: "Email" or "Wallet app") */
+  startWith: (how: string) => void;
   declineLive: () => void;
   closeWalletPicker: () => void;
   disconnect: () => Promise<void>;
@@ -1316,6 +1318,10 @@ export const useGame = create<GameState>((set, get) => {
       void get().connect(typeof w === 'string' ? w : undefined);
     },
     declineLive: () => set({ liveNotice: false }),
+    startWith: (how) => {
+      updateSave((s) => ({ ...s, onboarded: true, liveAccepted: true }));
+      void get().connect(how);
+    },
 
     disconnect: async () => {
       // if the chain code can't load (offline), nothing it connected needs undoing; still clear local state

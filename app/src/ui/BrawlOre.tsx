@@ -34,8 +34,9 @@ import { atlasSource } from '../pixel/atlasSource';
 import BrawlOreView, { type BrawlOreRef } from '../pixel/BrawlOreView';
 import { myLook } from '../pixel/PixelMine';
 import { Btn, Choice, INPUT, T } from './kit';
+import { CupCard } from './CupCard';
 import { MineAnywhere, useMinePanel } from './MineAnywhere';
-import { LANDSCAPE_APP, useLayout } from './layout';
+import { LANDSCAPE_APP, PHONE_APP, useLayout } from './layout';
 
 /**
  * Gali Fightclub is the arena now, on the web and in the app. The old arena (Last Miner Standing, King of the
@@ -185,11 +186,15 @@ export function BrawlOreScreen() {
     setStage('fight');
     ref.current?.begin({ mode, diff, name: name || 'You', look: myLook(), weapon: 'pick', special: myWeapon().sp, skills: fightLoadout() });
   };
-  const find = (q: Queue, need = 0, made = false) => {
+  const find = async (q: Queue, need = 0, made = false) => {
     lastQ.current = q;
     setResult(null);
     setStage('search');
-    search(q, { name: name || 'Miner', look: myLook(), weapon: 'pick', sp: myWeapon().sp, sk: fightLoadout().map((k) => k ?? '') }, useGame.getState().wallet.owner, { need, made });
+    // a skill pass that is missing or nearly out: get a fresh one first, so paid skills count online
+    const pass = useSkills.getState().pass;
+    const owner = useGame.getState().wallet.owner;
+    if (owner && (!pass || pass.exp - Date.now() < 15 * 60_000)) await useSkills.getState().refresh().catch(() => undefined);
+    search(q, { name: name || 'Miner', look: myLook(), weapon: 'pick', sp: myWeapon().sp, sk: fightLoadout().map((k) => k ?? ''), kp: useSkills.getState().pass }, useGame.getState().wallet.owner, { need, made });
   };
   // call out: tell the rivals, make the card; fight now (wait in the room) or later (a reminder at the time)
   const callOut = (rivals: Rival[], n: number, at: number) => {
@@ -283,6 +288,7 @@ export function BrawlOreScreen() {
             onEvent={onEvent}
             atlas={atlas}
             touch={touch}
+            wheel={touch && PHONE_APP}
             dom={{ style: { flex: 1, backgroundColor: '#0b0712' }, scrollEnabled: false, nestedScrollEnabled: false, bounces: false, overScrollMode: 'never' } as never}
           />
         ) : null}
@@ -314,6 +320,7 @@ export function BrawlOreScreen() {
                   </T>
                 )}
               </View>
+              <CupCard signedIn={Boolean(owner)} onPlay={(room) => setReady(() => () => find(`code:${room}`))} />
               <SpecialCard name={wpn.info.name} line={wpn.info.line} item={wpn.item.name} color={wpn.info.color} keyHint={touch ? 'SP button' : 'I or E'} short={short} />
               <SkillRow touch={touch} />
               <View style={styles.tabs}>
@@ -363,7 +370,9 @@ export function BrawlOreScreen() {
                 </>
               )}
               <T v="muted" style={{ fontSize: 11, textAlign: 'center' }}>
-                {touch
+                {PHONE_APP
+                  ? 'Left thumb: move. Right: HIT, JUMP, HEAVY, DODGE, SP and your three skills. HEAVY in the air without down flies you up.'
+                  : touch
                   ? 'Left thumb: move. Right: JUMP, LIGHT, HEAVY, DODGE, SP, SKILL. Hold side or down + SKILL for your other skills. HEAVY in the air without down flies you up.'
                   : 'A/D move · W or Space jump · S down · J light · K heavy · L or Shift dodge · I or E special · U or Q skill (+ A/D or S for the others). Heavy in the air flies you up; down + heavy slams.'}
               </T>
@@ -399,7 +408,7 @@ export function BrawlOreScreen() {
             <StreetCard tone="gold" style={[styles.card, { gap: 10 }]}>
               <Neon size={26} color={COLORS.gold}>PICK YOUR SKILLS</Neon>
               <T v="muted" style={{ textAlign: 'center', fontSize: 12 }}>
-                {touch ? 'SKILL, SKILL + side, SKILL + down.' : 'Q or U, with A / D for the side slot, with S for the down slot.'} Each waits 7 seconds after use.
+                {PHONE_APP ? 'Each skill has its own button.' : touch ? 'SKILL, SKILL + side, SKILL + down.' : 'Q or U, with A / D for the side slot, with S for the down slot.'} Each waits 7 seconds after use.
               </T>
               <SkillLoadout title="YOUR THREE" compact />
               <View style={styles.row}>
@@ -950,12 +959,12 @@ function SkillRow({ touch }: { touch: boolean }) {
   const has = useSkills((st) => st.has);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-      <T v="tiny" style={{ color: '#ff8ad8', letterSpacing: 1 }}>SKILLS ({touch ? 'SKILL BUTTON' : 'U OR Q'})</T>
+      <T v="tiny" style={{ color: '#ff8ad8', letterSpacing: 1 }}>SKILLS{PHONE_APP ? '' : touch ? ' (SKILL BUTTON)' : ' (U OR Q)'}</T>
       {loadout.map((k, j) => {
         const info = k && has(k) ? SKILL_INFO[k] : null;
         return (
           <View key={j} style={{ paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: info?.color ?? 'rgba(255,255,255,0.2)' }}>
-            <T v="tiny" style={{ color: info?.color ?? 'rgba(255,255,255,0.4)' }}>{['', '\u2194 ', '\u2193 '][j]}{info?.name ?? 'EMPTY'}</T>
+            <T v="tiny" style={{ color: info?.color ?? 'rgba(255,255,255,0.4)' }}>{PHONE_APP ? '' : ['', '\u2194 ', '\u2193 '][j]}{info?.name ?? 'EMPTY'}</T>
           </View>
         );
       })}

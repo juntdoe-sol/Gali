@@ -10,6 +10,7 @@ import { useLobby } from '../game/lobby';
 import { useGame } from '../game/store';
 import { Btn, Kbd, PixelBox, Scrim, T, U, Window } from './kit';
 import { useMinePanel } from './MineAnywhere';
+import { LANDSCAPE_APP, POP_H, useLayout } from './layout';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 
@@ -41,18 +42,20 @@ const STEP_MS = 2200;
 export function DeskHowTo({ items, onClose, onReplay }: { items: HowItem[]; onClose: () => void; onReplay: () => void }) {
   const topics: HowItem[] = [{ icon: 'ore', title: MINE, body: '' }, ...items.filter((i) => !/mine ORE|autopilot/i.test(i.title))];
   const [pick, setPick] = useState(MINE);
+  const { h } = useLayout();
   const cur = topics.find((t) => t.title === pick) ?? topics[0];
   const tryIt = () => {
     onClose();
     useGame.getState().setDockTab('lite');
     useMinePanel.getState().setHidden(false);
+    if (LANDSCAPE_APP) useMinePanel.getState().setOpen(true);
     useLobby.getState().go('island');
   };
   return (
     <Scrim onPress={onClose}>
-      <Window title="HOW TO PLAY" sub="Pick a topic" onClose={onClose} width={900} style={{ maxHeight: '90%' }}>
-        <View style={styles.body}>
-          <ScrollView style={styles.list} contentContainerStyle={{ gap: 4, paddingRight: 6 }} showsVerticalScrollIndicator>
+      <Window title="HOW TO PLAY" sub="Pick a topic" onClose={onClose} width={900} style={{ maxHeight: LANDSCAPE_APP ? Math.floor(h * POP_H) : '90%' }}>
+        <View style={[styles.body, LANDSCAPE_APP && { minHeight: 0, gap: 10 }]}>
+          <ScrollView nestedScrollEnabled style={[styles.list, LANDSCAPE_APP && { width: 200 }]} contentContainerStyle={{ gap: 4, paddingRight: 6 }} showsVerticalScrollIndicator>
             {topics.map((t) => {
               const on = t.title === cur.title;
               return (
@@ -81,7 +84,13 @@ export function DeskHowTo({ items, onClose, onReplay }: { items: HowItem[]; onCl
               );
             })}
           </ScrollView>
-          <View style={styles.stage}>{cur.title === MINE ? <MiningLesson onTry={tryIt} /> : <Topic item={cur} />}</View>
+          {LANDSCAPE_APP ? (
+            <ScrollView key={cur.title} nestedScrollEnabled style={styles.stage} showsVerticalScrollIndicator>
+              {cur.title === MINE ? <MiningLesson onTry={tryIt} /> : <Topic item={cur} />}
+            </ScrollView>
+          ) : (
+            <View style={styles.stage}>{cur.title === MINE ? <MiningLesson onTry={tryIt} /> : <Topic item={cur} />}</View>
+          )}
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Btn kind="ghost" label="REPLAY TUTORIAL" onPress={onReplay} style={{ flex: 1 }} />

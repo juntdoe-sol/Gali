@@ -1,25 +1,27 @@
 /**
  * Mining Cards in the Market: the eight cards ($10 to $1000) in a grid, each a 2 second loop, and a detail panel with
- * what the card gives. Buying (SKR or ORE) opens with the Market; until then Buy says so. See game/miningCards.ts.
+ * what the card gives. Bought with SOL (game/cardShop.ts); the code can be used by the buyer or given away.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { create } from 'zustand';
 import { beginCardRun, CARD_ROUND_SECS, claimCard, useCardRun } from '../game/cardRun';
 import { COLORS } from '../game/constants';
 import { useMarket } from '../game/market';
+import { payCard, quoteCard } from '../game/cardShop';
 import { CARD_RATIO, CARD_TIERS, CARDS_FOR_SALE, cardArt, cleanCode, maskCode, perkLines, tierOf, type CardTier, type CardValue } from '../game/miningCards';
-import { playCards, playRedeem, playWallet, type OwnedCard } from '../game/play';
+import { needPass, playCards, playRedeem, playWallet, type OwnedCard } from '../game/play';
 import { play } from '../game/sfx';
 import { useGame } from '../game/store';
 import { Btn, INPUT, PixelBox, Scrim, T, U, Window } from './kit';
+import { LANDSCAPE_APP, PHONE_APP } from './layout';
+import { Pager } from './phone';
 import { PixIcon } from './PixIcon';
-import { alpha, Corners, TECH, TechBtn, TechPanel, TechTab } from './tech';
+import { alpha, Corners, TECH, TechBtn, TechPanel } from './tech';
 import { useSkills } from '../game/skills';
 
 export function MiningCards({ wide, bottomPad }: { wide: boolean; bottomPad: number }) {
   const [pick, setPick] = useState<CardTier>(CARD_TIERS[0]);
-  const [pay, setPay] = useState<'SKR' | 'ORE'>('SKR');
   const cols = wide ? 4 : 2;
   const grid = (width: number) => {
     const gap = 10;
@@ -32,13 +34,13 @@ export function MiningCards({ wide, bottomPad }: { wide: boolean; bottomPad: num
       </View>
     );
   };
-  const detail = <CardDetail t={pick} pay={pay} setPay={setPay} />;
+  const detail = <CardDetail key={pick.value} t={pick} />;
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: wide ? 16 : 12, paddingTop: 6, paddingBottom: bottomPad, gap: 12 }}>
       <View style={styles.intro}>
         <PixIcon name="pick" size={22} />
         <T style={{ flex: 1, fontSize: 13, lineHeight: 18, color: TECH.dim }}>
-          A Mining Card funds an autopilot run with SOL, plus a free pack. Pay with SKR or ORE, then enter the card's code in the mining panel and it starts mining.
+          A Mining Card funds an autopilot run with SOL, plus a free pack. Pay with SOL, then use the code yourself or give it to a friend: whoever enters it in the mining panel gets the SOL and the pack.
         </T>
       </View>
       {wide ? (
@@ -79,14 +81,67 @@ function CardTile({ t, w, on, onPress }: { t: CardTier; w: number; on: boolean; 
   );
 }
 
-function CardDetail({ t, pay, setPay }: { t: CardTier; pay: 'SKR' | 'ORE'; setPay: (p: 'SKR' | 'ORE') => void }) {
+type CardQuote = Exclude<Awaited<ReturnType<typeof quoteCard>>, string>;
+const sol = (lamports: number) => (lamports / 1e9).toLocaleString(undefined, { maximumFractionDigits: 4 });
+
+function CardDetail({ t }: { t: CardTier }) {
+  const toast = useGame((s) => s.toast);
+  const [quote, setQuote] = useState<CardQuote | null>(null);
+  const [busy, setBusy] = useState<'' | 'pricing' | 'paying'>('');
+  const [err, setErr] = useState('');
+  const [bought, setBought] = useState<string | null>(null);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!quote) return;
+    const tick = () => setLeft(Math.max(0, Date.parse(quote.expires) - Date.now()));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [quote]);
+  const price = async () => {
+    if (busy) return;
+    play('select');
+    setErr('');
+    setBusy('pricing');
+    try {
+      const q = await quoteCard(t.value);
+      if (typeof q === 'string') setErr(q);
+      else setQuote(q);
+    } finally {
+      setBusy('');
+    }
+  };
+  const buy = async () => {
+    if (!quote || busy) return;
+    setErr('');
+    setBusy('paying');
+    try {
+      const r = await payCard(quote);
+      if (typeof r === 'string') setErr(r);
+      else {
+        play('select');
+        setQuote(null);
+        setBought(r.code);
+        toast(`${t.name} card bought. It is in your Bag too.`, 'good');
+      }
+    } finally {
+      setBusy('');
+    }
+  };
+  const copy = (code: string) => {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(code).then(() => toast('Card code copied', 'good'), () => toast(code, 'info'));
+    } else toast(code, 'info');
+  };
+  const mm = Math.floor(left / 60_000);
+  const ss = String(Math.floor((left % 60_000) / 1000)).padStart(2, '0');
   return (
     <TechPanel title={`${t.name.toUpperCase()} CARD`} color={t.hue}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         <Image source={cardArt(t.value)} style={{ width: 96, height: Math.round(96 * CARD_RATIO) }} resizeMode="contain" />
         <View style={{ flex: 1, gap: 2 }}>
           <T v="display" style={{ fontSize: 34, lineHeight: 34, color: COLORS.gold }}>${t.value}</T>
-          <T v="tiny" style={{ color: TECH.dim, letterSpacing: 1 }}>PAID IN SKR OR ORE</T>
+          <T v="tiny" style={{ color: TECH.dim, letterSpacing: 1 }}>PAID IN SOL</T>
         </View>
       </View>
       <View style={{ gap: 5, marginTop: 10 }}>
@@ -98,20 +153,47 @@ function CardDetail({ t, pay, setPay }: { t: CardTier; pay: 'SKR' | 'ORE'; setPa
           </View>
         ))}
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
-        {(['SKR', 'ORE'] as const).map((p) => (
-          <TechTab key={p} label={`PAY ${p}`} on={pay === p} onPress={() => setPay(p)} color={t.hue} />
-        ))}
-      </View>
-      <TechBtn
-        label={CARDS_FOR_SALE ? `BUY WITH ${pay}` : 'OPENS WITH THE MARKET'}
-        primary
-        disabled={!CARDS_FOR_SALE}
-        color={t.hue}
-        style={{ marginTop: 8 }}
-      />
+      {bought ? (
+        <View style={[styles.bought, { borderColor: t.hue }]}>
+          <T v="tiny" style={{ color: t.hue, letterSpacing: 1 }}>YOUR CODE</T>
+          <T selectable v="display" style={{ fontSize: 20, letterSpacing: 1, color: COLORS.gold }}>{bought}</T>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+            <TechBtn small primary label="USE NOW" color={COLORS.gold} onPress={() => useRedeem.getState().show(bought)} />
+            <TechBtn small label="COPY" onPress={() => copy(bought)} />
+            <TechBtn small label="BUY ANOTHER" onPress={() => setBought(null)} />
+          </View>
+          <T v="muted" style={{ fontSize: 11 }}>Use it yourself or give it to a friend. It works once, for any wallet.</T>
+        </View>
+      ) : quote && left > 0 ? (
+        <View style={[styles.bought, { borderColor: t.hue }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T style={{ fontSize: 13 }}>Card SOL</T>
+            <T style={{ fontSize: 13 }}>{sol(quote.pay_lamports)} SOL</T>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T style={{ fontSize: 13, color: TECH.dim }}>Gali fee (1%)</T>
+            <T style={{ fontSize: 13, color: TECH.dim }}>{sol(quote.fee_lamports)} SOL</T>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T v="display" style={{ fontSize: 18, color: COLORS.gold }}>TOTAL</T>
+            <T v="display" style={{ fontSize: 18, color: COLORS.gold }}>{sol(quote.pay_lamports + quote.fee_lamports)} SOL</T>
+          </View>
+          <TechBtn label={busy === 'paying' ? 'CONFIRM IN WALLET…' : `PAY ${sol(quote.pay_lamports + quote.fee_lamports)} SOL`} primary disabled={Boolean(busy)} color={t.hue} onPress={() => void buy()} />
+          <T v="muted" style={{ fontSize: 11 }}>Price held for {mm}:{ss}.</T>
+        </View>
+      ) : (
+        <TechBtn
+          label={!CARDS_FOR_SALE ? 'NOT ON SALE IN THIS BUILD' : busy === 'pricing' ? 'GETTING PRICE…' : 'BUY WITH SOL'}
+          primary
+          disabled={!CARDS_FOR_SALE || Boolean(busy)}
+          color={t.hue}
+          style={{ marginTop: 12 }}
+          onPress={() => void price()}
+        />
+      )}
+      {err ? <T style={{ fontSize: 12, color: '#ffb3ab', marginTop: 6 }}>{err}</T> : null}
       <T v="muted" style={{ fontSize: 11, lineHeight: 15, marginTop: 8 }}>
-        The SOL amount is fixed when you buy, at that day's SOL price. Items arrive when the Gali NFT market opens. Mining can return less than you put in.
+        The SOL amount is fixed when you buy, at that moment&apos;s SOL price. Items arrive when the Gali NFT market opens. Mining can return less than you put in.
       </T>
     </TechPanel>
   );
@@ -137,6 +219,7 @@ const styles = StyleSheet.create({
   intro: { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 10, borderWidth: U, borderColor: TECH.rule, backgroundColor: TECH.panel },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { alignItems: 'center', gap: 4, paddingTop: 6, paddingBottom: 8, borderWidth: U },
+  bought: { gap: 6, marginTop: 12, padding: 10, borderWidth: U, backgroundColor: TECH.panel },
 });
 
 /* ---------------- redeeming a card: the mining panel's row, the code window and the summary ---------------- */
@@ -282,6 +365,7 @@ export function CardHosts() {
     <>
       {open ? <RedeemWindow /> : null}
       {summary ? <CardSummary /> : null}
+      <CardShare />
     </>
   );
 }
@@ -299,10 +383,13 @@ function RedeemWindow() {
     setErr('');
     const c = cleanCode(code);
     if (!c) return setErr('A code reads GALI-XXXX-XXXX-XXXX.');
-    if (!owner || playWallet() !== owner) return setErr('Connect your wallet and sign in first (chat or play a round).');
     if (useCardRun.getState().run && useCardRun.getState().run?.state !== 'done') return setErr('Finish the card that is running first.');
+    if (!owner) return setErr('Connect your wallet first.');
     setBusy(true);
     try {
+      const no = await needPass();
+      if (no) return setErr(no);
+      if (playWallet() !== owner) return setErr('Sign in with the connected wallet, then try again.');
       const r = await playRedeem(c);
       if ('error' in r) return setErr(r.error);
       play('select');
@@ -329,6 +416,7 @@ function RedeemWindow() {
             <View style={{ gap: 10, alignItems: 'center' }}>
               <CardReveal t={t} />
               <T v="display" style={{ fontSize: 24, color: t.hue }}>{t.name.toUpperCase()} CARD</T>
+              <TechBtn small label="SHARE THIS CARD" color={t.hue} onPress={() => useCardShare.getState().show(t.value, true)} />
               <T style={{ textAlign: 'center' }}>+{done.xp.toLocaleString()} XP and +{done.nugs.toLocaleString()} NUGS added. {done.items ? `${done.items} items arrive when the NFT market opens.` : ''}</T>
               <T style={{ textAlign: 'center', color: COLORS.teal }}>
                 {done.paid ? `${done.sol.toFixed(4)} SOL ready to mine.` : `${done.sol.toFixed(4)} SOL is on its way from Gali. CLAIM NOW lights up in the mining panel when it lands.`}
@@ -421,6 +509,74 @@ function CardSummary() {
   );
 }
 
+/* ---------------- save and share a card (the picture only, never its code) ---------------- */
+
+/** The card art on the web build's public folder (app/public/cards), so phones and X can reach it too. */
+const cardUrl = (v: number, ext: 'gif' | 'png') => `https://play.gali.lol/cards/card-${v}.${ext}`;
+
+async function saveCard(t: CardTier) {
+  const name = `gali-${t.name.toLowerCase()}-card.gif`;
+  try {
+    if (Platform.OS === 'web') {
+      const blob = await (await fetch(`/cards/card-${t.value}.gif`)).blob();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    } else await Linking.openURL(cardUrl(t.value, 'png')); // opens in the browser: press and hold to save
+  } catch {
+    useGame.getState().toast("Couldn't save the card. Try again", 'bad');
+  }
+}
+
+function postCardOnX(t: CardTier, used?: boolean) {
+  const text = used
+    ? `I just opened a ${t.name} Mining Card ($${t.value}) on Gali Island. Autopilot is mining ORE for me now. @Gali_Game`
+    : `I just got a ${t.name} Mining Card ($${t.value}) on Gali Island: $${t.value} of SOL for autopilot mining plus a free pack. @Gali_Game`;
+  void Linking.openURL(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent('https://gali.lol')}`);
+}
+
+/** The share pop-up: which card, and whether it was just opened (the X post reads differently). */
+export const useCardShare = create<{ value: number | null; used: boolean; show: (v: number, used?: boolean) => void; hide: () => void }>((set) => ({
+  value: null,
+  used: false,
+  show: (value, used = false) => set({ value, used }),
+  hide: () => set({ value: null }),
+}));
+// local preview only (localhost): window.__cardShare(50) opens the pop-up without a bought card
+if (Platform.OS === 'web' && typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+  (window as unknown as { __cardShare: (v: number, used?: boolean) => void }).__cardShare = (v, used) => useCardShare.getState().show(v, used);
+}
+
+function CardShare() {
+  const value = useCardShare((s) => s.value);
+  const used = useCardShare((s) => s.used);
+  const hide = useCardShare((s) => s.hide);
+  const t = value === null ? null : tierOf(value);
+  if (!t) return null;
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={hide}>
+      <Scrim onPress={hide}>
+        <Window title="SHARE YOUR CARD" sub={used ? 'Show off the card you just opened.' : 'Show off your new Mining Card.'} onClose={hide} width={400} accent={t.hue}>
+          <View style={{ alignItems: 'center', gap: 8 }}>
+            <CardReveal t={t} />
+            <T v="display" style={{ fontSize: 26, lineHeight: 28, color: t.hue, letterSpacing: 1 }}>{t.name.toUpperCase()} CARD</T>
+            <T v="display" style={{ fontSize: 20, lineHeight: 22, color: COLORS.gold }}>${t.value} OF SOL MINING</T>
+            <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 6 }}>
+              <TechBtn label="SAVE IMAGE" onPress={() => void saveCard(t)} style={{ flex: 1 }} />
+              <TechBtn label="POST ON X" primary color={t.hue} onPress={() => postCardOnX(t, used)} style={{ flex: 1 }} />
+            </View>
+            <T v="muted" style={{ fontSize: 11, textAlign: 'center' }}>Only the picture is shared. Your card code stays private.</T>
+          </View>
+        </Window>
+      </Scrim>
+    </Modal>
+  );
+}
+
 /* ---------------- the Bag: cards you bought and haven't used ---------------- */
 
 export function BagCards() {
@@ -457,7 +613,7 @@ export function BagCards() {
         </View>
       ) : (
         <View style={{ gap: 8 }}>
-          {cards.map((c) => {
+          {(PHONE_APP ? (draw: (c: OwnedCard) => ReactNode) => <Pager items={cards} per={LANDSCAPE_APP ? 2 : 4} render={draw} /> : (draw: (c: OwnedCard) => ReactNode) => cards.map(draw))((c) => {
             const t = tierOf(c.value);
             if (!t) return null;
             return (
@@ -470,12 +626,13 @@ export function BagCards() {
                     <TechBtn small primary label="USE NOW" color={COLORS.gold} onPress={() => useRedeem.getState().show(c.code)} />
                     <TechBtn small label={shown === c.code ? 'HIDE' : 'SHOW CODE'} onPress={() => setShown(shown === c.code ? null : c.code)} />
                     <TechBtn small label="COPY" onPress={() => copy(c.code)} />
+                    <TechBtn small label="SHARE" color={t.hue} onPress={() => useCardShare.getState().show(t.value)} />
                   </View>
                 </View>
               </View>
             );
           })}
-          <T v="muted" style={{ fontSize: 11 }}>A code works once, for any wallet: you can give a card to a friend.</T>
+          <T v="muted" style={{ fontSize: 11 }}>A code works once, for any wallet: you can give a card to a friend. SHARE sends the picture only, never the code.</T>
         </View>
       )}
     </TechPanel>

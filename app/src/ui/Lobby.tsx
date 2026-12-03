@@ -8,13 +8,13 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMarket } from '../game/market';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, levelFromXp, xpForLevel } from '../game/constants';
 import { useCave } from '../game/caveStore';
 import { loadChain } from '../chain/lazy';
-import { playRename, playWallet } from '../game/play';
+import { needPass, playRename, playWallet } from '../game/play';
 import { TIP_LIMITS, TIP_SKR_MINT, short } from '../chain/light';
 import { announce, joinChat, joinLobby, leaveLobby, LOBBY_EMOTES, publishLobbyMe, useLobby, type LobbyMsg } from '../game/lobby';
 import { saveLobbySpot, takeBootSpot } from '../game/lastSpot';
@@ -36,27 +36,33 @@ import { useArena } from '../game/arena';
 import { BRAWLORE } from './BrawlOre';
 import { useView } from '../pixel/view';
 import { Bar, Btn, Choice, F, FocusRing, Frame, IconBtn, INPUT, Kbd, MapButton, PixelBox, Scrim, ScrimMark, T, Tip, U, Window } from './kit';
-import { GUTTER, LANDSCAPE_APP, RAIL_W, TOP_H, layoutNow, sideWidth, useChrome, useLayout } from './layout';
+import { GUTTER, LANDSCAPE_APP, PHONE_APP, RAIL_W, TOP_H, layoutNow, sideWidth, useChrome, useLayout } from './layout';
 import { BAR_H, TabBar, type SheetTab } from './TabBar';
 import { Arcade } from './Arcade';
 import { AnnounceBanner } from './Announce';
 import { PixIcon } from './PixIcon';
-import { DisconnectBtn, TopBar } from './Hud';
+import { PhoneTop, DisconnectBtn, TopBar } from './Hud';
 import { DeskHowTo } from './HowTo';
 import { fx } from '../pixel/fx';
 import { DANCES } from '../game/dances';
 import { loadPotw, usePotw } from '../game/ranks';
 import { InboxBtn } from './Dm';
 import { dmReady, openDm } from '../game/dm';
+import { useHelp } from '../game/help';
+import { isHidden, openReport, useReport } from '../game/reports';
+import { ReportHost } from './ReportPlayer';
 import { Sticker } from './Sticker';
 import { useTutorial } from '../game/tutorial';
 import { useCoach } from '../game/coach';
-import { FightPad } from './ActionPad';
+import { FightPad, type PadSkill } from './ActionPad';
+import { LobbyMinePanel, MAIN_KEY_W, MainKey, useMinePanel } from './MineAnywhere';
 import { TouchZone, useDomZones, zoneEvent } from './zones';
 import type { PixName } from './pixIcons';
 import { GAME_IDS, GAME_META, useArcade, type GameId } from '../game/arcade';
 import { HollowBadge } from './Season';
-import { fireSkill, SKILL_KEYS, useSkillCd, WORLD_CD_MS, type WorldMove } from '../game/skillWorld';
+import { fireSkill, SKILL_KEYS, useSkillCd, WORLD_CD_MS, WORLD_MOVE, type WorldMove } from '../game/skillWorld';
+import { onRemoteSkill } from '../game/skillFx';
+import { isSkill } from '../game/brawl2/sim';
 import { fightLoadout, useSkills } from '../game/skills';
 import { SKILL_INFO } from '../game/brawl2/specials';
 import { SKILL_ICON } from './SkillShop';
@@ -78,6 +84,9 @@ function homeSpot(): number {
   return g.selected[0] ?? useCave.getState().spot;
 }
 
+/** An upright phone: the stick, the wheel and the small buttons all stand this far above the bottom bar, where thumbs rest. */
+const UP_BASE = 48;
+
 export function LobbyScreen({ sheet, onTab }: { sheet: SheetTab | null; onTab: (t: SheetTab | null) => void }) {
   const insets = useSafeAreaInsets();
   const where = useLobby((s) => s.where);
@@ -87,6 +96,7 @@ export function LobbyScreen({ sheet, onTab }: { sheet: SheetTab | null; onTab: (
 
 function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomInset: number; sheet: SheetTab | null; onTab: (t: SheetTab | null) => void }) {
   const ref = useRef<LobbyRef>(null);
+  const mineOpen = useMinePanel((s) => s.open && !s.hidden);
   // Android: the lobby hears fingers on HIT and JUMP itself, so they work while a thumb holds the stick
   const zw = useDomZones('lobby', (z) => ref.current?.zones?.(z));
   const [atlas, setAtlas] = useState<string | null>(null);
@@ -196,7 +206,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   // the landscape app opens chat on demand: the map gets the whole width
   const chatHidden = useLobby((s) => s.chatHidden);
   const chatW = L.desktop && !LANDSCAPE_APP && !chatHidden ? sideWidth(L.w) : 0;
-  const bottom = L.desktop ? 96 : bottomInset + BAR_H + 150;
+  const bottom = L.desktop ? 96 : bottomInset + BAR_H + (PHONE_APP ? UP_BASE : 150);
   const topH = L.desktop ? TOP_H + GUTTER : top + 104;
   const left = L.desktop ? RAIL_W : 0;
   const right = L.desktop ? chatW + GUTTER * 2 : 0;
@@ -207,13 +217,17 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   const arcadeOpen = useArcade((s) => !!s.game);
   const marketOpen = useMarket((s) => s.open);
   const away = arenaOpen || caveOpen || arcadeOpen || marketOpen;
+  // the Fight Club and Cave Run fill the screen: on a phone the lobby behind them rests
+  const rest = PHONE_APP && (arenaOpen || caveOpen);
   const awayRef = useRef(away);
   awayRef.current = away;
   const lobbySkill = useCallback((i: number) => skillAt(i, (m, c) => ref.current?.skill?.(m, c)), []);
+  // other miners' skills: the flourish on them, in our canvas
+  useEffect(() => onRemoteSkill('lobby', (id, k) => { if (isSkill(k)) ref.current?.peerSkill?.(id, WORLD_MOVE[k], SKILL_INFO[k].color); }), []);
   useEffect(() => {
     const f = ref.current?.opts;
-    if (typeof f === 'function') f({ top: topH, bottom, left, right, touch, away });
-  }, [topH, bottom, left, right, touch, away]);
+    if (typeof f === 'function') f({ top: topH, bottom, left, right, touch, away, rest });
+  }, [topH, bottom, left, right, touch, away, rest]);
 
   // desktop keys: G travel, ? help, 1-6 emotes, 7 dance, Esc closes the top menu
   useEffect(() => {
@@ -374,7 +388,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
           onEvent={onEvent}
           atlas={atlas}
           look={look}
-          opts={{ spawn, at: bootAt, top: topH, bottom, left, right, touch, away }}
+          opts={{ spawn, at: bootAt, top: topH, bottom, left, right, touch, away, rest }}
           dom={{ style: { flex: 1, backgroundColor: '#2f7fc4' }, scrollEnabled: false, nestedScrollEnabled: false, bounces: false, overScrollMode: 'never' } as never}
         />
       ) : null}
@@ -392,6 +406,13 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
             dot: status === 'online' ? COLORS.green : status === 'full' ? COLORS.red : '#ffb347',
             sub: status === 'full' ? 'Lobby full' : status === 'online' ? `${count} miner${count === 1 ? '' : 's'} online` : status === 'joining' ? 'Joining' : 'Offline',
           }}
+        />
+      ) : PHONE_APP ? (
+        <PhoneTop
+          place={status === 'online' ? `LOBBY · ${count}` : status === 'full' ? 'LOBBY FULL' : 'LOBBY'}
+          dot={status === 'online' ? COLORS.green : status === 'full' ? COLORS.red : '#ffb347'}
+          onMenu={() => onTab(sheet === 'me' ? null : 'me')}
+          onHelp={() => setHowTo(true)}
         />
       ) : (
         <View style={[styles.head, { paddingTop: top + 6 }]} pointerEvents="box-none">
@@ -430,10 +451,10 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
       )}
 
       {/* team announcements from the admin page */}
-      <AnnounceBanner top={topH + 4} left={left ? left + GUTTER : 0} right={right} />
+      <AnnounceBanner top={topH + (PHONE_APP && !L.desktop ? 118 : 4)} left={left ? left + GUTTER : 0} right={right} />
 
       {/* bottom: emotes and dances, then the same bar as the island (chat lives in CHAT, not over the stick) */}
-      <View style={[styles.bottom, L.desktop ? { bottom: GUTTER, left: RAIL_W + GUTTER, right, alignItems: 'center' } : { bottom: bottomInset + BAR_H + 40 }]} pointerEvents="box-none">
+      <View style={[styles.bottom, L.desktop ? { bottom: GUTTER, left: RAIL_W + GUTTER, right, alignItems: 'center' } : { bottom: bottomInset + BAR_H + (PHONE_APP ? UP_BASE + 62 : 40) }]} pointerEvents="box-none">
         {status === 'full' ? (
           <PixelBox fill="rgba(60,10,16,0.9)" hi={COLORS.red} lo="#04060f" style={styles.full}>
             <T v="bold" style={{ fontSize: 13, textAlign: 'center' }}>
@@ -442,29 +463,34 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
           </PixelBox>
         ) : null}
         {danceOpen ? <AuraCard maxWidth={Math.min(620, L.w - 24)} onClose={() => setDanceOpen(false)} onEmote={(e) => useLobby.getState().emote(e)} /> : null}
-        {!L.desktop ? (
+        {!L.desktop && !PHONE_APP && !riding ? (
+          <View style={styles.fightRow} pointerEvents="box-none">
+            <TouchSkills group="lobby" onUse={lobbySkill} />
+          </View>
+        ) : null}
+        {!L.desktop && !PHONE_APP ? (
           <View style={styles.fightRow} pointerEvents="box-none">
             <TouchZone group="lobby" onPress={() => ref.current?.jump?.()}>
-              {() => <MapButton instant label="JUMP" icon={<PixIcon name="jump" size={20} />} accessibilityLabel="Jump" onPress={() => ref.current?.jump?.()} />}
+              {() => <MapButton bare={PHONE_APP} instant label="JUMP" icon={<PixIcon name="jump" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Jump" onPress={() => ref.current?.jump?.()} />}
             </TouchZone>
             {riding || nearRide ? (
               <TouchZone group="lobby" onPress={() => ref.current?.ride?.()}>
-                {() => <MapButton instant tone={riding ? 'gold' : 'dark'} label={riding ? 'GET OFF' : 'RIDE'} icon={<PixIcon name="cart" size={20} />} accessibilityLabel={riding ? 'Get off the ride' : 'Ride the cart or scooter'} onPress={() => ref.current?.ride?.()} />}
+                {() => <MapButton bare={PHONE_APP} instant tone={riding ? 'gold' : 'dark'} label={riding ? 'GET OFF' : 'RIDE'} icon={<PixIcon name="cart" size={PHONE_APP ? 26 : 20} />} accessibilityLabel={riding ? 'Get off the ride' : 'Ride the cart or scooter'} onPress={() => ref.current?.ride?.()} />}
               </TouchZone>
             ) : null}
             {carry && !riding ? (
               <TouchZone group="lobby" onPress={() => ref.current?.grab?.()}>
-                {() => <MapButton instant tone={carry === 'held' ? 'gold' : 'dark'} label={carry === 'held' ? 'THROW' : 'GRAB'} icon={<PixIcon name="pot" size={20} />} accessibilityLabel={carry === 'held' ? 'Throw it' : 'Pick it up'} onPress={() => ref.current?.grab?.()} />}
+                {() => <MapButton bare={PHONE_APP} instant tone={carry === 'held' ? 'gold' : 'dark'} label={carry === 'held' ? 'THROW' : 'GRAB'} icon={<PixIcon name="pot" size={PHONE_APP ? 26 : 20} />} accessibilityLabel={carry === 'held' ? 'Throw it' : 'Pick it up'} onPress={() => ref.current?.grab?.()} />}
               </TouchZone>
             ) : null}
             {brawlOn && !riding ? (
               <TouchZone group="lobby" onPress={() => ref.current?.attack?.()}>
-                {() => <MapButton instant label="HIT" icon={<PixIcon name="fist" size={20} />} accessibilityLabel="Hit: swing your pickaxe" onPress={() => ref.current?.attack?.()} />}
+                {() => <MapButton bare={PHONE_APP} instant label="HIT" icon={<PixIcon name="fist" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Hit: swing your pickaxe" onPress={() => ref.current?.attack?.()} />}
               </TouchZone>
             ) : null}
           </View>
         ) : null}
-        <PixelBox fill="rgba(8,13,32,0.9)" hi="#2d4282" lo="#04060f" shadow={2} style={[styles.emotes, L.w < 390 && { gap: 3, paddingHorizontal: 6 }]}>
+        <PixelBox fill="rgba(8,13,32,0.9)" hi="#2d4282" lo="#04060f" shadow={2} style={[styles.emotes, L.w < 390 && { gap: 3, paddingHorizontal: 6 }, PHONE_APP && !L.desktop && { alignSelf: 'flex-start', marginLeft: 126, paddingHorizontal: 4, paddingVertical: 4 }]}>
           <AuraKey on={Boolean(myDance) || danceOpen} dancing={myDance ? DANCES[myDance - 1] : null} onPress={() => setDanceOpen((o) => !o)} />
           {L.desktop && !LANDSCAPE_APP ? (
             <>
@@ -479,7 +505,25 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
         </PixelBox>
       </View>
 
-      {LANDSCAPE_APP ? <FightPad zone="lobby" right={right + 14} bottom={GUTTER + 70} hit={brawlOn && !riding} onHit={() => ref.current?.attack?.()} onJump={() => ref.current?.jump?.()} ride={riding || nearRide ? { label: riding ? 'GET OFF' : 'RIDE', on: riding, onPress: () => ref.current?.ride?.() } : null} /> : null}
+      {LANDSCAPE_APP ? <MainKey icon="map" title="GO" expanded={navOpen} label="Quick travel: island, cave, market, fight club or games" onPress={() => { onTab(null); setNavOpen((o) => !o); }} /> : null}
+      {PHONE_APP && (LANDSCAPE_APP || (!danceOpen && !mineOpen)) ? (
+        <SkillPad
+          zone="lobby"
+          small={!LANDSCAPE_APP}
+          upright={!LANDSCAPE_APP}
+          right={LANDSCAPE_APP ? right + 14 : 14}
+          bottom={LANDSCAPE_APP ? GUTTER + 14 : bottomInset + BAR_H + UP_BASE}
+          hit={brawlOn && !riding}
+          riding={Boolean(riding)}
+          onUse={lobbySkill}
+          onHit={() => ref.current?.attack?.()}
+          onJump={() => ref.current?.jump?.()}
+          extras={[
+            ...(riding || nearRide ? [{ key: 'ride', icon: 'cart' as const, label: riding ? 'GET OFF' : 'RIDE', on: Boolean(riding), onPress: () => ref.current?.ride?.() }] : []),
+            ...(carry && !riding ? [{ key: 'grab', icon: 'pot' as const, label: carry === 'held' ? 'THROW' : 'GRAB', on: carry === 'held', onPress: () => ref.current?.grab?.() }] : []),
+          ]}
+        />
+      ) : null}
 
       {navOpen ? (
         <>
@@ -504,6 +548,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
         </>
       ) : null}
 
+      <LobbyMinePanel />
       <TabBar
         active={sheet}
         onTab={(t) => {
@@ -700,6 +745,56 @@ function skillAt(slot: number, play: (move: WorldMove, color: string) => void) {
   if (r) play(r.move, r.color);
 }
 
+/** Your picked skills with their recharge, redrawn while one is recharging. */
+function useWorldSkills(onUse: (slot: number) => void): PadSkill[] {
+  useSkills((s) => s.loadout);
+  useSkills((s) => s.owned);
+  const until = useSkillCd((s) => s.until);
+  const [, tick] = useState(0);
+  const busy = until.some((u) => u > Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => tick((t) => t + 1), 250);
+    return () => clearInterval(id);
+  }, [busy]);
+  return fightLoadout().flatMap((k, i) => (k ? [{ key: `${i}-${k}`, icon: SKILL_ICON[k], label: SKILL_INFO[k].name, color: SKILL_INFO[k].color, left: Math.max(0, until[i] - Date.now()), total: WORLD_CD_MS, onPress: () => onUse(i) }] : []));
+}
+/** The phone app's wheel with the player's skills in it (none while riding). */
+function SkillPad({ onUse, riding, ...pad }: Omit<ComponentProps<typeof FightPad>, 'skills'> & { onUse: (slot: number) => void; riding: boolean }) {
+  const skills = useWorldSkills(onUse);
+  return <FightPad {...pad} skills={riding ? [] : skills} />;
+}
+
+/** A narrow browser window: your skills as big thumb buttons (lobby and ORE Island), the seconds left while one recharges. */
+function TouchSkills({ group, onUse }: { group: 'lobby' | 'island'; onUse: (slot: number) => void }) {
+  useSkills((s) => s.loadout);
+  useSkills((s) => s.owned);
+  const until = useSkillCd((s) => s.until);
+  const [, tick] = useState(0);
+  const busy = until.some((u) => u > Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => tick((t) => t + 1), 250);
+    return () => clearInterval(id);
+  }, [busy]);
+  const lo = fightLoadout();
+  if (!lo.some(Boolean)) return null;
+  return (
+    <>
+      {lo.map((k, i) => {
+        if (!k) return null;
+        const left = Math.max(0, until[i] - Date.now());
+        const info = SKILL_INFO[k];
+        return (
+          <TouchZone key={i} group={group} onPress={() => onUse(i)}>
+            {() => <MapButton bare={PHONE_APP} instant tone={left ? 'dark' : 'gold'} label={PHONE_APP ? info.name : left ? `${Math.ceil(left / 1000)}s` : info.name.split(' ')[0]} over={left ? String(Math.ceil(left / 1000)) : undefined} icon={<PixIcon name={SKILL_ICON[k]} size={PHONE_APP ? 26 : 20} />} accessibilityLabel={`Skill ${info.name}${left ? `, ready in ${Math.ceil(left / 1000)} seconds` : ''}`} onPress={() => onUse(i)} />}
+          </TouchZone>
+        );
+      })}
+    </>
+  );
+}
+
 /** The bar's three skill keys: the skill's icon in its colour, dimmed with the seconds left while it recharges. */
 function SkillKeys({ onUse }: { onUse: (slot: number) => void }) {
   useSkills((s) => s.loadout);
@@ -804,7 +899,7 @@ const HOWTO: { icon: PixName; title: string; body: string }[] = [
   { icon: 'trophy', title: 'Gali Fightclub', body: 'The mine door west of the plaza. Knock miners out of the ring, 1v1 or free for all, online or against bots. Fill your meter and fire your weapon’s special. Online matches move your Fightclub rank.' },
   { icon: 'pick', title: 'Cave Run', body: 'Walk into the cave in the north west. Dig down, dodge the rocks, and earn XP. It never spends SOL.' },
   { icon: 'cart', title: 'Mini games', body: 'Three pavilions south of the plaza: Tunnel Collapse, Gold Rush Pot and Crash Cart. Stake ORE or SKR, with a new round every 40 seconds. 1% house fee. 18+ only, stake only what you can afford to lose.' },
-  { icon: 'quest', title: 'Quests and ranks', body: 'QUEST has nine daily quests across the whole game, plus achievements. Claim each one for XP. RANKS shows miners by level, ORE mined on chain and Brawl points, for today, this month, this year or all time. Clans will be available soon.' },
+  { icon: 'quest', title: 'Quests and ranks', body: 'QUEST has nine daily quests across the whole game, plus achievements. Claim each one for XP. RANKS shows miners by level, ORE mined on chain and Brawl points, for today, this month, this year or all time. Start or join a clan in CLANS.' },
   { icon: 'bag', title: 'Gear Market', body: 'The vending machine in front of the market hall, north east of the plaza. Browse all 555 pieces of gear coming in the first drop. BAG shows the Gali NFTs your wallet holds.' },
   { icon: 'cart', title: 'Carts and scooters', body: 'Mine carts and scooters stand all over the lobby, and anyone can take one. Walk up and press E, or tap RIDE. You roll about twice as fast. Press E again to get off: it stays where you left it for everyone. A hit knocks you off, and you cannot swing while riding.' },
   { icon: 'user', title: 'Profile and wallet', body: 'PROFILE holds your wallet, gear and settings. The power button next to it disconnects your wallet from any screen.' },
@@ -935,6 +1030,9 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
   const [text, setText] = useState('');
   const [draftName, setDraftName] = useState('');
   const [nameErr, setNameErr] = useState('');
+  const [tray, setTray] = useState(false);
+  const hiddenIds = useReport((s) => s.hidden);
+  const shown = hiddenIds.length ? msgs.filter((m) => m.mine || !isHidden(m.from, hiddenIds)) : msgs;
   const list = useRef<FlatList<LobbyMsg>>(null);
   useEffect(() => {
     joinChat();
@@ -982,10 +1080,10 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
       </View>
           <FlatList
             ref={list}
-            data={msgs}
+            data={shown}
             keyExtractor={(m) => String(m.id)}
             style={{ flex: 1 }}
-            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+            contentContainerStyle={PHONE_APP ? { paddingVertical: 6 } : { gap: 8, paddingVertical: 8 }}
             ListEmptyComponent={
               <View style={cs.empty}>
                 <PixIcon name="pick" size={48} />
@@ -994,15 +1092,18 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
                 </T>
               </View>
             }
-            renderItem={({ item: m }) => {
+            renderItem={({ item: m, index }) => {
+              if (PHONE_APP) return <ChatLine m={m} prev={shown[index - 1]} />;
               const time = new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
               return (
                 <View style={[cs.bubbleRow, m.mine && { justifyContent: 'flex-end' }]}>
                   <PixelBox fill={m.mine ? COLORS.gold : 'rgba(14,24,56,0.95)'} hi={m.mine ? '#fff1a6' : '#2d4282'} lo={m.mine ? '#d27a12' : '#04060f'} edge={m.mine ? '#2a1400' : '#04060f'} style={cs.bubble}>
                     {!m.mine ? (
-                      <T v="black" style={{ fontSize: 12, color: COLORS.gold, marginBottom: 2 }}>
-                        {m.name}
-                      </T>
+                      <ReportName m={m}>
+                        <T v="black" style={{ fontSize: 12, color: COLORS.gold, marginBottom: 2 }}>
+                          {m.name}
+                        </T>
+                      </ReportName>
                     ) : null}
                     {stickerOf(m.text) ? <Sticker id={stickerOf(m.text) as string} size={96} /> : <T style={{ color: m.mine ? '#2b1600' : COLORS.text }}>{m.text}</T>}
                     <T v="muted" style={{ fontSize: 11, alignSelf: 'flex-end', color: m.mine ? '#6b3a00' : COLORS.muted }}>
@@ -1014,24 +1115,34 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
             }}
           />
           {/* stickers: tap one to post it to the room */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={cs.stickerRow} style={{ flexGrow: 0 }}>
+          {PHONE_APP && !tray ? null : (
+          <ScrollView horizontal={!PHONE_APP} showsHorizontalScrollIndicator={false} contentContainerStyle={PHONE_APP ? cs.tray : cs.stickerRow} style={PHONE_APP ? cs.trayBox : { flexGrow: 0 }}>
             {STICKERS.map((s) => (
               <Pressable
                 key={s.id}
                 onPress={() => {
-                  if (name && useLobby.getState().say(`[s:${s.id}]`)) useGame.getState().track('sticker');
+                  if (name && useLobby.getState().say(`[s:${s.id}]`)) {
+                    useGame.getState().track('sticker');
+                    setTray(false);
+                  }
                 }}
                 disabled={!name || chatStatus !== 'online'}
                 accessibilityRole="button"
                 accessibilityLabel={`Send the ${s.caption} sticker`}
                 style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cs.stickerKey, { transform: [{ translateY: pressed ? 2 : hovered ? -2 : 0 }], opacity: !name || chatStatus !== 'online' ? 0.45 : 1 }]}
               >
-                <Sticker id={s.id} size={48} still />
+                <Sticker id={s.id} size={PHONE_APP ? 60 : 48} still />
               </Pressable>
             ))}
           </ScrollView>
+          )}
           {name ? (
             <View style={cs.inputRow}>
+              {PHONE_APP ? (
+                <IconBtn onPress={() => setTray((v) => !v)} label={tray ? 'Close the stickers' : 'Stickers'}>
+                  <PixIcon name={tray ? 'close' : 'laugh'} size={22} />
+                </IconBtn>
+              ) : null}
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -1091,8 +1202,8 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
   if (L.desktop) {
     // the island on a desktop: a window over the bottom left of the map, the round panel stays in view
     return (
-      <View style={[cs.float, { left: RAIL_W + GUTTER, bottom: GUTTER }]}>
-        <Frame style={{ flex: 1, padding: 14, gap: 8 }}>{body}</Frame>
+      <View style={[cs.float, { left: RAIL_W + GUTTER, bottom: GUTTER }, LANDSCAPE_APP && { top: Math.round(L.h * 0.16), height: 'auto', width: Math.min(330, L.w - 300) }]}>
+        <Frame style={LANDSCAPE_APP ? { flex: 1, padding: 10, gap: 6 } : { flex: 1, padding: 14, gap: 8 }}>{body}</Frame>
       </View>
     );
   }
@@ -1112,7 +1223,53 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
   );
 }
 
+/** Opens Report for the player who wrote this line. */
+function ReportName({ m, children }: { m: LobbyMsg; children: ReactNode }) {
+  return (
+    <Pressable onPress={() => openReport({ place: 'chat', name: m.name, id: m.from, mid: m.mid })} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Report ${m.name}`}>
+      {children}
+    </Pressable>
+  );
+}
+
+/** One chat message in the phone app: the name and time once per run of messages, yours on the right, stickers with no box. */
+function ChatLine({ m, prev }: { m: LobbyMsg; prev?: LobbyMsg }) {
+  const first = !prev || prev.name !== m.name || Boolean(prev.mine) !== Boolean(m.mine) || m.at - prev.at > 300_000;
+  const sticker = stickerOf(m.text);
+  return (
+    <View style={{ alignItems: m.mine ? 'flex-end' : 'flex-start', marginTop: first ? 10 : 3 }}>
+      {first ? (
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginBottom: 3 }}>
+          <T v="black" numberOfLines={1} style={{ fontSize: 13, color: m.mine ? COLORS.teal : COLORS.gold }}>
+            {m.mine ? 'You' : m.name}
+          </T>
+          <T v="muted" style={{ fontSize: 11 }}>
+            {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </T>
+          {m.mine ? null : (
+            <ReportName m={m}>
+              <T v="muted" style={{ fontSize: 11, textDecorationLine: 'underline' }}>
+                Report
+              </T>
+            </ReportName>
+          )}
+        </View>
+      ) : null}
+      {sticker ? (
+        <Sticker id={sticker} size={72} />
+      ) : (
+        <View style={[cs.line, m.mine ? { backgroundColor: 'rgba(61,224,200,0.14)', borderRightWidth: U, borderColor: COLORS.teal } : { backgroundColor: 'rgba(9,14,34,0.85)', borderLeftWidth: U, borderColor: COLORS.gold }]}>
+          <T style={{ fontSize: 15, lineHeight: 20 }}>{m.text}</T>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const cs = StyleSheet.create({
+  line: { maxWidth: '84%', paddingHorizontal: 10, paddingVertical: 6 },
+  trayBox: { flexGrow: 0, maxHeight: 150, borderTopWidth: U, borderColor: '#22356f' },
+  tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingVertical: 8 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(4,6,15,0.55)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '78%', paddingHorizontal: 14, paddingTop: 16, gap: 8 },
   sheetBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(15,23,52,0.97)' },
@@ -1140,6 +1297,7 @@ export function GlobalHosts() {
   const nameReady = useName((n) => n.ready);
   const name = useName((n) => n.name);
   const [help, setHelp] = useState(false);
+  const nativeHelp = useHelp((h) => h.open);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const on = () => {
@@ -1161,7 +1319,8 @@ export function GlobalHosts() {
           <NamePrompt first={false} onDone={() => useRename.getState().setOpen(false)} />
         </Modal>
       ) : null}
-      {help ? <HowToPlay onClose={() => setHelp(false)} /> : null}
+      {help || nativeHelp ? <HowToPlay onClose={() => { setHelp(false); useHelp.setState({ open: false }); }} /> : null}
+      <ReportHost />
     </>
   );
 }
@@ -1195,12 +1354,10 @@ function NamePrompt({ first, onDone }: { first: boolean; onDone: () => void }) {
     }
     // first name, the same name (only the miner changed), or no wallet: nothing for the server to decide
     if (first || name === useName.getState().name || !owner) return finish(name);
-    if (playWallet() !== owner) {
-      setErr('Sign in with your wallet first (chat or play a round), then try again.');
-      return;
-    }
     setBusy('Saving…');
     try {
+      const no = await needPass();
+      if (no || playWallet() !== owner) return setErr(no ?? 'Sign in with the connected wallet, then try again.');
       await rename(name);
     } finally {
       setBusy('');
@@ -1292,36 +1449,58 @@ export function LobbyBack() {
   const iRiding = useIslandRides((r) => r.mine !== null);
   const iNear = useIslandRides((r) => r.near !== null);
   const brawlOn = useBrawl((b) => !b.off);
-  const bottom = ch.desktop ? ch.bottom : insets.bottom + BAR_H + 46;
+  const bottom = ch.desktop ? ch.bottom : insets.bottom + BAR_H + (PHONE_APP ? UP_BASE : 46);
   // a touch screen gets a walking stick bottom left, above the LOBBY pill (the canvas draws it)
   const touch = !ch.desktop || LANDSCAPE_APP;
   const shown = where === 'island' && !(dockOpen && !ch.desktop) && !inside;
-  fx.stick = touch && shown ? { left: ch.left + 22 + STICK_R, bottom: bottom + 64 + STICK_R } : null;
+  fx.stick = touch && shown ? { left: ch.left + 22 + STICK_R, bottom: bottom + (PHONE_APP && !ch.desktop ? 0 : 64) + STICK_R } : null;
   useEffect(() => () => void (fx.stick = null), []);
   if (!shown) return null;
-  const fight = brawlOn ? <MapButton instant label="HIT" kbd={ch.desktop ? 'LMB' : undefined} icon={<PixIcon name="fist" size={20} />} accessibilityLabel="Hit: swing your pickaxe" onPress={islandFight} /> : null;
+  const fight = brawlOn ? <MapButton bare={PHONE_APP} instant label="HIT" kbd={ch.desktop ? 'LMB' : undefined} icon={<PixIcon name="fist" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Hit: swing your pickaxe" onPress={islandFight} /> : null;
   return (
     <>
-      <View style={[styles.backWrap, styles.backRow, { left: ch.left, bottom }]} pointerEvents="box-none">
-        <BackPill kbd={ch.desktop ? 'L' : undefined} />
-        <MapToggle />
+      <View style={[styles.backWrap, styles.backRow, { left: ch.left + (LANDSCAPE_APP ? MAIN_KEY_W + 8 : 0), bottom }, PHONE_APP && !ch.desktop && { flexDirection: 'column', left: ch.left + 126 }]} pointerEvents="box-none">
+        <BackPill kbd={ch.desktop && !LANDSCAPE_APP ? 'L' : undefined} bare={PHONE_APP} />
+        <MapToggle bare={PHONE_APP} />
       </View>
       {ch.desktop && !LANDSCAPE_APP ? <IslandAuraBar left={RAIL_W + GUTTER} right={ch.right} bottom={bottom} /> : null}
-      {LANDSCAPE_APP ? <FightPad zone="island" small right={ch.right} bottom={bottom + 54} hit={brawlOn} onHit={islandFight} onJump={islandJump} /> : null}
-      {ch.desktop ? null : (
-        // phones: the action buttons sit on the right, above CAVE RUN, where a thumb rests
+      {PHONE_APP ? (
+        <SkillPad
+          zone="island"
+          small
+          upright={!LANDSCAPE_APP}
+          right={ch.right}
+          bottom={bottom + (LANDSCAPE_APP ? 14 : 0)}
+          hit={brawlOn && !iRiding}
+          riding={iRiding}
+          onUse={(i) => skillAt(i, islandSkill)}
+          onHit={islandFight}
+          onJump={islandJump}
+          extras={[
+            ...(iRiding || iNear ? [{ key: 'ride', icon: 'cart' as const, label: iRiding ? 'GET OFF' : 'RIDE', on: iRiding, onPress: islandRide }] : []),
+            ...(carry && !iRiding ? [{ key: 'grab', icon: 'pot' as const, label: carry === 'held' ? 'THROW' : 'GRAB', on: carry === 'held', onPress: islandGrab }] : []),
+          ]}
+        />
+      ) : null}
+      {ch.desktop || PHONE_APP || iRiding ? null : (
+        <View style={[styles.actCol, { right: 12, bottom: bottom + 58 + 62 }]} pointerEvents="box-none">
+          <TouchSkills group="island" onUse={(i) => skillAt(i, islandSkill)} />
+        </View>
+      )}
+      {ch.desktop || PHONE_APP ? null : (
+        // a narrow browser window: the action buttons sit on the right, above CAVE RUN, where a thumb rests
         <View style={[styles.actCol, { right: 12, bottom: bottom + 58 }]} pointerEvents="box-none">
           <TouchZone group="island" onPress={islandJump}>
-            {() => <MapButton instant label="JUMP" icon={<PixIcon name="jump" size={20} />} accessibilityLabel="Jump" onPress={islandJump} />}
+            {() => <MapButton bare={PHONE_APP} instant label="JUMP" icon={<PixIcon name="jump" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Jump" onPress={islandJump} />}
           </TouchZone>
           {iRiding || iNear ? (
             <TouchZone group="island" onPress={islandRide}>
-              {() => <MapButton instant tone={iRiding ? 'gold' : 'dark'} label={iRiding ? 'GET OFF' : 'RIDE'} icon={<PixIcon name="cart" size={20} />} accessibilityLabel={iRiding ? 'Get off the ride' : 'Ride the scooter or cart'} onPress={islandRide} />}
+              {() => <MapButton bare={PHONE_APP} instant tone={iRiding ? 'gold' : 'dark'} label={iRiding ? 'GET OFF' : 'RIDE'} icon={<PixIcon name="cart" size={PHONE_APP ? 26 : 20} />} accessibilityLabel={iRiding ? 'Get off the ride' : 'Ride the scooter or cart'} onPress={islandRide} />}
             </TouchZone>
           ) : null}
           {carry && !iRiding ? (
             <TouchZone group="island" onPress={islandGrab}>
-              {() => <MapButton instant tone={carry === 'held' ? 'gold' : 'dark'} label={carry === 'held' ? 'THROW' : 'GRAB'} icon={<PixIcon name="pot" size={20} />} accessibilityLabel={carry === 'held' ? 'Throw it' : 'Pick it up'} onPress={islandGrab} />}
+              {() => <MapButton bare={PHONE_APP} instant tone={carry === 'held' ? 'gold' : 'dark'} label={carry === 'held' ? 'THROW' : 'GRAB'} icon={<PixIcon name="pot" size={PHONE_APP ? 26 : 20} />} accessibilityLabel={carry === 'held' ? 'Throw it' : 'Pick it up'} onPress={islandGrab} />}
             </TouchZone>
           ) : null}
           {fight ? (
@@ -1336,12 +1515,13 @@ export function LobbyBack() {
 }
 
 /** ORE Island: MAP shows the whole board (to pick spots and watch the round), FOLLOW goes back to your miner. */
-function MapToggle() {
+function MapToggle({ bare }: { bare?: boolean }) {
   const on = useView((v) => v.mapView);
   return (
     <MapButton
+      bare={bare}
       label={on ? 'FOLLOW' : 'MAP'}
-      icon={<PixIcon name={on ? 'user' : 'map'} size={20} />}
+      icon={<PixIcon name={on ? 'user' : 'map'} size={bare ? 26 : 20} />}
       accessibilityLabel={on ? 'Follow your miner' : 'Show the whole board'}
       onPress={() => useView.setState({ mapView: !on })}
     />
@@ -1349,12 +1529,13 @@ function MapToggle() {
 }
 
 /** The pill itself, for any screen: closes what is open and puts you back in the lobby, at the door you came out of. */
-export function BackPill({ door = 'island', onBefore, kbd }: { door?: DoorId; onBefore?: () => void; kbd?: string }) {
+export function BackPill({ door = 'island', onBefore, kbd, bare }: { door?: DoorId; onBefore?: () => void; kbd?: string; bare?: boolean }) {
   return (
     <MapButton
+      bare={bare}
       label="LOBBY"
       kbd={kbd}
-      icon={<PixIcon name="back" size={20} />}
+      icon={<PixIcon name="back" size={bare ? 26 : 20} />}
       accessibilityLabel="Back to lobby"
       onPress={() => {
         onBefore?.();

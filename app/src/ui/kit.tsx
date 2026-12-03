@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
  * A button over the game map. `instant` fires on touch-down: use it for fight and move actions, so they
  * work while another finger holds the stick (a multi-touch release never fires onPress on mobile web).
  */
-export function MapButton({ label, onPress, icon, count, kbd, accessibilityLabel, tone = 'dark', instant }: { label: string; onPress: () => void; icon?: ReactNode; count?: number; kbd?: string; accessibilityLabel?: string; tone?: 'dark' | 'gold'; instant?: boolean }) {
+export function MapButton({ label, onPress, icon, count, kbd, accessibilityLabel, tone = 'dark', instant, bare, over }: { label: string; onPress: () => void; icon?: ReactNode; count?: number; kbd?: string; accessibilityLabel?: string; tone?: 'dark' | 'gold'; instant?: boolean; /** phones: a small square with the icon only */ bare?: boolean; /** with `bare`: text over the dimmed icon (seconds left) */ over?: string }) {
   const fire = () => {
     haptic.tap();
     onPress();
@@ -536,12 +536,20 @@ export function MapButton({ label, onPress, icon, count, kbd, accessibilityLabel
             lo={gold ? TONE.gold.lo : '#04060f'}
             edge={gold ? TONE.gold.edge : '#04060f'}
             shadow={pressed ? 0 : 2}
-            style={[styles.mapBtn, { transform: [{ translateY: pressed ? U : hovered ? -U : 0 }] }]}
+            style={[styles.mapBtn, bare && { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0, alignItems: 'center', justifyContent: 'center' }, { transform: [{ translateY: pressed ? U : hovered ? -U : 0 }] }]}
           >
-            {icon}
-            <T v="display" style={{ fontSize: 19, lineHeight: 20, letterSpacing: 1, color: gold ? TONE.gold.text : COLORS.gold }}>
-              {label}
-            </T>
+            {bare && over ? <View style={{ opacity: 0.3 }}>{icon}</View> : icon}
+            {bare ? (
+              over ? (
+                <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
+                  <T v="display" style={{ fontSize: 20, lineHeight: 21, color: '#ffffff' }}>{over}</T>
+                </View>
+              ) : null
+            ) : (
+              <T v="display" style={{ fontSize: 19, lineHeight: 20, letterSpacing: 1, color: gold ? TONE.gold.text : COLORS.gold }}>
+                {label}
+              </T>
+            )}
             {count !== undefined ? (
               <PixelBox fill={count ? COLORS.gold : '#5a6a8a'} edge="#04060f" u={1.5} style={styles.mapCount}>
                 <T v="display" style={{ fontSize: 16, lineHeight: 17, color: '#070d20' }}>
@@ -622,7 +630,10 @@ export function Window({
   tone = 'panel',
   accent,
   sub,
+  tight,
 }: {
+  /** a phone held sideways: keep `width` instead of stretching to 600 */
+  tight?: boolean;
   title: string;
   onClose?: () => void;
   children: ReactNode;
@@ -633,10 +644,10 @@ export function Window({
   sub?: string;
 }) {
   return (
-    <Frame tone={tone} glow={accent} style={[styles.window, { width: '100%', maxWidth: width }, style]}>
+    <Frame tone={tone} glow={accent} style={[styles.window, LANDSCAPE_APP && { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 }, { width: '100%', maxWidth: LANDSCAPE_APP && !tight ? Math.min(700, Math.max(width, 520)) : width }, style]}>
       <View style={styles.winHead}>
         <View style={{ flex: 1 }}>
-          <T v="display" numberOfLines={1} style={{ fontSize: 28, lineHeight: 30, letterSpacing: 1, color: accent ?? COLORS.text }}>
+          <T v="display" numberOfLines={1} style={{ fontSize: LANDSCAPE_APP ? 21 : 28, lineHeight: LANDSCAPE_APP ? 22 : 30, letterSpacing: 1, color: accent ?? COLORS.text }}>
             {title}
           </T>
           {sub ? (

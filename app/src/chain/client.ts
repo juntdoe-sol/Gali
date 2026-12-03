@@ -17,7 +17,8 @@ import { Buffer } from 'buffer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSecret, removeSecret, setSecret } from './secure';
 import { Platform } from 'react-native';
-import { webConnect, webDisconnect, webOwner, webSign, webSignMessage } from './webWallet';
+import { webConnect, webDisconnect, webOwner, webSign, webSignMessage, PickWalletError as PickError } from './webWallet';
+import { nativeEmailConnect, nativeEmailLogout, nativeEmailOn, nativeEmailOwner, nativeEmailSignMessage, nativeEmailSignTx } from './nativeEmail';
 export { exportEmailWallet, listWebWallets, PickWalletError, type WebWalletInfo } from './webWallet';
 import idlJson from './idl.json';
 import deployment from './deployment.json';
@@ -33,7 +34,7 @@ export const SKR_MINT = new PublicKey(SKR_MINT_STR);
 export const SKR_DECIMALS = deployment.skrDecimals;
 export const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
-export const APP_IDENTITY = { name: 'Gali', uri: 'https://galiisland.bounded.page', icon: 'favicon.png' };
+export const APP_IDENTITY = { name: 'Gali', uri: 'https://play.gali.lol', icon: 'favicon.png' };
 export const connection = new Connection(RPC_URL, { commitment: 'confirmed', fetch: retryingFetch, disableRetryOnRateLimit: true });
 const readOnlyWallet = {
   publicKey: Keypair.generate().publicKey,
@@ -215,9 +216,33 @@ async function authorize(wallet: Web3MobileWallet) {
   return cachedOwner;
 }
 
-/** `webWallet`: on web, the wallet the player picked from the list. */
+/** Android: which way this phone signs, a wallet app (MWA) or the email wallet. */
+const KIND_KEY = 'gali-native-wallet';
+export const NATIVE_APP = 'Wallet app';
+export const NATIVE_EMAIL = 'Email';
+async function nativeKind(): Promise<'email' | 'app' | null> {
+  if (IS_WEB) return null;
+  const k = await AsyncStorage.getItem(KIND_KEY);
+  return k === 'email' || k === 'app' ? k : null;
+}
+/** Android signing with the email wallet (no wallet app): true once the player chose email. */
+export async function usingEmailWallet() {
+  return (await nativeKind()) === 'email';
+}
+
+/** `webWallet`: on web, the wallet the player picked from the list; on Android, "Wallet app" or "Email". */
 export async function connectWallet(webWallet?: string): Promise<PublicKey> {
   if (IS_WEB) return webConnect(webWallet);
+  // Android with email sign-in on: the player picks a wallet app (Seed Vault, Phantom...) or email, once
+  const choice = webWallet === NATIVE_EMAIL ? 'email' : webWallet === NATIVE_APP ? 'app' : await nativeKind();
+  if (!choice && nativeEmailOn()) throw new PickError([{ name: NATIVE_APP }, { name: NATIVE_EMAIL }]);
+  if (choice === 'email') {
+    const owner = await nativeEmailConnect();
+    await AsyncStorage.setItem(KIND_KEY, 'email');
+    cachedOwner = owner;
+    return owner;
+  }
+  if (choice === 'app') await AsyncStorage.setItem(KIND_KEY, 'app');
   // A wallet that starts cold or is locked can miss MWA's first reply window ("TimeoutException: Timed out waiting
   // for response with id=1"). The wallet is awake by the second try, so ask once more, then explain in plain words.
   const timedOut = (e: unknown) => /timeout|timed out/i.test(String((e as Error)?.message ?? e));
@@ -236,6 +261,12 @@ export async function connectWallet(webWallet?: string): Promise<PublicKey> {
 
 export async function disconnectWallet() {
   if (IS_WEB) return webDisconnect();
+  if ((await nativeKind()) === 'email') {
+    await AsyncStorage.removeItem(KIND_KEY);
+    cachedOwner = null;
+    return nativeEmailLogout();
+  }
+  await AsyncStorage.removeItem(KIND_KEY);
   const saved = await getSecret(AUTH_KEY);
   await removeSecret(AUTH_KEY);
   cachedOwner = null;
@@ -408,11 +439,11 @@ export async function sendWithWallet(build: (owner: PublicKey) => Promise<Transa
       const tx = new Transaction({ feePayer: owner, ...latest }).add(...ixs);
       return { tx, lastValidBlockHeight: latest.lastValidBlockHeight };
     };
-    if (IS_WEB) {
-      const owner = await webOwner();
+    if (IS_WEB || (await usingEmailWallet())) {
+      const owner = IS_WEB ? await webOwner() : await nativeEmailOwner();
       const { tx, lastValidBlockHeight } = await prepare(owner);
       const message = tx.serializeMessage();
-      const signed = await webSign(tx);
+      const signed = IS_WEB ? await webSign(tx) : await nativeEmailSignTx(tx);
       if (!message.equals(signed.serializeMessage())) throw new Error('Wallet changed the transaction');
       return await broadcastSigned(signed, owner, lastValidBlockHeight);
     }
@@ -439,6 +470,25 @@ export async function sendWithWallet(build: (owner: PublicKey) => Promise<Transa
 }
 
 /**
+ * What a server-built transaction may hold (the certificate mints): compute budget, Metaplex Core, and at most one
+ * small SOL fee to Gali's revenue wallet. Anything else (a token transfer, SOL to another wallet) is refused unsigned.
+ */
+const PREBUILT_OK = new Set(['ComputeBudget111111111111111111111111111111', 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d']);
+const PREBUILT_MAX_FEE = 0.1 * LAMPORTS_PER_SOL;
+function checkPrebuilt(tx: Transaction) {
+  let fees = 0;
+  for (const ix of tx.instructions) {
+    const prog = ix.programId.toBase58();
+    if (PREBUILT_OK.has(prog)) continue;
+    if (ix.programId.equals(SystemProgram.programId) && ix.data.length === 12 && ix.data.readUInt32LE(0) === 2) {
+      const lamports = Number(ix.data.readBigUInt64LE(4));
+      if (ix.keys[1]?.pubkey.toBase58() === REVENUE_WALLET && lamports <= PREBUILT_MAX_FEE && ++fees === 1) continue;
+    }
+    throw new Error('This transaction does something unexpected. Not signed.');
+  }
+}
+
+/**
  * Sign and send a transaction someone else built and already part-signed (the Founding Miner mint: Gali's server
  * signs for the new asset and the collection). The wallet only adds the fee payer's signature. The wallet may not
  * change the message, and the fee payer must be the connected wallet.
@@ -453,11 +503,12 @@ export async function sendPrebuilt(raw: Uint8Array, lastValidBlockHeight: number
     await reconcilePendingTransaction();
     const tx = Transaction.from(Buffer.from(raw));
     if (!tx.feePayer?.equals(displayed)) throw new Error('This transaction is for another wallet');
+    checkPrebuilt(tx);
     const message = tx.serializeMessage();
-    if (IS_WEB) {
-      const owner = await webOwner();
+    if (IS_WEB || (await usingEmailWallet())) {
+      const owner = IS_WEB ? await webOwner() : await nativeEmailOwner();
       if (!owner.equals(displayed)) throw new Error('Wallet changed; reconnect before signing');
-      const signed = await webSign(tx);
+      const signed = IS_WEB ? await webSign(tx) : await nativeEmailSignTx(tx);
       if (!message.equals(signed.serializeMessage())) throw new Error('Wallet changed the transaction');
       return await broadcastSigned(signed, owner, lastValidBlockHeight);
     }
@@ -494,6 +545,30 @@ export async function sendSolOut(to: string, lamports: number, expectedOwner: st
   if (dest.toBase58() === expectedOwner) throw new Error('That is this wallet. Paste the address you want to send to.');
   if (!Number.isSafeInteger(lamports) || lamports <= 0) throw new Error('Enter an amount of SOL.');
   return sendWithWallet(async (owner) => [SystemProgram.transfer({ fromPubkey: owner, toPubkey: dest, lamports })], new PublicKey(expectedOwner));
+}
+
+/** Send ORE or SKR out of the email wallet to any wallet address (Profile, My wallet). */
+export async function sendTokenOut(token: 'ORE' | 'SKR', to: string, amount: number, expectedOwner: string): Promise<string> {
+  let dest: PublicKey;
+  try {
+    dest = new PublicKey(to.trim());
+  } catch {
+    throw new Error('That is not a Solana address.');
+  }
+  // a token account or a program address is not a wallet: tokens sent there can be lost
+  if (!PublicKey.isOnCurve(dest.toBytes())) throw new Error('That is not a wallet address. Paste the wallet, not a token account.');
+  if (dest.toBase58() === expectedOwner) throw new Error('That is this wallet. Paste the address you want to send to.');
+  if (!(amount > 0) || !Number.isFinite(amount)) throw new Error('Enter an amount.');
+  return sendToken(token, dest, amount, token === 'SKR' ? SKR_MINT : ORE_MINT, new PublicKey(expectedOwner));
+}
+/** How much SKR a wallet holds (0 when it has no SKR account). */
+export async function skrBalance(owner: string): Promise<number> {
+  try {
+    const r = await connection.getTokenAccountBalance(ata(new PublicKey(owner)));
+    return r.value.uiAmount ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Pay for an early rename: `lamports` from the connected wallet to Gali's revenue wallet. Returns the signature. */
@@ -597,11 +672,52 @@ export type TipToken = 'SOL' | 'ORE' | 'SKR';
 export async function sendTip(token: TipToken, to: PublicKey, amount: number) {
   // only the preset amounts the lobby offers go through, whatever calls this
   if (!(TIP_LIMITS[token] as readonly number[]).includes(amount)) throw new Error('Pick one of the tip amounts');
+  if (token === 'SKR' && !TIP_SKR_MINT) throw new Error('SKR tips are not set up in this build');
+  return sendToken(token, to, amount, token === 'SKR' ? new PublicKey(TIP_SKR_MINT) : ORE_MINT);
+}
+
+/** Gali's card wallet: holds each Mining Card's SOL until the code is redeemed. Fixed in the build, never from the server. */
+export const CARD_WALLET = (typeof process !== 'undefined' ? process.env.EXPO_PUBLIC_CARD_WALLET : undefined) ?? '';
+/**
+ * Buy a Mining Card (game/miningCards.ts): `pay` lamports to the card wallet and `fee` (Gali's 1%) to the revenue
+ * wallet, in one transaction. The addresses are fixed in the app, and the amount must fit the card's dollar value
+ * at any SOL price above $20, so a wrong quote can never send a player's SOL anywhere else or charge far too much.
+ */
+export async function payCardSol(value: number, to: string, pay: number, feeTo: string, fee: number, expectedOwner: string): Promise<string> {
+  if (!CARD_WALLET || to !== CARD_WALLET || feeTo !== REVENUE_WALLET) throw new Error('This payment is not going to Gali. Payment not sent.');
+  if (!Number.isSafeInteger(pay) || !Number.isSafeInteger(fee) || pay <= 0 || fee < 0) throw new Error('Bad card price. Payment not sent.');
+  if (pay > (value / 20) * LAMPORTS_PER_SOL + 20_000 || fee > Math.ceil(pay / 100)) throw new Error('This card price looks wrong. Payment not sent.');
+  const owner = new PublicKey(expectedOwner);
   return sendWithWallet(async (o) => {
-    if (o.equals(to)) throw new Error("You can't tip yourself");
+    if (!o.equals(owner)) throw new Error('Wallet changed; reconnect before paying');
+    const ixs = [SystemProgram.transfer({ fromPubkey: o, toPubkey: new PublicKey(CARD_WALLET), lamports: pay })];
+    if (fee > 0) ixs.push(SystemProgram.transfer({ fromPubkey: o, toPubkey: new PublicKey(REVENUE_WALLET), lamports: fee }));
+    return ixs;
+  }, owner);
+}
+
+/** Put SOL in a clan pool. The caller has checked that Gali's key signed the address (game/ticket.ts poolAddressOk). */
+export async function payClanPool(address: string, lamports: number, expectedOwner: string): Promise<string> {
+  if (!Number.isSafeInteger(lamports) || lamports < 10_000_000) throw new Error('The smallest deposit is 0.01 SOL.');
+  const owner = new PublicKey(expectedOwner);
+  return sendWithWallet(async (o) => {
+    if (!o.equals(owner)) throw new Error('Wallet changed; reconnect before paying');
+    return [SystemProgram.transfer({ fromPubkey: o, toPubkey: new PublicKey(address), lamports })];
+  }, owner);
+}
+
+/** Pay Gali in SKR or ORE (NUGS packs, game/nugsShop.ts): `amount` of the token from the signed-in wallet to `to`. */
+export async function payToken(token: 'SKR' | 'ORE', to: string, amount: number, expectedOwner: string): Promise<string> {
+  if (!(amount > 0)) throw new Error('Nothing to pay');
+  // a NUGS pack is always paid to Gali's revenue wallet: never to an address the server names
+  if (to !== REVENUE_WALLET) throw new Error('This payment is not going to Gali. Payment not sent.');
+  return sendToken(token, new PublicKey(to), amount, token === 'SKR' ? SKR_MINT : ORE_MINT, new PublicKey(expectedOwner));
+}
+
+async function sendToken(token: TipToken, to: PublicKey, amount: number, mint: PublicKey, expectedOwner?: PublicKey) {
+  return sendWithWallet(async (o) => {
+    if (o.equals(to)) throw new Error("You can't send to yourself");
     if (token === 'SOL') return [SystemProgram.transfer({ fromPubkey: o, toPubkey: to, lamports: Math.round(amount * LAMPORTS_PER_SOL) })];
-    if (token === 'SKR' && !TIP_SKR_MINT) throw new Error('SKR tips are not set up in this build');
-    const mint = token === 'ORE' ? ORE_MINT : new PublicKey(TIP_SKR_MINT);
     const info = await withTimeout(connection.getAccountInfo(mint));
     if (!info) throw new Error(`${token} token not found on this network`);
     const prog = info.owner;
@@ -637,7 +753,7 @@ export async function sendTip(token: TipToken, to: PublicKey, amount: number) {
       data,
     });
     return [make, xfer];
-  });
+  }, expectedOwner);
 }
 export const tipSkrReady = Boolean(TIP_SKR_MINT);
 
@@ -653,6 +769,9 @@ export async function signTextWithWallet(text: string): Promise<{ owner: string;
   if (IS_WEB) {
     owner = await webOwner();
     out = await webSignMessage(msg);
+  } else if (await usingEmailWallet()) {
+    owner = await nativeEmailOwner();
+    out = await nativeEmailSignMessage(msg);
   } else {
     const r = await transact(async (w) => {
       const o = await authorize(w);

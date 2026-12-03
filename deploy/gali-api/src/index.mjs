@@ -2,7 +2,7 @@
 import games from '../../../app/rpc-backend/functions/games.mjs';
 import rpc from '../../../app/rpc-backend/functions/rpc.mjs';
 
-const WEB_ORIGINS = ['https://betatest.gali.lol', 'https://admin.gali.lol', 'https://gali.lol', 'https://www.gali.lol', 'http://localhost:8081'];
+const WEB_ORIGINS = ['https://play.gali.lol', 'https://betatest.gali.lol', 'https://admin.gali.lol', 'https://gali.lol', 'https://www.gali.lol', 'http://localhost:8081'];
 
 /** The RPC proxy had Bounded's "app" CORS; here: the Gali web origins only (the Android app sends no Origin). */
 function rpcCors(req) {

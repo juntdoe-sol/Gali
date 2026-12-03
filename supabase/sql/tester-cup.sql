@@ -47,15 +47,15 @@ alter table public.cup_matches enable row level security;
 revoke all on public.cup_events, public.cup_entries, public.cup_matches from anon, authenticated;
 
 /** Rounds in a cup of this size (16 -> 4). */
-create or replace function public.cup_rounds(p_size int) returns int language sql immutable as $$
+create or replace function public.cup_rounds(p_size int) returns int language sql immutable set search_path = public, pg_temp as $$
   select (ln(p_size) / ln(2))::int
 $$;
 /** Wins a match needs: the last two rounds (semifinals and final) are best of 3, earlier ones best of 1. */
-create or replace function public.cup_need(p_round int, p_size int) returns int language sql immutable as $$
+create or replace function public.cup_need(p_round int, p_size int) returns int language sql immutable set search_path = public, pg_temp as $$
   select case when p_round >= public.cup_rounds(p_size) - 1 then 2 else 1 end
 $$;
 /** The private Fight Club room for a cup match: 4 letters from the same alphabet as the game (no I or O). */
-create or replace function public.cup_room(p_event text, p_round int, p_slot int) returns text language sql immutable as $$
+create or replace function public.cup_room(p_event text, p_round int, p_slot int) returns text language sql immutable set search_path = public, pg_temp as $$
   select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + (get_byte(decode(md5('gali-cup:' || p_event || ':' || p_round || ':' || p_slot), 'hex'), i) % 24), 1), '' order by i)
   from generate_series(0, 3) i
 $$;

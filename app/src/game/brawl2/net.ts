@@ -24,6 +24,8 @@ export interface NetPlayer {
   sp?: string;
   /** their three skill slots (SKILL, SKILL + side, SKILL + down), empty string for none */
   sk?: string[];
+  /** their signed skill pass (game/ticket.ts), checked by everyone before a paid skill counts */
+  kp?: unknown;
   /** their wallet, for the rank (the server only counts it once that wallet reports the same result) */
   w?: string;
 }

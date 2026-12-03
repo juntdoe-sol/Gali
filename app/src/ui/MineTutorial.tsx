@@ -322,7 +322,7 @@ function PhoneMineTutorial() {
           </IconBtn>
         </View>
         <T v="body" style={{ fontSize: LANDSCAPE_APP ? 13 : 14, lineHeight: LANDSCAPE_APP ? 17 : 19 }}>
-          {s.body({ mouse: L.mouse, desktop: L.desktop })}
+          {s.body({ mouse: L.mouse, desktop: L.desktop && !LANDSCAPE_APP })}
         </T>
         <View style={styles.foot}>
           <View style={styles.dots}>

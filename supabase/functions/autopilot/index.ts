@@ -6,10 +6,16 @@
 // played by autopilot while the app is closed still count.
 // It only plays for named Gali miners (gali_miners.name set, the rule gali_score_round uses). If that list can't be
 // read, it plays for nobody this run: the server key must never pay for ORE miners outside Gali.
-import { Connection } from './deps.ts';
+import { Buffer, Connection, PublicKey } from './deps.ts';
 import { loadKey, run, type Allow, type ScoreHook } from './core.ts';
 
+/** ORE's treasury: its first field is the motherlode pool, in grams (app/src/chain/ore/accounts.ts) */
+const TREASURY = new PublicKey('45db2FSR4mcXdSVVZbKbwojU6uYDpMyhpEi7cC8nHaWG');
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** An RPC error can quote its URL, and a Helius URL carries the key in the query string: keep the host, drop the rest. */
+const noKey = (e: string) => e.replace(/(https?:\/\/[^\s/?#"']+)[^\s"']*/g, '$1');
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
@@ -41,11 +47,32 @@ Deno.serve(async (req) => {
   } catch (e) {
     listError = `players: ${String((e as Error)?.message ?? e).slice(0, 120)}`;
   }
-  const allow: Allow = (wallet) => players.has(wallet);
+  // "Skip expensive rounds": players who switched it on sit out while mining 1 ORE costs more than buying it.
+  // Any failure here plays as normal (the switch only ever holds rounds back, never adds any).
+  let skipNow = new Set<string>();
+  let skipNote: string | null = null;
+  try {
+    if (base && key && !listError) {
+      const h = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
+      const pr = await fetch(`${base}/rest/v1/gali_autopilot_prefs?select=wallet&skip_expensive=eq.true`, { headers: h });
+      const skippers = pr.ok ? ((await pr.json()) as { wallet: string }[]).map((x) => x.wallet) : [];
+      if (skippers.length) {
+        const t = await conn.getAccountInfo(TREASURY);
+        const motherlode = t && t.data.length >= 16 ? Number(Buffer.from(t.data).readBigUInt64LE(8)) / 1e11 : 0;
+        const cr = await fetch(`${base}/rest/v1/rpc/gali_round_cost`, { method: 'POST', headers: h, body: JSON.stringify({ p_motherlode: motherlode }) });
+        const cost = cr.ok ? ((await cr.json()) as { expensive?: boolean; ratio?: number } | null) : null;
+        if (cost?.expensive) skipNow = new Set(skippers);
+        skipNote = `skip: ${skippers.length} on, ratio ${cost?.ratio ?? '?'}, ${cost?.expensive ? 'skipping' : 'playing'}`;
+      }
+    }
+  } catch (e) {
+    skipNote = `skip check failed, playing: ${String((e as Error)?.message ?? e).slice(0, 80)}`;
+  }
+  const allow: Allow = (wallet) => players.has(wallet) && !skipNow.has(wallet);
   const passes = listError ? [] : await run(conn, signer, 50_000, 4000, Date.now, (ms) => new Promise((r) => setTimeout(r, ms)), onScore, allow);
   const sent = passes.reduce((n, p) => n + p.sent, 0);
   const failed = passes.reduce((n, p) => n + p.failed, 0);
-  const report = { executor: signer.publicKey.toBase58(), passes: passes.length, sent, failed, rounds: [...new Set(passes.map((p) => p.round))], players: players.size, errors: [...(listError ? [listError] : []), ...passes.flatMap((p) => p.errors)].slice(0, 8) };
+  const report = { executor: signer.publicKey.toBase58(), passes: passes.length, sent, failed, rounds: [...new Set(passes.map((p) => p.round))], players: players.size, skipped_expensive: skipNow.size, skip: skipNote, errors: [...(listError ? [listError] : []), ...passes.flatMap((p) => p.errors)].slice(0, 8).map(noKey) };
   console.log(JSON.stringify(report));
   return json(200, report);
 });

@@ -1,11 +1,14 @@
-import { layoutNow } from './layout';
-import { FEATURE_AI_MINING, FEATURE_GALI_PROGRAM } from '../config/features';
+import { LANDSCAPE_APP, layoutNow, PHONE_APP } from './layout';
+import { useMinePanel } from './MineAnywhere';
+import { Grid, Pager, useFit } from './phone';
+import { FEATURE_GALI_PROGRAM } from '../config/features';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTut, useTutTarget } from '../game/tutTargets';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CLUSTER, REFINING_FEE, short } from '../chain/light';
 import { RedeemCardRow } from './MiningCards';
+import { SkipExpensiveRow } from './SkipExpensiveRow';
 import { BLOCKS, boostFor, COLORS, pointsFor } from '../game/constants';
 import { watchMotion } from '../game/motion';
 import { DEFAULT_SMART, fmtSol, liveReturn, maskOf, randomPick, MIN_SOL_PER_BLOCK, SMART_COUNTS } from '../game/pot';
@@ -19,25 +22,29 @@ import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 import { useLayout } from './layout';
 import { openScanTv, TV_PAIR } from './TvLink';
-import { botAllowed, buyPass, DEFAULT_BOT_SETTINGS, loadRoundNow, loadRounds, type AiRoundRow, type RoundNow, loadLog, netSol, refreshAi, saveBotSettings, sendFeedback, startTrial, useAi, type AiLogEntry, type AiStyle, type AiVote, type BotMode, type BotSettings } from '../game/aiMining';
+import { loadRoundNow, type RoundNow } from '../game/aiMining';
 
 const SHAKE_G = 2.1;
 const layoutNowDesktop = () => layoutNow().desktop;
 const TABS: { id: DockTab; label: string }[] = [
   { id: 'lite', label: 'LITE' },
   { id: 'pro', label: 'PRO' },
-  ...(FEATURE_AI_MINING ? [{ id: 'ai' as const, label: 'BOT' }] : []),
 ];
 
-export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; noUnclaimed?: boolean; scroll?: { headStyle?: StyleProp<ViewStyle>; bodyStyle?: StyleProp<ViewStyle> } } = {}) {
+/** Draws a panel's controls and its deploy button apart, so the button can stay put while the controls scroll. */
+type PanelFrame = (controls: ReactNode, button: ReactNode) => ReactNode;
+
+export function Dock({ embedded, noUnclaimed, scroll, slim, away }: { /** the phone app, upright, off the island: the island's own panel, `bottom` px from the screen's edge. `onPick` takes you to the island to tap spots */ away?: { bottom: number; onClose: () => void; onPick: () => void }; embedded?: boolean; noUnclaimed?: boolean; /** a phone held sideways: `extra` beside the tabs, `after` under the controls */ slim?: { extra?: ReactNode; after?: ReactNode }; scroll?: { headStyle?: StyleProp<ViewStyle>; bodyStyle?: StyleProp<ViewStyle> } } = {}) {
   const liteRef = useTutTarget('tab-lite');
   const proRef = useTutTarget('tab-pro');
   const insets = useSafeAreaInsets();
   const tab = useGame((s) => s.dockTab);
   const run = useGame((s) => s.run);
   const setTab = useGame((s) => s.setDockTab);
-  const open = useGame((s) => s.dockOpen);
-  const setOpen = useGame((s) => s.setDockOpen);
+  const openHere = useGame((s) => s.dockOpen);
+  const setHere = useGame((s) => s.setDockOpen);
+  const open = away ? true : openHere;
+  const setOpen = (v: boolean) => (away ? away.onClose() : setHere(v));
   const compact = false;
   const inside = useView((s) => s.focus >= 0);
   const { height: winH } = useWindowDimensions();
@@ -54,7 +61,7 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
     });
   }, []);
 
-  const barTop = BAR_H + insets.bottom;
+  const barTop = away ? away.bottom : BAR_H + insets.bottom;
   // closed: the map frames itself down to the bottom bar
   useEffect(() => {
     if (!open && !embedded) fx.viewBottom = barTop + 6;
@@ -62,7 +69,7 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
   if (!open && !embedded) return null;
 
   const head = (
-    <View style={styles.head}>
+    <View style={[styles.head, slim && { marginBottom: 0 }]}>
       <View style={styles.seg} accessibilityRole="tablist">
         {TABS.map((t) => {
           const on = tab === t.id;
@@ -96,21 +103,42 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
     </View>
   );
 
-  const botSwitch = tab === 'ai' && FEATURE_AI_MINING ? <BotModeSwitch /> : null;
+  if (embedded && slim) {
+    const frame: PanelFrame = (controls, button) => (
+      <>
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 6 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+          {controls}
+          {slim.after}
+          <RedeemCardRow />
+          <SkipExpensiveRow />
+        </ScrollView>
+        <View style={styles.slimRun}>{button}</View>
+      </>
+    );
+    return (
+      <View style={[styles.embedded, { flexShrink: 1, minHeight: 0 }]}>
+        <View style={styles.slimHead}>
+          <View style={{ flex: 1 }}>{head}</View>
+          {slim.extra}
+        </View>
+        {tab === 'pro' ? <DeskPro frame={frame} /> : <DeskLite frame={frame} />}
+      </View>
+    );
+  }
   if (embedded) {
     const body = (
       <>
         {noUnclaimed ? null : <UnclaimedRow />}
         <RedeemCardRow />
-        {tab === 'lite' ? <DeskLite /> : tab === 'ai' && FEATURE_AI_MINING ? <AiPanel /> : <DeskPro />}
+        <SkipExpensiveRow />
+        {tab === 'pro' ? <DeskPro /> : <DeskLite />}
       </>
     );
-    // scroll: the tabs and the Bot switch stay put while the panel under them scrolls
-    return scroll && tab !== 'ai' ? (
+    // scroll: the tabs stay put while the panel under them scrolls
+    return scroll ? (
       <View style={[styles.embedded, { flexShrink: 1, minHeight: 0 }]}>
         <View style={scroll.headStyle}>
           {head}
-          {botSwitch}
         </View>
         <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={scroll.bodyStyle} showsVerticalScrollIndicator>
           {body}
@@ -119,7 +147,6 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
     ) : (
       <View style={styles.embedded}>
         {head}
-        {botSwitch}
         {body}
       </View>
     );
@@ -127,9 +154,9 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
 
   return (
     <View
-      style={[styles.dock, { bottom: barTop, paddingBottom: 10 }, inside && { display: 'none' }]}
+      style={[styles.dock, { bottom: barTop, paddingBottom: 10 }, inside && !away && { display: 'none' }]}
       onLayout={(e) => {
-        fx.viewBottom = e.nativeEvent.layout.height + barTop + 10;
+        if (!away) fx.viewBottom = e.nativeEvent.layout.height + barTop + 10;
       }}
     >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -143,17 +170,10 @@ export function Dock({ embedded, noUnclaimed, scroll }: { embedded?: boolean; no
         <View style={styles.handleBar} />
       </Pressable>
       {head}
-      {botSwitch}
       <UnclaimedRow />
       <RedeemCardRow />
-      {tab === 'ai' && FEATURE_AI_MINING ? (
-        // compact enough to fit without scrolling; the learning log and feedback pop up as cards
-        <AiPanel />
-      ) : tab === 'lite' ? (
-        <LitePanel compact={compact} />
-      ) : (
-        <ProPanel compact={compact} />
-      )}
+      <SkipExpensiveRow />
+      {tab === 'pro' ? <ProPanel compact={compact} /> : <LitePanel compact={compact} onPick={away?.onPick} />}
     </View>
   );
 }
@@ -368,17 +388,18 @@ function RunButton({ ready, label, sub, onStart }: { ready: boolean; label: stri
         label={`STOP · ${run.total - run.left}/${run.total} rounds`}
         sub={`${fmtSol(run.perRound)} SOL a round · ${run.kind.toUpperCase()}`}
         onPress={stop}
-        style={{ marginTop: 10 }}
+        style={{ marginTop: LANDSCAPE_APP ? 0 : 10 }}
       />
     );
   const start = () => {
     onStart();
     // a phone folds the panel away to show the dig; the desktop panel stays where it is
     if (!layoutNowDesktop()) useGame.getState().setDockOpen(false);
+    if (PHONE_APP) useMinePanel.getState().setOpen(false);
   };
   return (
-    <View ref={ref} collapsable={false} style={{ marginTop: 10 }}>
-      <Btn kind={ready ? 'gold' : 'plain'} label={busy ?? label} sub={sub} onPress={start} disabled={!ready || Boolean(busy)} style={{ minHeight: 54 }} />
+    <View ref={ref} collapsable={false} style={{ marginTop: LANDSCAPE_APP ? 0 : 10 }}>
+      <Btn kind={ready ? 'gold' : 'plain'} label={busy ?? label} sub={sub} onPress={start} disabled={!ready || Boolean(busy)} style={{ minHeight: LANDSCAPE_APP ? 44 : 54 }} />
     </View>
   );
 }
@@ -389,7 +410,7 @@ function BigAmount({ value, onChange, hint, disabled }: { value: string; onChang
   const empty = !(Number(value) > 0);
   const ref = useTutTarget('amount');
   return (
-    <View ref={ref} collapsable={false} style={styles.big}>
+    <View ref={ref} collapsable={false} style={[styles.big, LANDSCAPE_APP && styles.bigSlim]}>
       <TextInput
         value={value}
         onChangeText={(t) => onChange(cleanAmt(t))}
@@ -398,7 +419,7 @@ function BigAmount({ value, onChange, hint, disabled }: { value: string; onChang
         placeholderTextColor={COLORS.muted}
         editable={!disabled}
         selectTextOnFocus
-        style={[styles.bigInput, empty && { color: COLORS.muted }]}
+        style={[styles.bigInput, LANDSCAPE_APP && styles.bigInputSlim, empty && { color: COLORS.muted }]}
         accessibilityLabel={hint}
         numberOfLines={1}
       />
@@ -508,7 +529,7 @@ function TopUpCard({ open, onClose, ai }: { open: boolean; onClose: () => void; 
 /** ORE's motherlode, gold when it is big, flashing the new ORE each time it grows. */
 const LITE_PER_ROUND = 0.01;
 
-function DeskLite() {
+function DeskLite({ frame }: { frame?: PanelFrame } = {}) {
   const compact = false;
   const { balance, live } = useBalance();
   const startRun = useGame((s) => s.startRun);
@@ -556,7 +577,7 @@ function DeskLite() {
           ? 'STOP AUTOPILOT FIRST'
           : `DEPLOY ${fmtSol(total)} SOL`;
   const lock = Boolean(run);
-  return (
+  const controls = (
     <>
       {compact ? null : (
         <>
@@ -585,6 +606,9 @@ function DeskLite() {
           <AutopilotRow />
         </>
       )}
+    </>
+  );
+  const button = (
       <RunButton
         ready={ready}
         label={label}
@@ -601,575 +625,8 @@ function DeskLite() {
           })
         }
       />
-    </>
   );
-}
-
-/* ---------------- GALI AI: an ORE automation the AI plays, with a weekly pass ---------------- */
-const AI_INFO =
-  "ORE's draw is random, so no bot can see the winning spot. Gali's bot plays from your own ORE automation, with the app closed, in one of two ways. BOT: no AI, it plays exactly your rules every round (how many spots, SOL per spot, which spots to skip, a motherlode trigger). AI BOT: you pick a style and a team of five AI agents tunes it from its own results. Safe plays only spots worth more than they cost, with a margin; Solo hunter chases the solo 1 ORE and accepts losing rounds; Motherlode chaser waits for a big motherlode and plays hard for it. Your limits always hold: most per spot (ORE enforces it), most per round and a stop-loss. Gali's fee is the same 1% as LITE and PRO, only on rounds the bot plays. You can still lose: one spot in 25 wins. Not financial advice.";
-const AI_PER_SPOT_DEFAULT = '0.01';
-
-const signed = (v: number, dp = 4) => `${v >= 0 ? '+' : '-'}${fmtSol(Math.abs(v), dp)}`;
-
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-/** What changed between two reviews' settings, in words a player can follow. */
-function changes(e: AiLogEntry, prev: AiLogEntry | undefined): string {
-  if (!prev) return `Margin ${pct(e.minEdge)}, expects ${pct(e.crowdBuffer)} more SOL after it deploys, up to ${pct(e.maxRoundShare)} of your balance a round, deploys ${e.targetSlotsLeft} slots before the end.`;
-  const out: string[] = [];
-  if (e.minEdge !== prev.minEdge) out.push(`margin ${pct(prev.minEdge)} → ${pct(e.minEdge)}`);
-  if (e.crowdBuffer !== prev.crowdBuffer) out.push(`late SOL expected ${pct(prev.crowdBuffer)} → ${pct(e.crowdBuffer)}`);
-  if (e.maxRoundShare !== prev.maxRoundShare) out.push(`most per round ${pct(prev.maxRoundShare)} → ${pct(e.maxRoundShare)} of balance`);
-  if (e.targetSlotsLeft !== prev.targetSlotsLeft) out.push(`deploys ${prev.targetSlotsLeft} → ${e.targetSlotsLeft} slots before the end`);
-  return out.length ? `Changed: ${out.join(', ')}.` : '';
-}
-const when = (t: number) => {
-  const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
-  if (m < 60) return `${m}m ago`;
-  if (m < 24 * 60) return `${Math.round(m / 60)}h ago`;
-  return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-};
-
-const VOTES: { id: AiVote; label: string }[] = [
-  { id: 'more', label: 'Play more' },
-  { id: 'same', label: 'Keep it' },
-  { id: 'safer', label: 'Play safer' },
-];
-const waitText = (ms: number) => {
-  const m = Math.max(1, Math.ceil(ms / 60_000));
-  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
-};
-
-/** Subscribers only: tell the reviews how it is doing. Once every 2 hours. */
-function AiFeedback({ nextAt }: { nextAt: number | null }) {
-  const [vote, setVote] = useState<AiVote | null>(null);
-  const [comment, setComment] = useState('');
-  const [sending, setSending] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  const wait = nextAt && nextAt > now ? nextAt - now : 0;
-  return (
-    <View style={{ gap: 6 }}>
-      {wait ? (
-        <T v="num" style={styles.evNote}>
-          Thanks for your feedback. You can send more in {waitText(wait)}. The team reads it at every review.
-        </T>
-      ) : (
-        <>
-          <T v="num" style={styles.evNote}>
-            How is the AI bot doing for you? The reviews read every subscriber's vote. Once every 2 hours.
-          </T>
-          <View style={[styles.lineRight, { marginTop: 2 }]}>
-            {VOTES.map((v) => (
-              <Chip key={v.id} grow label={v.label} on={vote === v.id} onPress={() => setVote(v.id)} disabled={sending} />
-            ))}
-          </View>
-          <PixelBox fill="#050817" hi="#02040c" lo="#22356f" edge="#04060f" style={styles.aiComment}>
-            <TextInput
-              value={comment}
-              onChangeText={(t) => setComment(t.slice(0, 200))}
-              placeholder="Anything else? (optional)"
-              placeholderTextColor={COLORS.muted}
-              style={styles.aiCommentInput}
-              accessibilityLabel="Comment for the AI bot's review, optional"
-              maxLength={200}
-              multiline
-            />
-          </PixelBox>
-          <Btn
-            kind={vote ? 'gold' : 'plain'}
-            label={sending ? 'SENDING…' : vote ? 'SEND FEEDBACK' : 'PICK ONE FIRST'}
-            onPress={() => {
-              if (!vote) return;
-              setSending(true);
-              void sendFeedback(vote, comment.trim()).then((ok) => {
-                setSending(false);
-                if (ok) {
-                  setVote(null);
-                  setComment('');
-                }
-              });
-            }}
-            disabled={!vote || sending}
-          />
-        </>
-      )}
-    </View>
-  );
-}
-
-/** Subscribers only: what the AI bot learned at each review, newest first. */
-function AiLog({ log, busy }: { log: AiLogEntry[] | null; busy: boolean }) {
-  const [all, setAll] = useState(false);
-  return (
-    <View>
-      {log === null ? (
-        <Btn kind="plain" label={busy ? 'LOADING…' : 'READ THE LEARNING LOG'} sub="Sign in once with your wallet. No fee" onPress={() => void loadLog(true)} disabled={busy} />
-      ) : !log.length ? (
-        <T v="num" style={styles.evNote}>
-          Nothing yet. The round reviewer writes what it learned every 15 minutes, and the team reviews the settings every 3 hours and once a day.
-        </T>
-      ) : (
-        <>
-          {(all ? log : log.slice(0, 6)).map((e, i, shown) => (
-            <View key={`${e.kind}${e.at}`} style={[styles.aiLog, i === shown.length - 1 && { borderBottomWidth: 0 }]}>
-              <T v="num" style={{ fontSize: 13, color: COLORS.muted }}>
-                {when(e.at)}
-                {e.kind === 'rounds' ? ` · Round review · ${e.rounds} rounds, ${e.played} played` : e.kind === 'daily' ? ' · Daily review' : ' · Settings review'}
-                {e.kind !== 'rounds' && e.style ? ` · ${AI_STYLES.find((x) => x.id === e.style)?.label ?? ''}` : ''}
-                {e.plays !== null ? ` · ${e.plays} plays in the 24h before` : ''}
-              </T>
-              {e.learned ? (
-                <T v="num" style={{ fontSize: 15, color: COLORS.text, lineHeight: 18 }}>
-                  {e.learned}
-                </T>
-              ) : null}
-              {e.kind === 'rounds' ? (
-                e.watch ? (
-                  <T v="num" style={{ fontSize: 13, color: COLORS.teal, lineHeight: 16 }}>
-                    Watching: {e.watch}
-                  </T>
-                ) : null
-              ) : (
-                <T v="num" style={{ fontSize: 13, color: COLORS.teal, lineHeight: 16 }}>
-                  {[e.note, changes(e, log.slice(log.indexOf(e) + 1).find((x) => x.kind !== 'rounds' && x.style === e.style)) || (e.note ? '' : 'No changes.')].filter(Boolean).join(' ')}
-                </T>
-              )}
-              {e.feedbackReply ? (
-                <T v="num" style={{ fontSize: 13, color: COLORS.gold, lineHeight: 16 }}>
-                  Your feedback: {e.feedbackReply}
-                </T>
-              ) : null}
-            </View>
-          ))}
-          {log.length > 6 ? <Chip label={all ? 'SHOW LESS' : `SHOW ALL ${log.length}`} onPress={() => setAll(!all)} /> : null}
-        </>
-      )}
-    </View>
-  );
-}
-
-/** Quick starting points for the Bot's rules; every value stays editable. */
-const BOT_PRESETS: Record<'aggressive' | 'balance' | 'safe', Partial<BotSettings>> = {
-  aggressive: { spots: 24, perSpotSol: 0.005, maxSpotSol: null, minMotherlodeOre: null, maxRoundSol: 0.12, stopLossSol: 0.5 },
-  balance: { spots: 23, perSpotSol: 0.002, maxSpotSol: null, minMotherlodeOre: null, maxRoundSol: 0.05, stopLossSol: 0.2 },
-  safe: { spots: 23, perSpotSol: 0.0005, maxSpotSol: 0.5, minMotherlodeOre: null, maxRoundSol: 0.012, stopLossSol: 0.05 },
-};
-const AI_STYLES: { id: AiStyle; label: string; about: string }[] = [
-  { id: 'solo', label: 'AGGRESSIVE', about: '23-25 spots, big bets, chases solo 1 ORE and motherlode.' },
-  { id: 'balance', label: 'BALANCE', about: '23-25 spots, smaller bets, steady ORE.' },
-  { id: 'safe', label: 'PLAY SAFE', about: 'Only plays rounds worth more than they cost.' },
-];
-const numText = (n: number | null) => (n === null ? '' : String(n));
-const numOrNull = (t: string) => (t.trim() === '' || !(Number(t) > 0) ? null : Number(t));
-
-/** One small number box with its label: empty means "no such rule". */
-function NumField({ label, info, value, onChange, unit, last }: { label: string; info: string; value: string; onChange: (v: string) => void; unit: string; last?: boolean }) {
-  return (
-    <Row
-      icon="sol"
-      label={label}
-      info={info}
-      right={
-        <PixelBox fill="#050817" hi="#02040c" lo="#22356f" edge="#04060f" style={styles.aiSpot}>
-          <TextInput
-            value={value}
-            onChangeText={(t) => onChange(cleanAmt(t))}
-            keyboardType="decimal-pad"
-            placeholder="off"
-            placeholderTextColor={COLORS.line}
-            style={styles.aiSpotInput}
-            accessibilityLabel={label}
-            numberOfLines={1}
-          />
-          <T v="display" style={{ fontSize: 14, color: COLORS.muted }}>
-            {unit}
-          </T>
-        </PixelBox>
-      }
-      last={last}
-    />
-  );
-}
-
-/** Subscribers: Bot (their own rules, no AI) or AI bot (a style the agents tune), and their own limits. */
-/** Bot or AI bot, pinned just under LITE / PRO / BOT. Picks which settings show below; SAVE SETTINGS applies it. */
-function BotModeSwitch() {
-  const saved = useAi((s) => s.settings?.mode ?? DEFAULT_BOT_SETTINGS.mode);
-  const draft = useAi((s) => s.modeDraft);
-  const running = useGame((s) => Boolean(s.autopilot?.ai));
-  const owner = useGame((s) => s.wallet.owner);
-  if (!botAllowed(owner) && !running) return null;
-  // while it runs the switch shows what is playing and cannot change
-  const mode = running ? saved : (draft ?? saved);
-  const pick = (m: BotMode) => useAi.setState({ modeDraft: m });
-  return (
-    <View style={[styles.lineRight, { marginBottom: 10 }]}>
-      <Chip grow label="BOT · YOUR RULES" on={mode === 'bot'} onPress={() => pick('bot')} disabled={running} />
-      <Chip grow label="AI BOT" on={mode === 'ai'} onPress={() => pick('ai')} disabled={running} />
-    </View>
-  );
-}
-
-/** How long a run lasts. With an end time the AI sizes every bet from what is left in the bot over the rounds left. */
-const RUN_TIMES: { label: string; hours: number | null }[] = [
-  { label: '1H', hours: 1 }, { label: '6H', hours: 6 }, { label: '1D', hours: 24 }, { label: '3D', hours: 72 }, { label: '7D', hours: 168 }, { label: 'NONSTOP', hours: null },
-];
-const runText = (h: number) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? '' : 's'}` : `${h} hour${h === 1 ? '' : 's'}`);
-/** "5h 20m left", or "ended" once the run time is over. */
-const runLeft = (until: number) => {
-  const m = Math.round((until - Date.now()) / 60_000);
-  if (m <= 0) return 'run time over: STOP and START to run again';
-  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h left` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
-};
-
-/** Before START: Bot (their own rules, no AI) or AI bot (a style the agents tune), and their own limits. START saves them. */
-function BotSettingsPanel({ saved }: { saved: BotSettings | null }) {
-  const start = saved ?? DEFAULT_BOT_SETTINGS;
-  const mode = useAi((s) => s.modeDraft) ?? start.mode;
-  const [style, setStyle] = useState<AiStyle>(start.style);
-  const [runHours, setRunHours] = useState<number | null>(start.runHours ?? null);
-  const [f, setF] = useState(() => ({
-    spots: String(start.spots), perSpot: String(start.perSpotSol), maxSpot: numText(start.maxSpotSol), minMotherlode: numText(start.minMotherlodeOre),
-    maxRound: numText(start.maxRoundSol), stopLoss: numText(start.stopLossSol),
-  }));
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const preset = (p: Partial<BotSettings>) =>
-    setF({ spots: String(p.spots), perSpot: String(p.perSpotSol), maxSpot: numText(p.maxSpotSol ?? null), minMotherlode: numText(p.minMotherlodeOre ?? null), maxRound: numText(p.maxRoundSol ?? null), stopLoss: numText(p.stopLossSol ?? null) });
-  const spots = Math.round(Number(f.spots));
-  const ok = mode === 'ai' || (spots >= 1 && spots <= 25 && Number(f.perSpot) > 0);
-  // the START button reads what is filled in here
-  useEffect(() => {
-    useAi.setState({
-      draft: ok
-        ? {
-            mode, style, spots: spots >= 1 && spots <= 25 ? spots : 10, perSpotSol: Number(f.perSpot) > 0 ? Number(f.perSpot) : 0.002,
-            maxSpotSol: numOrNull(f.maxSpot), minMotherlodeOre: numOrNull(f.minMotherlode), maxRoundSol: numOrNull(f.maxRound), stopLossSol: numOrNull(f.stopLoss), runHours,
-          }
-        : null,
-    });
-  }, [ok, mode, style, spots, f, runHours]);
-  const [edit, setEdit] = useState(false);
-  const rulesLine = [
-    mode === 'bot' ? `${f.spots || '?'} spots × ${f.perSpot || '?'} SOL` : null,
-    mode === 'bot' && f.maxSpot ? `skip > ${f.maxSpot}` : null,
-    mode === 'bot' && f.minMotherlode ? `motherlode ≥ ${f.minMotherlode}` : null,
-    f.maxRound ? `max ${f.maxRound}/round` : null,
-    f.stopLoss ? `stop-loss ${f.stopLoss}` : null,
-    mode === 'ai' && runHours ? `spreads your SOL over ${runText(runHours)}` : null,
-  ].filter(Boolean);
-  return (
-    <View style={{ gap: 8 }}>
-      <View style={styles.lineRight}>
-        {mode === 'bot'
-          ? (['aggressive', 'balance', 'safe'] as const).map((k) => (
-              <Chip key={k} grow label={k === 'safe' ? 'PLAY SAFE' : k.toUpperCase()} onPress={() => preset(BOT_PRESETS[k])} />
-            ))
-          : AI_STYLES.map((x) => <Chip key={x.id} grow label={x.label} on={style === x.id} onPress={() => setStyle(x.id)} />)}
-      </View>
-      <View style={styles.lineRight}>
-        <T v="label" style={{ fontSize: 11, color: COLORS.muted, alignSelf: 'center' }}>
-          RUN FOR
-        </T>
-        {RUN_TIMES.map((x) => (
-          <Chip key={x.label} grow label={x.label} on={runHours === x.hours} onPress={() => setRunHours(x.hours)} />
-        ))}
-      </View>
-      <Pressable onPress={() => setEdit(true)} style={styles.rulesLine} accessibilityRole="button" accessibilityLabel="Edit rules and limits">
-        <T v="num" numberOfLines={1} style={{ flex: 1, fontSize: 13, color: ok ? COLORS.text : COLORS.red }}>
-          {mode === 'bot' ? (ok ? rulesLine.join(' · ') : 'Set your spots and SOL per spot') : [AI_STYLES.find((x) => x.id === style)?.about, ...rulesLine].filter(Boolean).join(' · ')}
-        </T>
-        <T v="label" style={{ fontSize: 12, color: COLORS.gold }}>
-          EDIT
-        </T>
-      </Pressable>
-      {mode === 'ai' ? <AgentSettings style={style} /> : null}
-      <PopCard title={mode === 'bot' ? 'YOUR BOT RULES' : 'AI BOT LIMITS'} open={edit} onClose={() => setEdit(false)}>
-        {mode === 'bot' ? (
-          <>
-            <NumField label="Spots" info="How many spots to play each round, quietest first (1 to 25)." value={f.spots} onChange={set('spots')} unit="of 25" />
-            <NumField label="SOL per spot" info="How much SOL on each spot. Never more than your most per spot, which ORE enforces." value={f.perSpot} onChange={set('perSpot')} unit="SOL" />
-            <NumField label="Skip spots over" info="Never join a spot already holding more than this. Empty: no limit." value={f.maxSpot} onChange={set('maxSpot')} unit="SOL" />
-            <NumField label="Only when motherlode ≥" info="Play only when the motherlode holds at least this much ORE. Empty: every round." value={f.minMotherlode} onChange={set('minMotherlode')} unit="ORE" />
-          </>
-        ) : null}
-        <NumField label="Most per round" info="The most SOL the bot may use in one round. Empty: no extra limit beyond your balance and most per spot." value={f.maxRound} onChange={set('maxRound')} unit="SOL" />
-        <NumField
-          label="Stop-loss"
-          info="Stop once the bot is this much SOL down since it started (ORE mined counts at today's price). Empty: no stop-loss."
-          value={f.stopLoss}
-          onChange={set('stopLoss')}
-          unit="SOL"
-          last
-        />
-        <T v="num" style={[styles.evNote, { marginTop: 6 }]}>
-          Empty means no limit. Settings lock while the bot runs.
-        </T>
-      </PopCard>
-    </View>
-  );
-}
-
-/** The settings the AI agents chose for one style at their latest review, from the learning log. */
-function AgentSettings({ style }: { style: AiStyle }) {
-  const log = useAi((s) => s.log);
-  const busy = useAi((s) => s.logBusy);
-  if (log === null) {
-    return <Chip label={busy ? 'LOADING…' : "SEE THE AI AGENTS' SETTINGS"} onPress={() => void loadLog(true)} />;
-  }
-  const e = log.find((x) => x.kind !== 'rounds' && x.style === style);
-  if (!e) return null;
-  const label = AI_STYLES.find((x) => x.id === style)?.label ?? '';
-  const rows: [string, string, string][] = [
-    ['Margin', pct(e.minEdge), e.minEdge < 0 ? 'plays spots up to this much below break-even' : 'plays only spots at least this much above break-even'],
-    ['Late SOL expected', pct(e.crowdBuffer), 'how much more SOL it expects on a spot after it plays'],
-    ['Most per round', `${pct(e.maxRoundShare)} of balance`, 'the most of your bot SOL one round may use'],
-    ['Plays at', `${e.targetSlotsLeft} slots left`, 'how close to the end of the round it sends'],
-  ];
-  return (
-    <View style={[styles.aiLog, { borderBottomWidth: 0, gap: 2 }]}>
-      <T v="label" style={{ fontSize: 11, color: COLORS.gold }}>
-        {`AI AGENTS' SETTINGS · ${label} · ${when(e.at)}`}
-      </T>
-      {rows.map(([k, v, about]) => (
-        <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }} accessible accessibilityLabel={`${k}: ${v}, ${about}`}>
-          <T v="num" style={{ fontSize: 13, color: COLORS.muted, flex: 1 }}>
-            {k}
-          </T>
-          <T v="num" style={{ fontSize: 13, color: COLORS.text }}>
-            {v}
-          </T>
-        </View>
-      ))}
-      {e.note ? (
-        <T v="num" style={{ fontSize: 12, color: COLORS.teal, lineHeight: 15 }}>
-          {e.note}
-        </T>
-      ) : null}
-    </View>
-  );
-}
-
-/** While the bot runs: what it plays, read-only. Settings change only after STOP. */
-function BotSettingsSummary({ s }: { s: BotSettings | null }) {
-  const v = s ?? DEFAULT_BOT_SETTINGS;
-  const parts =
-    v.mode === 'bot'
-      ? [`quietest ${v.spots} spots`, `${v.perSpotSol} SOL each`, v.maxSpotSol ? `skips spots over ${v.maxSpotSol} SOL` : null, v.minMotherlodeOre ? `only when the motherlode is ${v.minMotherlodeOre}+ ORE` : null]
-      : [AI_STYLES.find((x) => x.id === v.style)?.about ?? ''];
-  const limits = [
-    v.maxRoundSol ? `most ${v.maxRoundSol} SOL a round` : null,
-    v.stopLossSol ? `stop-loss ${v.stopLossSol} SOL` : null,
-    v.runHours ? `runs ${runText(v.runHours)}${v.runUntil ? ` (${runLeft(v.runUntil)})` : ''}` : null,
-    v.mode === 'ai' && v.runHours ? 'each bet = SOL left ÷ rounds left' : null,
-  ].filter(Boolean);
-  return (
-    <View style={[styles.aiLog, { borderBottomWidth: 0 }]}>
-      <T v="label" style={{ color: COLORS.gold }}>
-        {v.mode === 'bot' ? 'BOT · YOUR RULES' : `AI BOT · ${AI_STYLES.find((x) => x.id === v.style)?.label ?? 'PLAY SAFE'}`}
-      </T>
-      <T v="num" style={{ fontSize: 14, color: COLORS.text, lineHeight: 17 }}>
-        {[...parts.filter(Boolean), ...limits].join(' · ')}
-      </T>
-      <T v="num" style={styles.evNote}>
-        Locked while your bot runs. STOP it to change these settings.
-      </T>
-      {v.mode === 'ai' ? <AgentSettings style={v.style} /> : null}
-    </View>
-  );
-}
-
-function AiPanel() {
-  const { balance, live } = useBalance();
-  const autopilot = useGame((s) => s.autopilot);
-  const busy = useGame((s) => s.wallet.busy);
-  const owner = useGame((s) => s.wallet.owner);
-  const startAi = useGame((s) => s.startAiMining);
-  const stopAutopilot = useGame((s) => s.stopAutopilot);
-  const { status, stats, me, claiming, log, logBusy, settings, day } = useAi();
-  const [pop, setPop] = useState<null | 'learned' | 'feedback' | 'rounds'>(null);
-  const [amount, setAmount] = useState('');
-  const [perSpot, setPerSpot] = useState(AI_PER_SPOT_DEFAULT);
-  useEffect(() => {
-    void refreshAi();
-    const id = setInterval(() => void refreshAi(), 60_000);
-    return () => clearInterval(id);
-  }, [owner]);
-
-  const oreSol = stats?.oreSol ?? 0;
-  const dayNet = day ? netSol(day, oreSol) : 0;
-  const passOn = Boolean(me?.expiresAt && me.expiresAt > Date.now());
-  // the dev test wallets have a pass with no end (set on the server), so nothing to buy
-  const freePass = passOn && me!.expiresAt! - Date.now() > 3650 * 86_400_000;
-  useEffect(() => {
-    if (!passOn) return;
-    void loadLog(false);
-    const id = setInterval(() => void loadLog(false), 10 * 60_000);
-    return () => clearInterval(id);
-  }, [passOn, owner]);
-  const aiOn = Boolean(autopilot?.ai);
-  const amt = Number(amount) || 0;
-  const spot = Number(perSpot) || 0;
-  const draft = useAi((s) => s.draft);
-  const ready = live && passOn && !autopilot && Boolean(draft) && amt > 0 && spot >= 0.0001 && spot <= amt && amt <= balance + 1e-9 && !busy;
-  const label = !live
-    ? 'MAINNET WALLET NEEDED'
-    : autopilot && !aiOn
-      ? 'STOP AUTOPILOT FIRST'
-      : !draft
-        ? 'CHECK YOUR BOT SETTINGS'
-        : !amt
-          ? 'ENTER AMOUNT'
-          : amt > balance + 1e-9
-            ? 'NOT ENOUGH SOL'
-            : !(spot >= 0.0001)
-              ? 'MIN 0.0001 SOL A SPOT'
-              : spot > amt
-                ? 'LIMIT IS OVER THE AMOUNT'
-                : `START BOT · ${fmtSol(amt)} SOL`;
-
-  // closed while it is being tuned; a bot already running can still be seen and stopped
-  if (!botAllowed(owner) && !aiOn) {
-    return (
-      <View style={[styles.aiLog, styles.botPanel, { borderBottomWidth: 0 }]}>
-        <T v="label" style={{ color: COLORS.gold }}>
-          BOT MINING IS CLOSED FOR NOW
-        </T>
-        <T v="num" style={styles.evNote}>
-          We are tuning the bots before opening them to everyone. LITE and PRO work as usual.
-        </T>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.botPanel}>
-      {/* one line: today's result, the pass, the agents */}
-      <View style={styles.botStrip}>
-        <StatCell
-          label="TODAY"
-          value={day && day.rounds ? `${signed(dayNet)} SOL` : '—'}
-          sub={day && day.rounds ? `${day.ore.toFixed(4)} ORE · ${day.rounds} rds` : 'no rounds yet'}
-          color={!day || !day.rounds ? COLORS.muted : dayNet >= 0 ? COLORS.green : COLORS.red}
-          info={`Your bot's drawn rounds in the last 24 hours${day ? `: ${day.rounds} rounds, ${day.wins} on the winning spot` : ''}. SOL back plus ORE mined (at today's ORE/SOL price after ORE's 10% claim fee), minus the SOL played and Gali's 0.25% fee.`}
-        />
-        <StatCell
-          label="PASS"
-          value={freePass ? 'FREE' : passOn ? new Date(me!.expiresAt!).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : claiming ? '…' : 'none'}
-          sub={freePass ? 'dev wallet' : passOn ? 'active' : 'needed'}
-          color={passOn ? COLORS.teal : COLORS.muted}
-          info="0.1 SOL gives you 7 days of Bot and AI bot, paid to Gali's revenue wallet. Buying again adds 7 more days. The SOL you mine with stays yours, inside ORE."
-        />
-        <StatCell
-          label="AI AGENTS"
-          value="5"
-          sub="learning"
-          color={COLORS.gold}
-          info="Five AI agents study every round of the whole ORE board, every miner, even when nobody uses the bot. A round reviewer writes what it learned every 15 minutes; an analyst, a feedback reader, a risk checker and a lead tune each style every 3 hours and once a day."
-        />
-      </View>
-      {passOn || aiOn ? (
-        <View style={styles.lineRight}>
-          <Chip grow label="ROUNDS" onPress={() => setPop('rounds')} />
-          {passOn ? <Chip grow label="AI LEARNED" onPress={() => { setPop('learned'); if (log === null) void loadLog(true); }} /> : null}
-          {passOn ? <Chip grow label="FEEDBACK" onPress={() => setPop('feedback')} /> : null}
-        </View>
-      ) : null}
-
-      {aiOn ? (
-        <>
-          <AutopilotRow />
-          <BotSettingsSummary s={settings} />
-          {!passOn ? (
-            <T v="num" style={styles.evNote}>
-              Pass ended: your bot is paused. Renew it, or STOP to take your SOL back.
-            </T>
-          ) : null}
-        </>
-      ) : passOn ? (
-        <>
-          <BotSettingsPanel key={JSON.stringify(settings)} saved={settings} />
-          <BigAmount value={amount} onChange={setAmount} hint="SOL for your bot" disabled={Boolean(busy)} />
-          <QuickAdd onAdd={(v) => setAmount((c) => addTo(c, v))} onMax={() => setAmount(trim(balance - 0.001))} disabled={Boolean(busy)} />
-          <Row
-            icon="sol"
-            label="Most per spot"
-            info="The most your bot may put on one spot in a round. ORE enforces it: the bot can never go over, whatever its rules or style."
-            right={
-              <PixelBox fill="#050817" hi="#02040c" lo="#22356f" edge="#04060f" style={styles.aiSpot}>
-                <TextInput
-                  value={perSpot}
-                  onChangeText={(t) => setPerSpot(cleanAmt(t))}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={COLORS.line}
-                  style={styles.aiSpotInput}
-                  accessibilityLabel="Most SOL per spot"
-                  numberOfLines={1}
-                />
-                <T v="display" style={{ fontSize: 14, color: COLORS.muted }}>
-                  SOL
-                </T>
-              </PixelBox>
-            }
-            last
-          />
-          {autopilot && !aiOn ? <AutopilotRow /> : null}
-          <Btn
-            kind={ready ? 'gold' : 'plain'}
-            label={busy ?? label}
-            sub={ready ? '1% fee only on rounds it plays' : undefined}
-            onPress={() => {
-              // settings first: saved before the bot is funded, locked while it runs
-              const d = useAi.getState().draft;
-              if (!d) return;
-              void saveBotSettings(d).then((saved) => {
-                if (!saved) return;
-                useAi.setState({ modeDraft: null });
-                void startAi(amt, spot).then((ok) => ok && setAmount(''));
-              });
-            }}
-            disabled={!ready}
-            style={{ minHeight: 50 }}
-          />
-        </>
-      ) : null}
-      {!aiOn && owner && me?.trialOpen ? (
-        <Btn
-          kind="gold"
-          label={busy ?? 'TRY THE BOT FREE · 7 DAYS'}
-          sub="First time only. No fee"
-          onPress={() => void startTrial()}
-          disabled={Boolean(busy) || !live}
-        />
-      ) : null}
-      {!aiOn && owner && !freePass ? (
-        <Btn
-          kind={passOn || me?.trialOpen ? 'plain' : 'gold'}
-          label={busy ?? (passOn ? 'ADD 7 DAYS · 0.1 SOL' : 'GET THE BOT PASS · 0.1 SOL / 7 DAYS')}
-          onPress={() => void buyPass()}
-          disabled={Boolean(busy) || claiming || !live}
-        />
-      ) : null}
-
-      <T v="num" style={[styles.evNote, { marginTop: 0, fontSize: 12 }]}>
-        Random draw: no bot sees the winning spot. You can lose. Not financial advice.
-      </T>
-
-      <PopCard title="YOUR BOT'S ROUNDS" open={pop === 'rounds'} onClose={() => setPop(null)}>
-        <RoundList />
-      </PopCard>
-      <PopCard title="WHAT THE AI LEARNED" open={pop === 'learned'} onClose={() => setPop(null)}>
-        <AiLog log={log} busy={logBusy} />
-      </PopCard>
-      <PopCard title="HELP IT LEARN" open={pop === 'feedback'} onClose={() => setPop(null)}>
-        <AiFeedback nextAt={me?.nextFeedbackAt ?? null} />
-      </PopCard>
-    </View>
-  );
+  return frame ? <>{frame(controls, button)}</> : <>{controls}{button}</>;
 }
 
 /** Polls `load` every `ms` while shown. */
@@ -1192,6 +649,7 @@ const shortWallet = (w: string) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 /** Everyone who deployed in the round being played now, biggest first; refreshes every 5 seconds. */
 export function RoundNowList({ owner }: { owner: string | null }) {
   const r = usePoll<RoundNow>(() => loadRoundNow(), 5_000);
+  const fit = useFit(r && r !== 'loading' ? r.list.length : 0, 33, 58, 2);
   if (r === 'loading') return <T v="num" style={styles.evNote}>Loading…</T>;
   if (!r) return <T v="num" style={styles.evNote}>Could not read the round. Try again in a moment.</T>;
   const secs = Math.round(r.slotsLeft * 0.22);
@@ -1205,7 +663,7 @@ export function RoundNowList({ owner }: { owner: string | null }) {
           Nobody has deployed yet.
         </T>
       ) : (
-        r.list.map((m, i) => (
+        (PHONE_APP ? (draw: (m: RoundNow['list'][number], i: number) => ReactNode) => <Pager items={r.list} per={fit} gap={0} render={draw} /> : (draw: (m: RoundNow['list'][number], i: number) => ReactNode) => <Grid gap={0}>{r.list.map(draw)}</Grid>)((m, i) => (
           <View key={m.wallet} style={[styles.roundNowRow, i === r.list.length - 1 && { borderBottomWidth: 0 }]}>
             <T v="num" style={{ width: 26, fontSize: 12, color: COLORS.muted }}>
               {i + 1}
@@ -1226,85 +684,7 @@ export function RoundNowList({ owner }: { owner: string | null }) {
   );
 }
 
-/** Every round since the bot started, newest first: what it played and how it went, or why it sat out. */
-function RoundList() {
-  const [rows, setRows] = useState<AiRoundRow[] | null | 'loading'>('loading');
-  useEffect(() => {
-    let on = true;
-    const load = () => void loadRounds().then((r) => on && setRows(r));
-    load();
-    const id = setInterval(load, 30_000);
-    return () => {
-      on = false;
-      clearInterval(id);
-    };
-  }, []);
-  if (rows === 'loading') return <T v="num" style={styles.evNote}>Loading…</T>;
-  if (!rows) return <T v="num" style={styles.evNote}>Could not load your rounds. Try again in a moment.</T>;
-  if (!rows.length) return <T v="num" style={styles.evNote}>No rounds yet. Rounds show here once your bot starts.</T>;
-  const played = rows.filter((r) => r.landed);
-  const onWin = played.filter((r) => r.won).length;
-  return (
-    <View>
-      <T v="num" style={[styles.evNote, { marginBottom: 6 }]}>
-        {rows.length} rounds · played {played.length} · on the winning spot {onWin} · sat out {rows.filter((r) => !r.played).length} · missed {rows.filter((r) => r.played && !r.landed && r.settled).length}
-      </T>
-      {rows.map((r, i) => {
-        const head = `#${r.round} · ${new Date(r.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
-        let line: string;
-        let color: string = COLORS.muted;
-        if (!r.played) {
-          line =
-            r.quietestSol !== null && r.joinLimitSol !== null
-              ? `Sat out: quietest spot ${r.quietestSol.toFixed(3)} SOL, over its ${r.joinLimitSol.toFixed(3)} SOL limit`
-              : r.botsPlayed !== null
-                ? 'Sat out: your rules or limits said no'
-                : 'Sat out: the bot was between runs';
-        } else if (!r.landed && r.settled) {
-          line = `Bet did not land (${r.squares} spots, ${r.sol.toFixed(4)} SOL): round missed, no SOL spent`;
-          color = COLORS.red;
-        } else if (!r.settled) {
-          line = `${r.squares} spots · ${r.sol.toFixed(4)} SOL · drawing…`;
-          color = COLORS.text;
-        } else {
-          const net = (r.back ?? 0) - r.sol;
-          line = `${r.squares} spots · ${r.sol.toFixed(4)} SOL · ${r.won ? 'ON the winning spot' : 'missed the winning spot'} · back ${(r.back ?? 0).toFixed(4)} (${net >= 0 ? '+' : ''}${net.toFixed(4)})${r.ore ? ` · +${r.ore.toFixed(4)} ORE` : ''}`;
-          color = r.ore ? COLORS.green : r.won ? COLORS.text : COLORS.red;
-        }
-        return (
-          <View key={r.round} style={[styles.aiLog, { paddingVertical: 5 }, i === rows.length - 1 && { borderBottomWidth: 0 }]}>
-            <T v="num" style={{ fontSize: 12, color: COLORS.muted }}>
-              {head}
-            </T>
-            <T v="num" style={{ fontSize: 13, color, lineHeight: 16 }}>
-              {line}
-            </T>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-/** One small stat in the BOT tab's top line; tap the label for what it means. */
-function StatCell({ label, value, sub, color, info }: { label: string; value: string; sub: string; color: string; info: string }) {
-  const toast = useGame((s) => s.toast);
-  return (
-    <Pressable onPress={() => toast(info, 'info')} style={styles.botCell} accessibilityRole="button" accessibilityLabel={`${label}: ${value}, ${sub}. More info`}>
-      <T v="label" style={{ fontSize: 11, color: COLORS.muted }} numberOfLines={1}>
-        {label}
-      </T>
-      <T v="num" style={{ fontSize: 15, color }} numberOfLines={1}>
-        {value}
-      </T>
-      <T v="num" style={{ fontSize: 11, color: COLORS.muted }} numberOfLines={1}>
-        {sub}
-      </T>
-    </Pressable>
-  );
-}
-
-/** A card that pops up over the game, for what does not fit the BOT tab. It scrolls inside if long. */
+/** A card that pops up over the game. It scrolls inside if long. */
 function PopCard({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
   const { height } = useWindowDimensions();
   if (!open) return null;
@@ -1325,7 +705,7 @@ function PopCard({ title, open, onClose, children }: { title: string; open: bool
 }
 
 /* ---------------- RIGHT BAR PRO, like ORE: SOL a round, how many tiles, how many rounds ---------------- */
-function DeskPro() {
+function DeskPro({ frame }: { frame?: PanelFrame } = {}) {
   const tilesRef = useTutTarget('pro-tiles');
   const compact = false;
   const { balance, live } = useBalance();
@@ -1393,7 +773,7 @@ function DeskPro() {
   const picked = p.blocks === 'all' ? [...Array(BLOCKS).keys()] : selected;
   const soloCount = picked.filter((i) => solo & (1 << i)).length;
 
-  return (
+  const controls = (
     <>
       {compact ? null : (
         <>
@@ -1431,6 +811,9 @@ function DeskPro() {
           <AutopilotRow />
         </>
       )}
+    </>
+  );
+  const button = (
       <RunButton
         ready={ready}
         label={label}
@@ -1451,8 +834,8 @@ function DeskPro() {
           })
         }
       />
-    </>
   );
+  return frame ? <>{frame(controls, button)}</> : <>{controls}{button}</>;
 }
 
 
@@ -1525,7 +908,7 @@ function SmartCounts({ value, onPick, disabled }: { value: number; onPick: (n: n
 }
 
 /* LITE: one round; All 25, Smart (random) or spots tapped on the map */
-function LitePanel({ compact }: { compact: boolean }) {
+function LitePanel({ compact, onPick }: { compact: boolean; onPick?: () => void }) {
   const { balance, live } = useBalance();
   const startRun = useGame((s) => s.startRun);
   const mode = useGame((s) => s.liteMode);
@@ -1580,7 +963,7 @@ function LitePanel({ compact }: { compact: boolean }) {
           <View style={[styles.lineRight, { marginTop: 4 }]}>
             <Chip grow label="All 25" on={mode === 'all'} onPress={() => setLiteMode('all')} disabled={Boolean(run)} />
             <Chip grow label="Smart" on={mode === 'smart'} onPress={() => setLiteMode('smart')} disabled={Boolean(run)} />
-            <Chip grow label="Pick" on={mode === 'pick'} onPress={() => setLiteMode('pick')} disabled={Boolean(run)} />
+            <Chip grow label="Pick" on={mode === 'pick'} onPress={() => { setLiteMode('pick'); onPick?.(); }} disabled={Boolean(run)} />
           </View>
           {mode === 'smart' ? <SmartCounts value={smartN} onPick={setLiteSmart} disabled={Boolean(run)} /> : null}
           <T v="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>
@@ -1774,7 +1157,7 @@ const styles = StyleSheet.create({
   runDot: { width: U * 3, height: U * 3, backgroundColor: COLORS.teal },
   fold: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', gap: 6, justifyContent: 'space-between' },
-  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 7, borderBottomWidth: U, borderColor: 'rgba(34,53,111,0.6)', borderStyle: 'dashed', minHeight: 44 },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 7, borderBottomWidth: U, borderColor: 'rgba(34,53,111,0.6)', borderStyle: 'dashed', minHeight: 44, ...(LANDSCAPE_APP ? { minHeight: 38, paddingVertical: 3 } : {}) },
   lineLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   evNote: { fontSize: 14, lineHeight: 16, color: COLORS.muted, marginTop: -2 },
   lineRight: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
@@ -1821,5 +1204,9 @@ const styles = StyleSheet.create({
   holdBox: { width: 14, height: 14, borderWidth: U, borderColor: COLORS.gold },
   big: { alignItems: 'center', paddingTop: 0, paddingBottom: 2 },
   bigInput: { width: '100%', textAlign: 'center', color: COLORS.gold, fontFamily: F.display, fontSize: 48, lineHeight: 52, paddingVertical: 0, paddingHorizontal: 0, ...WEB_NO_OUTLINE },
+  bigSlim: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  bigInputSlim: { width: undefined, flex: 1, minWidth: 0, textAlign: 'left', fontSize: 32, lineHeight: 36, height: 40 },
+  slimHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 4 },
+  slimRun: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, borderTopWidth: U, borderColor: '#22356f' },
   bigBal: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
 });

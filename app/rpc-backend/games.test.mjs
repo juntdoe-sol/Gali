@@ -9,6 +9,13 @@ const spl = require('@solana/spl-token');
 const bs58 = require('bs58').default ?? require('bs58');
 import games, * as G from './functions/games.mjs';
 
+// Live chips are about $1 / $2.50 / $5 with a 2-chip (about $10) limit per wallet per round. The tests below were written
+// on round test chips, so they swap those in after checking the live values.
+assert.deepEqual(G.TOKENS.o.chips, ['0.013', '0.032', '0.064']);
+assert.deepEqual(G.TOKENS.s.chips, ['100', '250', '500']);
+G.TOKENS.o.chips = ['0.01', '0.05', '0.1'];
+G.TOKENS.s.chips = ['10', '50', '100'];
+
 const RM = G.ROUND_MS;
 const T0 = 1_800_000_000_000 - (1_800_000_000_000 % RM); // a round boundary
 let clock = T0;
@@ -306,7 +313,7 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   assert.equal(bal(await ata(odd, 'ore')), U(1, 'ore'), 'odd chip refunded');
   assert.equal(bal(await ata(nomemo, 'ore')), U(0.9, 'ore'), 'memo-less transfer is not refunded automatically');
   const spent = U(5, 'ore') - bal(await ata(whale, 'ore'));
-  assert.ok(spent <= U(0.5, 'ore') + 1n, `whale stake capped at 0.5 ORE (net ${spent})`);
+  assert.ok(spent <= U(0.2, 'ore') + 1n, `whale stake capped at 2 top chips, 0.2 ORE (net ${spent})`);
   assert.equal(r.refunds.filter((x) => x.why === 'not a valid bet').length, 1);
   assert.ok(chain.sent - sent0 <= 4, `refunds and payouts are batched (${chain.sent - sent0} transactions)`);
   // the late stake is refunded by the round in which it landed

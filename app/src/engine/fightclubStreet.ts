@@ -6,7 +6,7 @@
  * street lamp are lit live (STREET_LIGHTS).
  */
 import { text, textWidth, type Ctx } from './art';
-import { paintGaliLogo, paintOreLogo } from './fightLogos';
+import { GALI_LOGO, paintGaliLogo } from './fightLogos';
 
 type G = CanvasRenderingContext2D | Ctx;
 type C3 = [number, number, number];
@@ -91,16 +91,14 @@ export function paintFightclubStreet(g: G) {
   // antenna
   P(150, roof - 30, 1, 25, '#4a4a56');
   for (const [ax, ay, aw] of [[144, roof - 28, 13], [146, roof - 22, 9], [148, roof - 16, 5]] as const) P(ax, ay, aw, 1, '#4a4a56');
-  // the rooftop billboard: Gali's mark and ORE's, lit from below
+  // the rooftop billboard: Gali's mark, lit from below
   const bbx = 180, bby = 0, bbw = 84, bbh = 36;
   for (const lx of [bbx + 10, bbx + bbw - 12]) P(lx, bby + bbh, 2, roof - bby - bbh - 5, '#2a2832');
   P(bbx + 6, bby + bbh + 6, bbw - 12, 1, '#2a2832');
   P(bbx - 1, bby - 1, bbw + 2, bbh + 2, '#050308');
   P(bbx, bby, bbw, bbh, '#0e0a14');
   P(bbx, bby, bbw, 1, '#3a2a3c');
-  paintGaliLogo(P, bbx + 6, bby + 3, 'small');
-  text(g as Ctx, 'X', bbx + 41, bby + 14, 1, '#ff3fa4');
-  paintOreLogo(P, bbx + 62, bby + 18, 18, '#f4f0f8');
+  paintGaliLogo(P, bbx + Math.round((bbw - GALI_LOGO.small.w) / 2), bby + 3, 'small');
   for (const lx of [bbx + 14, bbx + bbw / 2, bbx + bbw - 16]) P(lx - 2, bby + bbh, 5, 2, '#ffe2a0');
 
   // ---------- windows: two rows, boarded, barred or lit ----------
@@ -139,16 +137,6 @@ export function paintFightclubStreet(g: G) {
   P(fx1 - 6, 82, 1, 36, '#2c2c36');
 
   // ---------- graffiti ----------
-  // a big gold ORE throw-up on the left wall, black outline, white shine, drips
-  const throwup = (word: string, x: number, y: number, fill: string, edge: string) => {
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [2, 2], [-1, 1], [1, -1]] as const) text(g as Ctx, word, x + dx * 2, y + dy * 2, 3, edge);
-    text(g as Ctx, word, x, y, 3, fill);
-  };
-  throwup('ORE', 34, 100, '#ffc93c', '#140c10');
-
-  P(36, 101, 3, 1, '#fff3b0');
-  P(52, 101, 3, 1, '#fff3b0');
-  for (const [dx, len] of [[38, 6], [47, 9], [60, 4], [72, 7]] as const) P(dx, 116, 1, len, '#ffc93c');
   // a teal crown tag and GM in the corner
   const crown = (x: number, y: number, c: string) => {
     P(x, y + 6, 15, 2, c);

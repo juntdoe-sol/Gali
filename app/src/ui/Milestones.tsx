@@ -20,6 +20,8 @@ import { signIn, useDm } from '../game/dm';
 import { CertCard } from './CertClaim';
 import { GearSprite } from './GearSprite';
 import { Bar, Btn, Pill, PixelBox, T } from './kit';
+import { LANDSCAPE_APP, PHONE_APP, useLayout } from './layout';
+import { Pager, useFit } from './phone';
 import { PixIcon } from './PixIcon';
 import { alpha, Corners, Readout, TECH, TechBtn, useTick } from './tech';
 
@@ -324,57 +326,12 @@ export function MilestoneQuests() {
   const got = [fmGot, ...MILESTONE_KINDS.map((k) => ms?.[k]?.claim?.status === 'minted')];
   const n = got.filter(Boolean).length;
   const all = n === got.length;
-  return (
-    <PixelBox fill="rgba(30,16,52,0.95)" hi={t % 2 ? COLORS.gold : '#fff1a8'} lo="#04060f" shadow={1} style={styles.collection}>
-      <View style={styles.colHead}>
-        <PixIcon name="trophy" size={34} />
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={styles.hook}>
-            <T v="display" style={{ fontSize: 22, lineHeight: 23, color: t % 2 ? COLORS.gold : '#fff1a8', letterSpacing: 1 }}>
-              COLLECT XP, GET FREE ITEMS
-            </T>
-            <View style={[styles.nftTag, { backgroundColor: COLORS.teal }]}>
-              <T v="display" style={{ fontSize: 12, lineHeight: 13, color: TECH.ink }}>
-                NFT
-              </T>
-            </View>
-          </View>
-          <T style={{ fontSize: 13 }}>
-            {all ? 'You collected them all. Your gear drops when the market opens.' : `Level up and every milestone gives you free gear as an NFT. Collect all ${got.length}.`}
-          </T>
-        </View>
-        <View style={{ alignItems: 'center' }}>
-          <T v="display" style={{ fontSize: 30, lineHeight: 30, color: all ? COLORS.gold : COLORS.text }}>
-            {n}/{got.length}
-          </T>
-          <T v="tiny" style={{ fontSize: 8, color: TECH.dim, letterSpacing: 1 }}>
-            COLLECTED
-          </T>
-        </View>
-      </View>
-      {owner && !pass ? (
-        <View style={styles.signNote}>
-          <T style={{ flex: 1, fontSize: 12 }}>Sign in so the XP you earn from fights, quests and moles counts toward your level. Free, no transaction.</T>
-          <Btn
-            small
-            kind="gold"
-            label={signing ? '...' : 'SIGN IN'}
-            disabled={signing}
-            onPress={() => {
-              setSigning(true);
-              signIn()
-                .catch((e: Error) => useGame.getState().toast(e?.message || 'Sign-in failed', 'bad'))
-                .finally(() => setSigning(false));
-            }}
-          />
-        </View>
-      ) : null}
-      <View style={styles.pips}>
-        {got.map((g, i) => (
-          <View key={i} style={[styles.pip, { backgroundColor: g ? COLORS.gold : '#2a2150', borderColor: g ? '#fff1a8' : '#3c3270' }]} />
-        ))}
-      </View>
+  const { w, h } = useLayout();
+  // an upright phone turns pages instead of scrolling
+  const fit = useFit(got.length, 172, owner && !pass ? 220 : 160);
+  const rows = [
       <CollectRow
+        key="fm"
         art={<ItemShow ids={JARL} hue={COLORS.gold} locked={!fmGot && !cert?.eligible} />}
         title="Founding Miner"
         rarity="Legendary"
@@ -386,8 +343,8 @@ export function MilestoneQuests() {
         locked={!fmGot && !cert?.eligible}
         btn={fmBtn}
         onPress={openPopup}
-      />
-      {MILESTONE_KINDS.map((k) => {
+      />,
+      ...MILESTONE_KINDS.map((k) => {
         const m = MILESTONE[k];
         const info = ms?.[k];
         const minted = info?.claim?.status === 'minted';
@@ -419,7 +376,65 @@ export function MilestoneQuests() {
             extra={<ClaimState kind={k} />}
           />
         );
-      })}
+      }),
+  ];
+  return (
+    <PixelBox fill="rgba(30,16,52,0.95)" hi={t % 2 ? COLORS.gold : '#fff1a8'} lo="#04060f" shadow={1} style={[styles.collection, LANDSCAPE_APP && { marginTop: 0, paddingHorizontal: 8, paddingVertical: 3, gap: 4 }]}>
+      <View style={styles.colHead}>
+        <PixIcon name="trophy" size={LANDSCAPE_APP ? 22 : 34} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={styles.hook}>
+            <T v="display" style={{ fontSize: 22, lineHeight: 23, color: t % 2 ? COLORS.gold : '#fff1a8', letterSpacing: 1 }}>
+              COLLECT XP, GET FREE ITEMS
+            </T>
+            <View style={[styles.nftTag, { backgroundColor: COLORS.teal }]}>
+              <T v="display" style={{ fontSize: 12, lineHeight: 13, color: TECH.ink }}>
+                NFT
+              </T>
+            </View>
+          </View>
+          {LANDSCAPE_APP || (PHONE_APP && h < 720) ? null : (
+          <T style={{ fontSize: 13 }}>
+            {all ? 'You collected them all. Your gear drops when the market opens.' : `Level up and every milestone gives you free gear as an NFT. Collect all ${got.length}.`}
+          </T>
+          )}
+        </View>
+        <View style={{ alignItems: 'center' }}>
+          <T v="display" style={{ fontSize: 30, lineHeight: 30, color: all ? COLORS.gold : COLORS.text }}>
+            {n}/{got.length}
+          </T>
+          {LANDSCAPE_APP ? null : (
+            <T v="tiny" style={{ fontSize: 8, color: TECH.dim, letterSpacing: 1 }}>
+              COLLECTED
+            </T>
+          )}
+        </View>
+      </View>
+      {owner && !pass ? (
+        <View style={styles.signNote}>
+          <T style={{ flex: 1, fontSize: 12 }}>Sign in so the XP you earn from fights, quests and moles counts toward your level. Free, no transaction.</T>
+          <Btn
+            small
+            kind="gold"
+            label={signing ? '...' : 'SIGN IN'}
+            disabled={signing}
+            onPress={() => {
+              setSigning(true);
+              signIn()
+                .catch((e: Error) => useGame.getState().toast(e?.message || 'Sign-in failed', 'bad'))
+                .finally(() => setSigning(false));
+            }}
+          />
+        </View>
+      ) : null}
+      {LANDSCAPE_APP ? null : (
+      <View style={styles.pips}>
+        {got.map((g, i) => (
+          <View key={i} style={[styles.pip, { backgroundColor: g ? COLORS.gold : '#2a2150', borderColor: g ? '#fff1a8' : '#3c3270' }]} />
+        ))}
+      </View>
+      )}
+      {PHONE_APP ? <Pager items={rows} per={LANDSCAPE_APP ? ((owner && !pass) || w < 720 || h < 410 ? 1 : 2) : fit} cols={1} gap={8} render={(r) => r} /> : rows}
     </PixelBox>
   );
 }

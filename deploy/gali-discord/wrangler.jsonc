@@ -1,0 +1,27 @@
+// Gali Discord bot. Secrets (never in this file): DISCORD_TOKEN, BOT_DB_TOKEN, SUPABASE_KEY.
+// Channel and server ids are filled in once the bot is in the Gali server.
+{
+  "name": "gali-discord",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "discord.gali.lol", "custom_domain": true }],
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    "SUPABASE_URL": "https://rckvfpwtdyvvvjqqlffn.supabase.co",
+    "DISCORD_APP_ID": "1573704097633407067",
+    "DISCORD_PUBLIC_KEY": "8d50bc12bc83d18d33b1e1f9a6cd5fb5808bd2655221547b6e9ac7456b72f669",
+    "GUILD_ID": "1569815245747261530",
+    "BUG_CHANNEL": "1573708778673807510",
+    "ANNOUNCE_CHANNEL": "1569817511791296635",
+    "EVENTS_CHANNEL": "",
+    "TICKET_CHANNEL": "1570744823395258450",
+    "MARKET_CHANNEL": "1573710786625540166",
+    "TV_CHANNEL": "1573710999305855167",
+    "X_CHANNEL": "1569817683392860161",
+    "X_HANDLE": "Gali_Game",
+    "MINER_ROLE": "1570746305779732512",
+    "FOUNDING_ROLE": "1570364192634966077",
+    "ALERT_CHANNEL": ""
+  },
+  "observability": { "enabled": true }
+}

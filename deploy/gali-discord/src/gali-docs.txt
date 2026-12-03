@@ -1,0 +1,435 @@
+Gali
+Watch
+The world
+Field guide
+Roadmap
+Notice board
+Join the beta on X
+Join the beta
+Menu
+Gali
+On this page
+Watch
+The world
+Field guide
+Roadmap
+Notice board
+Join the beta
+Tap for sound
+0 m
+Surface
+Gali
+Mine ORE in a mini open-world pixel game on Solana.
+Scroll to dig
+Gali turns ORE mining into a place you walk around in. Pick a spot on the island, meet miners in town and dig deeper together.
+Watch
+The game in under a minute, then ninety seconds of why we built it.
+Play trailer
+The trailer0:52, sound on
+Play pitch
+The pitch1:31, sound on
+The world
+One town, five places to go. Scroll to walk through them.
+Now showingORE Island
+01
+ORE Island
+Twenty-five spots on one island, and each one is a square on ORE's real board. Put SOL on the spots you like. When the round ends, ORE picks one winning square.
+The winning square mines the round's 1 ORE, split by SOL on it.
+Ten squares a round are solo: one miner takes the whole ORE.
+Autopilot plays up to 100 rounds from one approval.
+02
+The lobby
+A pixel town where every connected miner walks around live. It's where you start, and where everyone meets between rounds.
+Chat with the whole town, emote, and pick one of 12 dances under EMOTES.
+Message any miner directly, and send SOL, ORE or SKR in the chat.
+A board by the plaza shows the Player of the Week.
+Day turns to night, and rain comes and goes.
+Swing at anyone with Brawl. A knockout pays XP.
+03
+The arcade
+Three quick table games in 40-second rounds, played in ORE or SKR. The house locks in its secret before anyone stakes, and you can check it after.
+Tunnel Collapse: pick a tunnel, one caves in.
+Gold Rush Pot: buy tickets, one miner takes the pot.
+Crash Cart: pick a cash-out from 1.2x to 10x.
+04
+Cave Run
+Walk your miner through a lantern-lit cave. Break rocks, grab gems, dodge bats and climb down before the oil runs out. Thumbs on a phone, mouse and keys on a computer.
+3 free runs a day, plus 1 for every live round you mine.
+Pays miner XP only. It never touches SOL, ORE or odds.
+05
+Fight Club
+A warehouse in the lobby where miners knock each other off a rooftop, one on one or four at once. Every hit raises their %, and the higher it gets, the further they fly.
+Pick three skills before every fight: fire, lightning, seals, meteors and more, 23 in all.
+Six skills are free. The rest cost NUGS, the in-game coin you earn from XP.
+Fight online, call out a miner on X, or practise against bots.
+Try a round
+Practice LITE mining on the real Gali Island, with no SOL involved. Pick an amount: LITE plays it as rounds of 0.01 SOL on all 25 spots.
+LITE covers all 25 spots
+LITEPractice wallet 1.0000 SOL
+0.1SOL
++0.01
++0.1
++1
+MAX
+CLEAR
+Rounds10
+Per round0.01 SOL
+DEPLOY 0.1 SOL
+Pick an amount, then press DEPLOY.
+Rounds played0
+SOL deployed0
+SOL back0
+ORE mined0
+On the real island, this is one ORE round. The board waits for its first deploy, runs for about 80 seconds, then ORE selects one spot to be mined, on chain.
+New to ORE?
+Think of a blockchain where only one block out of 25 gets mined each round. Miners point their SOL at the blocks they want to work. The block that gets mined pays its miners in new ORE.
+Choose your spots. Deploy SOL onto the spots you want to mine. More SOL on a spot gives you a bigger share of what it produces.
+The round runs about 80 seconds. ORE's program selects the spot that gets mined, on chain. Nobody, Gali included, can choose it.
+Collect. The mined spot produces 1 ORE for the miners on it. SOL on the other spots returns to you, minus a small ORE fee.
+An example
+You deploy 0.01 SOL on a spot, and another miner deploys 0.03 SOL there. You hold a quarter of that spot.
+If your spot is mined: you receive 0.25 ORE and 0.0099 SOL back. If another spot is mined: 0.00891 SOL comes back to you.
+Starred solo spots pay the whole 1 ORE to one miner on the spot, picked in proportion to SOL. With a quarter of the spot, you'd be picked about 1 round in 4.
+25squares on ORE's board, drawn as island spots
+1 OREproduced by the mined spot each round
+10solo spots a round, marked with a star
+1 in 500rounds hit ORE's motherlode
+Field guide
+Everything you need to play, and the exact rules behind every number.
+StartControlsORE IslandAutopilotArcadeCave RunFight ClubGearMining CardsProfileFeesQuestions
+B1Getting started
+B2Miner controls
+B3ORE Island
+B4Autopilot
+B5Arcade
+B6Cave Run
+B7Fight Club and skills
+B8Gear Market
+B9Mining Cards
+B10Clans
+B11Your profile
+B12Fees and custody
+B13Questions
+B1Getting started
+Get Gali at launch. Gali opens to everyone on Android and in a computer browser after the Solana Mobile hackathon results. Phone browsers point you to the Android app. Want in sooner? Join our X group to beta test it now.
+Connect a wallet. On Android, Gali uses Mobile Wallet Adapter, so the Seeker's wallet and other Android wallets work. In the browser, Gali finds Phantom, Solflare, Backpack and Jupiter.
+No wallet? Sign in with email. In the browser, pick Sign in with email, type the code we email you, and Gali makes you a Solana wallet. Add SOL to its address (your profile shows it) and play. The wallet is held by Privy, not by Gali; you can send your SOL out or copy the private key into another wallet at any time.
+Walk to a door. You start in the lobby. Use the travel menu or walk your miner to a door.
+Keep a little SOL for network fees. Each spot takes at least 0.0001 SOL.
+B2Miner controls
+Thumbs on the Android app, a mouse and keys on a computer.
+To Android app Computer
+Walk Joystick, bottom left, in the lobby and on ORE Island WASD or the arrow keys
+Hit The big HIT button, bottom right Left click, or F
+Jump JUMP, next to HIT Space
+Zoom Pinch Mouse wheel
+Pick spots on ORE Island Tap a spot Click a spot
+Emotes and dances (lobby) The emote bar and EMOTES 1 to 6 for emotes, V or 7 for dances
+Chat and stickers CHAT on the side rail C shows or hides the chat
+Direct messages The mail button, or tap a miner The mail button, or click a miner
+Go somewhere GO, or walk to a door G, or walk to a door
+Back to the lobby LOBBY L
+Landscape or portrait
+The Android app plays sideways by default, so both thumbs have room. Prefer one hand? Open your profile, find Screen and pick Portrait. Gali restarts in a second or two. Switch back to Landscape the same way.
+LandscapeSideways, two thumbs
+PortraitUpright, one hand
+Menus on a computer
+Q opens quests, R past rounds, T boost, K ranks, N clans and P your profile. ? opens How to Play and Esc closes whatever is open.
+A click on open ground swings your pickaxe. Gali never walks your miner by mouse, so a stray click can't send you into a door. In the Android app, HIT, JUMP and the powers work while your other thumb holds the joystick.
+B3ORE Island
+Choose LITE or PRO. On a computer, LITE is one amount: Gali splits it into rounds of 0.01 SOL across all 25 spots, so 0.1 SOL plays 10 rounds. PRO lets you set SOL per round, how many tiles (ALL, or − and + for random ones) and how many rounds. Tap spots on the map to pick them yourself. In the Android app, take All 25, a Smart pick or spots you tap, and set SOL per spot. Hold a spot to dive into its mine.
+Deploy. Press DEPLOY and approve in your wallet. One round is one transaction into ORE's board; more than one round runs on autopilot.
+Wait for the strike. The clock starts on the round's first deploy. ORE draws one winning square when it ends.
+Collect. Finished rounds credit your SOL and any ORE you mined. Claim them from the wallet panel.
+Event What happens
+Winning square Mines the round's 1 ORE, split by how much SOL each miner put on it.
+Solo squares Ten of the 25 squares each round. On a solo winner, one miner takes the whole 1 ORE. Your odds equal your share of that square.
+Motherlode ORE adds 0.2 ORE every round and pays the pool out 1 round in 500, split by SOL on the winning square.
+Your SOL ORE keeps 1% of every square, plus 10% of the rest on squares that miss. Everything else comes back to you.
+Claiming
+SOL claims are free. Unrefined ORE pays ORE's 10% refining fee when you claim it, and that fee goes to everyone still holding as refined ORE. Gali runs ORE's checkpoint for you before each claim.
+B4Autopilot
+Approve once, then your miner deploys every round with no wallet pop-up.
+In PRO, set rounds above 1. On a computer, LITE does the same when you put in more than 0.01 SOL. Gali sets up ORE's own automation for your wallet and funds it for every round you chose. A key kept on your device runs it.
+What the key can do Deploy from your automation. It cannot withdraw, and ORE pays winnings to your own miner account.
+Who presses deploy Gali's autopilot server, every round, and your phone too while the app is open. Each round plays once.
+Limits Up to 100 rounds.
+Fee 0.00001 SOL per round, ORE's executor fee set at cost. It covers the network fee for each deploy.
+Stopping Press STOP and approve once. Unused SOL comes back to your wallet.
+Autopilot keeps playing with the app closed or your phone locked. A Gali server presses deploy for you each round. It can't change your spots or amount, and it can't move your SOL. Random tiles re-roll every round.
+B5Arcade
+Tunnel Collapse
+Pick a tunnel. One caves in.
+Five tunnels, one cave-in. Miners in the other four split the collapsed tunnel's stakes, minus a 1% house fee. If nobody or everybody picked it, everyone is refunded.
+Gold Rush Pot
+Buy in. One miner strikes gold.
+Every stake buys tickets. One ticket is drawn and its miner takes the pot, minus a 1% house fee. A pot with one player is refunded.
+Crash Cart
+Pick a cash-out. Beat the crash.
+A minecart climbs and crashes at a random multiplier. Pick 1.2x to 10x before the round. Reach it and you win your stake times that number.
+Rule ORE tables SKR tables
+Chips 0.01, 0.05, 0.1 ORE 10, 50, 100 SKR
+Most per wallet per round 0.5 ORE 500 SKR
+House fee 1% 1%
+Rounds last 40 seconds. Stakes close 30 seconds in, the round settles at 46 seconds, and winners are paid from the house wallet automatically. A table shows "not funded" until the house can pay it.
+Check a draw yourself
+Before each round the house publishes a commit: the SHA-256 hash of a secret. After the round it reveals the secret. Paste both from the round's result to confirm the secret was locked in before anyone staked. The draw then mixes that secret with every bet in the round.
+Commit (shown before the round)
+Secret (revealed after the round)
+Check it
+B6Cave Run
+On a phone, move with the joystick and break rocks with SWING. On a computer, walk with WASD or the arrow keys, aim with the mouse and hold the left button to dig. Space also swings, and Esc or P pauses.
+Find the ladder to the next floor before your lantern runs dry. Lost for 25 seconds? An arrow points the way. Bats and falling rock cost hearts, and you get 3 per run.
+Find XP
+Rock 1
+Bat 3
+Nugget 5
+Gem 25
+Climbing down 10 times the floor you cleared
+You get 3 free runs a day, plus 1 more for every live round you mine, up to 9 saved. Cave Run pays XP only.
+B7Fight Club and skills
+A platform fighter in the back of the warehouse. Knock miners out of the ring: every hit raises their %, and the higher it gets, the further they fly. 3 lives each.
+Pick a match. FIGHT ONLINE finds other miners (1 v 1 or a free-for-all of up to 4), or call out a miner by name. PRACTICE VS BOTS plays against bots at easy, normal or hard. Wins online move your Fight Club rank.
+Fight. Light and heavy attacks aim neutral, side or down. Heavy in the air flies you up; down and heavy slams. Dodge is a short invincible dash. Hang from a ledge to get back on.
+Special. Landing and taking hits fills your meter. Full, it fires your weapon's special.
+Skills. Three of your own, each with a 7-second cooldown: SKILL alone, SKILL + side and SKILL + down.
+To Android app Computer
+Move, jump, drop Left thumb, JUMP A / D, W or Space, S
+Light, heavy LIGHT, HEAVY J or left click, K or right click
+Dodge DODGE L or Shift
+Special (full meter) SP I or E
+Skills SKILL, alone, or with the stick to the side or down U or Q, alone, with A / D, or with S
+Skills in the lobby and on ORE Island The skill buttons on the bottom bar Q, R, X: a hop, dash or blast, then a swing
+The skills
+Every skill has the same power budget: they play differently, none is stronger. Six are free for everyone. The rest are bought with NUGS in the Market (SKILLS tab, where you can watch each one), and you pick your three in your Bag or right before each Fight Club fight.
+Skill What it does Price
+Moon Shot A rising uppercut that also gets you back to the stage Free
+Rush Strike Dash through a miner and send them flying Free
+Ore Quake Stamp the floor; the shockwave launches both sides Free
+Whirlwind Spin and hit everything around you Free
+Liquidation Hop and dive forward, spiking miners down Free
+Diamond Hands A counter: whoever hits you gets hit back hard Free
+Ore Grab Grab a miner and throw them up, forward, behind or down, the way you point 2,000 NUGS
+Cart Slide Slide low along the floor and sweep miners off their feet 2,500 NUGS
+Magnet Hook A long pull that drags a miner up to you 3,000 NUGS
+Pick Boomerang Your pickaxe spins out and catches a miner a few steps off 3,500 NUGS
+Dynamite Toss Lob dynamite a few steps ahead 4,000 NUGS
+Sonar Pulse A ring all round you that shoves everyone away 4,500 NUGS
+Geyser The floor bursts ahead and blasts a miner straight up 5,000 NUGS
+Boulder Roll Curl up and roll through anyone in the way 5,500 NUGS
+Cave-In Rocks rain down just ahead, spiking miners to the floor 6,500 NUGS
+Ore Meteor Leap forward and crash down, spiking miners 7,000 NUGS
+Tunnel Dig Dig in, safe from hits, and pop up behind the nearest miner 8,000 NUGS
+Drill Charge The fastest dash there is; miss and you are wide open 10,000 NUGS
+Inferno Road A wave of fire races along the floor and sets miners alight 6,000 NUGS
+Jade Vortex A wide spiral of jade blades all round you 7,500 NUGS
+Taiji Seal A seal opens under you, freezes miners on it and throws them up 9,000 NUGS
+Thunder Cleave Charge, then split the floor ahead with lightning 12,000 NUGS
+Golden Pillar A pillar of gold light drops on a miner far away 15,000 NUGS
+NUGS
+NUGS are Gali's in-game coin. You get 1 NUGS for every 10 XP the server counts: live rounds, fights, quests and Cave Run. Mining Cards add more.
+Spending NUGS never lowers your XP or your level.
+NUGS are not crypto. They live only in Gali and can't be bought, sold or withdrawn.
+B8Gear Market
+Gear 555: helmets, clothes, shoes, weapons and pets for your miner, coming as NFTs.
+The market isn't open yet, but you can browse all 555 items now. Walk to the vending machine in front of the market hall in the lobby, or pick MARKET in the travel menu. More gear will come from collaborations with Solana NFT projects. Gear changes how your miner looks. It never changes your odds.
+One item at a time on the holo stage. Swipe for the next one.
+Browse: swipe the stage, tap the arrows or press the left and right keys. Tap any item in the strip under the stage to jump to it. GRID shows a whole category at once.
+Try it on: TRY ON puts the item on your own miner. ITEM shows it on its own.
+Five categories: Head (93), Clothes (185), Shoes (92), Axes and weapons (93) and Pets (92).
+Four rarities, fixed supply: 555 copies of each Common, 222 of each Uncommon, 55 of each Rare and 5 of each Legendary. Legendary items are animated.
+Sets: items come in sets. The spec sheet shows every other piece of the set.
+Jarl HelmetFounding Miners
+Galaxy Brain DomeLegendary · 5
+Motherlode Mech SuitLegendary · 5
+Moonshot ThrustersLegendary · 5
+400ms DrillLegendary · 5
+Diamond Hands DrakeLegendary · 5
+Exit Sign HelmetUncommon · 222
+Frog RaincoatUncommon · 222
+Galaxy Brain LeggingsUncommon · 222
+Nugget Paw SlippersUncommon · 222
+Margin Call PickUncommon · 222
+Crawling RugUncommon · 222
+Frog Eye BeanieCommon · 555
+Hat Dog BeanieCommon · 555
+Bare Monke FeetCommon · 555
+Uptime AntCommon · 555
+Gali drops pay 70% of the price into the SKR jackpot pool and 30% to the treasury.
+Resales between miners pay a 5% royalty, split the same way.
+Your BAG
+BAG is your miner's loadout. Open it from the menu, or press B on a computer. Your miner stands on a pedestal with five slots around it: Head, Clothes, Shoes, Weapon and Pet. Tap a slot to see what you own for it, then tap an item to wear it. Your look shows in the lobby and on ORE Island. Shoes arrive with Gear 555.
+Pick a slot, then tap an item to wear it.
+Founding Miner certificate
+Mined a live ORE round on Gali during the closed beta? Claim a Founding Miner NFT. It's soulbound and stays in your wallet. When the Gali NFT market opens, it claims the Legendary Jarl Helmet, which you can wear or trade.
+The certificate, as it shows in your wallet.
+Who: any wallet with at least one live beta round. One per wallet.
+Records: serial number, beta rounds mined, first dig date.
+Cost: Solana rent plus network fee. Your wallet shows it before you approve.
+Claim: from the popup, BAG, or the Jarl Helmet in the Gear Market. Save it as GIF or PNG, or post it on X.
+Mined a lot? Counting your beta rounds can take a few minutes. The claim opens on its own when the count is done.
+B9Mining Cards
+A card that funds an autopilot run with SOL, plus a free pack. Coming when the Market opens; you can see all eight now in the Market's MINING CARDS tab.
+Buy a card with SKR or ORE. Its SOL value is fixed when you buy it, at that day's SOL price. Each card has a one-time code; it shows in your Bag and you can give it to a friend.
+Use the code in the mining panel (Have a Mining Card? ENTER CODE). The card opens, the XP and NUGS land at once, and the items are booked for the NFT market.
+CLAIM NOW. Gali sends the card's SOL to your wallet and starts an autopilot on all 25 spots with it. The panel shows the run, a progress bar and the time left. When it ends you see the ORE mined, gold-spot wins, and the SOL in and back.
+Card SOL for mining Free pack
+Starter $10 1 Common and 1 Uncommon item, 500 XP, 50 NUGS
+Bronze $25 2 Common and 1 Uncommon, 1,500 XP, 150 NUGS
+Silver $50 2 Uncommon and 1 Rare, 3,500 XP, 350 NUGS
+Gold $75 1 Uncommon and 2 Rare, 6,000 XP, 600 NUGS
+Platinum $100 3 Rare, 9,000 XP, 900 NUGS, Platinum badge
+Diamond $250 2 Rare and 1 Legendary, 25,000 XP, 2,500 NUGS, gold name for 30 days
+Master $500 1 Rare and 2 Legendary, 55,000 XP, 5,500 NUGS, gold name for 30 days, Master badge
+Legend $1,000 3 Legendary, 120,000 XP, 12,000 NUGS, "Legend" title, gold name for 90 days, Legend card frame
+What a card holds is printed on it; nothing is random. The SOL is mined on ORE like any autopilot run, so it can return less than you put in.
+B10Clans
+Team up with up to 9 other miners.
+Reach level 10 to create a clan. You can be in one clan at a time.
+A clan holds up to 10 miners. The owner invites by Gali name, and any miner can apply. The owner approves or rejects each application.
+If the owner leaves, the longest member takes over.
+Clan Pool (not open yet)
+The Clan Pool is being tested. These are its rules for when it opens.
+Members can put SOL in their clan's pool. It is optional. The owner opens it with at least 1 SOL, and that 1 SOL stays in while they own the clan.
+Each round the pool puts part of its SOL on ORE's 10 solo spots, to chase the whole 1 ORE. The owner picks how much: 1% to 50% of the pool. A solo win is never certain, and mining uses SOL up.
+Deposit from 0.01 SOL. Your SOL joins from the next round. Withdraw between rounds.
+ORE the pool mines is shared by each member's SOL in the pool. It stays unclaimed and earns refined ORE.
+Claim some or all of your own share, once a day. ORE's 10% fee on unrefined ORE falls on you only, and the clan owner gets 1% of your claim.
+Leave or get removed and your SOL comes back. Your ORE stays yours to claim.
+Gali's server holds the pool wallet's key, so it can mine every round for the clan.
+Clan ranks
+Clans rank by the ORE their pool mines, so every clan starts at 0. The weekly board resets every Monday at 00:00 UTC.
+Gali will take 1% of the SOL the pool deploys, the same as ORE Island.
+B11Your profile
+Your name belongs to your wallet, so it is the same on the web and in the app. Change it in the profile (or tap your name at the top): free once every 30 days. Sooner costs 0.1 SOL.
+Email wallet. Signed in with email? Your profile shows the wallet's full address with COPY ADDRESS, SEND SOL OUT (any Solana address, after a review and your approval) and SHOW PRIVATE KEY, to move the wallet into Phantom or Solflare.
+Report a bug. Found something broken? Report a bug in your profile. It goes on the same board as the beta page, with your game version and where you were. The team can fix it from there.
+Big hits. ROUNDS > BIG HITS lists every round a Gali miner took the whole ORE on a solo spot or shared a motherlode, with what it was worth in dollars at today's prices.
+B12Fees and custody
+Gali takes 1% of the SOL you deploy on ORE Island to keep the game running.
+Where Who charges How much Who holds your funds
+ORE Island ORE 1% of every square, 10% of the rest on squares that miss ORE's program, then your wallet
+ORE Island deploys Gali 1% of the SOL you deploy (0.001 SOL on a 0.1 SOL round). With autopilot, the fee for every funded round is paid once, when you start it. Sent to Gali's wallet in the deploy transaction
+Claiming unrefined ORE ORE 10%, shared with holders ORE's program, then your wallet
+Autopilot ORE executor fee, at cost 0.00001 SOL per round Your ORE automation account
+Clan Pool deploys (not open yet) Gali 1% of the SOL the pool deploys The clan's pool wallet, key held by Gali's server
+Clan Pool claims (not open yet) Clan owner 1% of each member's claim ORE's program until you claim
+Arcade Gali 1% per table Gali's house wallet during a round
+Gear resales Gali 5% royalty Coming with the NFT market
+Changing your name within 30 days Gali 0.1 SOL (free once every 30 days) Sent to Gali's wallet
+Mining Cards Gali The card's price, in SKR or ORE (when the Market opens) The card's SOL is sent to your wallet when you claim it
+Email sign-in wallet Nobody 0% Privy's embedded wallet, yours to send from or export
+Tips, and tokens sent in a message Nobody 0% Sent wallet to wallet
+Mining and the arcade use real tokens, for players 18 and older. Some rounds return less than you put in.
+B13Questions
+What is ORE mining?
+Every round of about 80 seconds, ORE's board has 25 spots and only one gets mined. Miners deploy SOL onto the spots they want to work. The mined spot produces 1 ORE, shared by SOL on it, and SOL on the other spots comes back minus a small fee. Try it on the practice island.
+What are NUGS?
+Gali's in-game coin, not a crypto token. You earn 1 NUGS for every 10 XP and spend them on Fight Club skills. Spending them never lowers your XP or level, and they can't be bought, sold or withdrawn. See NUGS.
+Can I play without a crypto wallet?
+In the browser, yes: pick Sign in with email and Gali makes you a Solana wallet. You still need SOL in it to mine; your profile shows its address. See Getting started.
+When can I play?
+Gali opens to the public after the Solana Mobile hackathon results. You can play sooner as a beta tester: join our X group and we will add you.
+Do I need a Seeker phone?
+No. Gali is built for Seeker, but at launch any Android phone with a Solana wallet can run it, and any computer can play in the browser. Phone browsers aren't supported, so on a phone, get the Android app.
+Does Gali hold my SOL or ORE?
+Not on ORE Island. Your wallet deploys straight into ORE's program, and ORE pays your rewards. In the arcade, your stake sits in the house wallet until the round settles.
+Why hasn't the round clock started?
+ORE starts each round's clock on its first deploy. Until somebody deploys, the board waits.
+Why does my ORE claim cost 10%?
+That is ORE's refining fee on unrefined ORE. It goes to holders, so waiting to claim earns you refined ORE from other people's claims.
+Does the Android app play sideways?
+Yes, by default. Landscape gives both thumbs room. Prefer one hand? Pick Portrait under Screen on your profile page. Gali restarts in a second or two, and you can switch back the same way. See both on the controls floor.
+How do direct messages work?
+Tap a miner in the lobby, or press Message on their card. You sign in once by signing a short text in your wallet. It's free and sends no transaction. Only the two wallets in a chat can read it, and messages are kept 30 days.
+Can I send tokens in a message?
+Yes. Send SOL, ORE or SKR from the chat. Your wallet approves it, the tokens go wallet to wallet, and the chat shows it once the chain confirms. Gali takes nothing.
+Are clans open?
+Yes. Reach level 10 and open CLANS in the menu to make one, or apply to any clan. The Clan Pool is being tested and is not open yet.
+Does Brawl cost anything?
+No. Brawl is free and pays XP only. Turn Brawl off on your profile page if you only want to mine.
+Does gear make me win more?
+No. Gear is cosmetic. It never changes your odds on ORE Island or in the arcade.
+An arcade table says "not funded". What now?
+That table can't pay winners yet, so it takes no stakes. Try the other token's table, or come back later.
+Where do I report a bug?
+Join our community group on X and post it there with your phone model and what you tapped.
+Roadmap
+Where the line runs next. No dates, only the order we're digging in.
+Built
+Running on mainnet
+ORE Island on ORE's real board, signed by your wallet
+Autopilot through ORE's own automation
+The lobby with chat, direct messages, emotes, 12 dances and tips
+The arcade with three tables in ORE and SKR
+Cave Run for daily XP
+Ranks by day, month, year and all time, plus the Player of the Week
+Up next
+Public launch
+Gali opens to everyone on Android and the web after the Solana Mobile hackathon results
+Seeker first: built and tuned for the Seeker phone
+Beta caps removed: no more 0.5 SOL round cap or 1 SOL autopilot cap
+Clans with names, tags, invites and join requests
+Beta test now by joining our X group
+Then
+Progress on chain
+Points, streaks and XP recorded on chain by the Gali program
+The SKR jackpot, paid to the same winners when ORE's motherlode hits
+Staking SKR or ORE to boost your points
+Gear as NFTs with a live market for drops and resales
+Gear 555 drops: all 555 items mint, and Founding Miners claim the Jarl Helmet
+Clan Pool: clans pool SOL to chase the solo 1 ORE, and members claim their own share
+After that
+A bigger world
+New islands to travel to from the lobby
+Seasons with their own leaderboards
+Collab gear with Solana NFT projects, on top of the 555
+Android TV app launch: Gali on the big screen, played with a controller from the couch
+CH 03
+Signal incoming
+Tuning in soon. Gali is coming to Android TV. Grab a controller.
+Exploring
+Ideas on the table
+Cave-in rounds with a boosted jackpot
+Replay clips of your best strike
+These aren't locked in. Vote on them, or pin your own, on the notice board.
+Notice board
+Pin an idea, vote on others and reply. No sign-in: you post as an anonymous miner, and the name sticks to this device.
+Your idea in one line
+Where it fits
+New idea
+ORE Island
+Lobby
+Arcade
+Gear
+Details
+Found a bug? Report it in our X community group instead. 0 / 600
+Pin it
+Top
+New
+Most replies
+All
+Ideas
+Island
+Lobby
+Arcade
+Gear
+The crew
+Four co-founders covering engineering, BD, community and pixel art.
+@juntdoeTechnical lead
+@smsonxBD and spokesperson
+@itsnotajay01Community
+@OO_RAXPixel art and creative
+Join the beta test
+Play Gali before launch. Join our group on X to become a beta tester, report bugs and get first looks at new gear.
+Join the beta on X
+© 2026 AE Labs
+@GALI_GAME
+Discord
+Terms of Use
+Privacy Policy
+Brand kit
+GitHub
+Beta group on X
+Back to the surface
+Join the beta on X

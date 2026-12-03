@@ -21,7 +21,9 @@ import type { Look } from '../../engine/types';
 import { cleanName } from '../lobbyMap';
 import { idFor } from '../peerId';
 import { useWorld, worldClient, worldReady } from '../world';
-import { isSkill, isSpecial, type Mode } from './sim';
+import { isSkill, isSpecial, type Mode, type SkillId } from './sim';
+import { FREE_SKILLS } from './specials';
+import { skillPassOk } from '../ticket';
 import type { NetPlayer } from './net';
 
 export type Queue = '1v1' | 'ffa' | `code:${string}`;
@@ -78,9 +80,18 @@ let lastPing = 0;
  * after the first two are in (bots take the empty spots). No START needed.
  */
 let autoStart: { need: number; pairAt: number } | null = null;
-let mine: { name: string; look: Look; weapon: string; sp: string; sk?: string[]; w?: string } | null = null;
+let mine: { name: string; look: Look; weapon: string; sp: string; sk?: string[]; w?: string; kp?: unknown } | null = null;
 /** a player's three skill slots off the wire: known skills only, empty string for none */
 const cleanSk = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 3).map((k) => (isSkill(k) ? k : '')) : []);
+/**
+ * A fighter's skills as everyone in the match will use them: the free ones always, a paid one only when their
+ * wallet's signed skill pass (game/ticket.ts) lists it. Every device runs the same check, so a loadout edited by
+ * hand loses its paid skills on all of them, its own included.
+ */
+const fairSk = (sk: unknown, wallet: string | undefined, pass: unknown): string[] => {
+  const ok = skillPassOk(wallet, pass) ? new Set(pass.owned) : null;
+  return cleanSk(sk).map((k) => (k && (FREE_SKILLS.includes(k as SkillId) || ok?.has(k)) ? k : ''));
+};
 let sink: ((e: string, p: any) => void) | null = null; // eslint-disable-line @typescript-eslint/no-explicit-any
 const seenMids = new Set<string>();
 
@@ -95,9 +106,10 @@ export function sendNet(e: 'bos' | 'boi' | 'bol', p: Record<string, unknown>) {
 }
 
 /** Start looking for a match in a queue. */
-export function search(q: Queue, me: { name: string; look: Look; weapon: string; sp: string; sk?: string[] }, wallet: string | null, opts?: { need?: number; made?: boolean }) {
+export function search(q: Queue, me: { name: string; look: Look; weapon: string; sp: string; sk?: string[]; kp?: unknown }, wallet: string | null, opts?: { need?: number; made?: boolean }) {
   autoStart = opts?.need ? { need: Math.max(2, Math.min(4, opts.need)), pairAt: 0 } : null;
-  mine = { ...me, w: wallet && B58.test(wallet) ? wallet : undefined };
+  const w = wallet && B58.test(wallet) ? wallet : undefined;
+  mine = { ...me, w, sk: fairSk(me.sk, w, me.kp) };
   useOnline.setState((s) => ({ phase: joined ? 'search' : 'connecting', q, me: idFor(wallet, s.me), since: Date.now(), peers: {}, match: null, solo: false, made: Boolean(opts?.made), error: null }));
   lastPing = 0;
   join();
@@ -157,7 +169,7 @@ export function queueList(): (NetPlayer & { since: number; away: boolean })[] {
   const list = Object.values(s.peers)
     .filter((p) => p.q === s.q && now - p.seen < keep)
     .map((p) => ({ ...p, away: now - p.seen >= STALE_MS }));
-  list.push({ id: s.me, name: mine.name, look: mine.look, weapon: mine.weapon, sp: mine.sp, sk: mine.sk, w: mine.w, q: s.q, since: s.since, seen: now, away: false });
+  list.push({ id: s.me, name: mine.name, look: mine.look, weapon: mine.weapon, sp: mine.sp, sk: mine.sk, w: mine.w, kp: mine.kp, q: s.q, since: s.since, seen: now, away: false });
   return list.sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
 }
 
@@ -172,7 +184,7 @@ function tick() {
   const now = Date.now();
   if (now - lastPing >= PING_MS) {
     lastPing = now;
-    void channel?.send({ type: 'broadcast', event: 'boq', payload: { id: s.me, name: mine.name, look: mine.look, weapon: mine.weapon, sp: mine.sp, sk: mine.sk, w: mine.w, q: s.q, since: s.since } });
+    void channel?.send({ type: 'broadcast', event: 'boq', payload: { id: s.me, name: mine.name, look: mine.look, weapon: mine.weapon, sp: mine.sp, sk: mine.sk, w: mine.w, kp: mine.kp, q: s.q, since: s.since } });
   }
   const list = queueList();
   if (s.q.startsWith('code:')) {
@@ -202,7 +214,7 @@ function tick() {
 function start(list: NetPlayer[], mode: Mode) {
   const s = useOnline.getState();
   const mid = `${s.me}-${Date.now().toString(36)}`;
-  const m: OnlineMatch = { mid, host: s.me, mode, seed: Math.floor(Math.random() * 1e9), players: list.map(({ id, name, look, weapon, sp, sk, w }) => ({ id, name, look, weapon, sp, sk, w })) };
+  const m: OnlineMatch = { mid, host: s.me, mode, seed: Math.floor(Math.random() * 1e9), players: list.map(({ id, name, look, weapon, sp, sk, w, kp }) => ({ id, name, look, weapon, sp, sk, w, kp })) };
   seenMids.add(mid);
   stopTicker();
   useOnline.setState({ phase: 'match', match: m });
@@ -264,7 +276,7 @@ function onQueue(p: any) { // eslint-disable-line @typescript-eslint/no-explicit
   if (!p || typeof p.id !== 'string' || p.id.length > 32 || typeof p.q !== 'string' || typeof p.since !== 'number') return;
   const s = useOnline.getState();
   if (p.id === s.me || p.q !== s.q) return;
-  const peer: Peer = { id: p.id, name: cleanName(p.name) || 'Miner', look: cleanLook(p.look), weapon: 'pick', sp: isSpecial(p.sp) ? p.sp : 'quake', sk: cleanSk(p.sk), w: walletOf(p.id, p.w), q: p.q, since: Math.min(p.since, Date.now()), seen: Date.now() };
+  const peer: Peer = { id: p.id, name: cleanName(p.name) || 'Miner', look: cleanLook(p.look), weapon: 'pick', sp: isSpecial(p.sp) ? p.sp : 'quake', sk: fairSk(p.sk, walletOf(p.id, p.w), p.kp), w: walletOf(p.id, p.w), kp: p.kp, q: p.q, since: Math.min(p.since, Date.now()), seen: Date.now() };
   useOnline.setState({ peers: { ...s.peers, [p.id]: peer } });
 }
 
@@ -283,7 +295,7 @@ function onMatch(p: any) { // eslint-disable-line @typescript-eslint/no-explicit
   }
   if (s.phase !== 'search' || seenMids.has(p.mid) || p.host !== p.id) return;
   seenMids.add(p.mid);
-  const players: NetPlayer[] = p.players.map((x: { id: string; name: unknown; look: unknown; sp?: unknown; sk?: unknown; w?: unknown }) => ({ id: String(x.id).slice(0, 32), name: cleanName(x.name) || 'Miner', look: x.id === s.me ? mine?.look : cleanLook(x.look), weapon: 'pick', sp: isSpecial(x.sp) ? x.sp : 'quake', sk: x.id === s.me ? mine?.sk : cleanSk(x.sk), w: x.id === s.me ? mine?.w : walletOf(String(x.id), x.w) }));
+  const players: NetPlayer[] = p.players.map((x: { id: string; name: unknown; look: unknown; sp?: unknown; sk?: unknown; w?: unknown; kp?: unknown }) => ({ id: String(x.id).slice(0, 32), name: cleanName(x.name) || 'Miner', look: x.id === s.me ? mine?.look : cleanLook(x.look), weapon: 'pick', sp: isSpecial(x.sp) ? x.sp : 'quake', sk: x.id === s.me ? mine?.sk : fairSk(x.sk, walletOf(String(x.id), x.w), x.kp), w: x.id === s.me ? mine?.w : walletOf(String(x.id), x.w) }));
   stopTicker();
   useOnline.setState({ phase: 'match', match: { mid: p.mid, host: p.host, mode: p.mode === '1v1' ? '1v1' : 'ffa', seed: Number(p.seed) >>> 0, players } });
 }

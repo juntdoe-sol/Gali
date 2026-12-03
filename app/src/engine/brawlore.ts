@@ -21,6 +21,8 @@ import { WH, WW, WX0, WY0, type Scene } from './fightclubArt';
 import { animateStreetScene, paintStreetScene } from './fightclubStreetStages';
 import { paintStreetCard } from './fightclubStreetCard';
 import { SkillVfx } from './skillVfx';
+import { padIcon } from './padIcons';
+import { SKILL_ICON } from '../game/brawl2/skillIcons';
 import { adoptSelf, applySelf, packSelf, packSnap, setFighter, type NetPlayer, type Snap } from '../game/brawl2/net';
 
 export interface BrawlSetup {
@@ -119,6 +121,7 @@ interface Fx {
   small?: boolean;
 }
 
+type PadId = 'jump' | 'light' | 'heavy' | 'dodge' | 'special' | 'skill' | 'skill0' | 'skill1' | 'skill2';
 export class BrawlEngine {
   private c: Ctx;
   private W = 0;
@@ -168,7 +171,7 @@ export class BrawlEngine {
   /** your meter was full last frame (for the READY call) */
   private wasFull = false;
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
-  private held = new Map<number, 'jump' | 'light' | 'heavy' | 'dodge' | 'special' | 'skill'>();
+  private held = new Map<number, PadId>();
 
   /** a skill preview (the Market): two fighters, no keys, no HUD, the skill used over and over */
   private demoSkill: SkillId | null = null;
@@ -289,6 +292,12 @@ export class BrawlEngine {
       window.removeEventListener('keyup', this.onKeyUp, true);
       window.removeEventListener('blur', this.onBlur);
     }
+  }
+  /** The phone app's thumb wheel, with icons and a button per skill, like the lobby's (ui/ActionPad.tsx). */
+  private wheel = false;
+  private skillTap: { slot: number; until: number } | null = null;
+  setWheel(on: boolean) {
+    this.wheel = on;
   }
   setTouch(on: boolean) {
     this.touch = on;
@@ -516,6 +525,7 @@ export class BrawlEngine {
       const x = e.offsetX;
       const y = e.offsetY;
       const b = this.buttonAt(x, y);
+      if (b === 'skill0' || b === 'skill1' || b === 'skill2') this.skillTap = { slot: Number(b[5]), until: performance.now() + 110 };
       if (b) this.held.set(e.pointerId, b);
       else if (x < this.W * 0.5 && !this.stick) this.stick = { id: e.pointerId, ox: x, oy: y, x, y };
     });
@@ -540,7 +550,28 @@ export class BrawlEngine {
   }
 
   /** The phone buttons, in CSS px: [id, x, y, radius, label]. */
-  private buttons(): ['jump' | 'light' | 'heavy' | 'dodge' | 'special' | 'skill', number, number, number, string][] {
+  private buttons(): [PadId, number, number, number, string][] {
+    if (this.wheel) {
+      // HIT in the corner, JUMP and the three skills around it, HEAVY, DODGE and SPECIAL on an outer ring
+      const tight = Math.min(this.H, this.W) < 380;
+      const h = tight ? 36 : 40;
+      const b = tight ? 23 : 26;
+      const R = (b * 2 + 5) / (2 * Math.sin(Math.PI / 12));
+      const cx = this.W - 16 - h;
+      const cy = this.H - 16 - h;
+      const at = (deg: number, r: number): [number, number] => [cx + Math.cos((deg * Math.PI) / 180) * r, cy - Math.sin((deg * Math.PI) / 180) * r];
+      const R2 = R + b * 2 + 5;
+      return [
+        ['light', cx, cy, h, 'HIT'],
+        ['jump', ...at(180, R), b, 'JUMP'],
+        ['skill0', ...at(150, R), b, ''],
+        ['skill1', ...at(120, R), b, ''],
+        ['skill2', ...at(90, R), b, ''],
+        ['dodge', ...at(172, R2), b, 'DODGE'],
+        ['heavy', ...at(151, R2), b, 'HEAVY'],
+        ['special', ...at(130, R2), b, 'SP'],
+      ];
+    }
     const r = Math.max(26, Math.min(40, this.H * 0.085));
     const bx = this.W - r * 1.6;
     const by = this.H - r * 1.5;
@@ -571,6 +602,13 @@ export class BrawlEngine {
       my = Math.abs(dy) < 14 ? 0 : Math.max(-1, Math.min(1, dy / R));
     }
     const held = new Set(this.held.values());
+    // a skill button is SKILL with that slot's direction, for the moment it is pressed
+    const tap = this.skillTap && performance.now() < this.skillTap.until ? this.skillTap : null;
+    if (tap) {
+      const f = this.match?.fighters.find((x) => x.id === this.me);
+      my = tap.slot === 2 ? 1 : 0;
+      mx = tap.slot === 1 ? (Math.abs(mx) > 0.3 ? Math.sign(mx) : (f?.facing ?? 1)) : 0;
+    }
     return {
       mx,
       my,
@@ -579,7 +617,7 @@ export class BrawlEngine {
       heavy: k.has('k') || this.mouse.heavy || held.has('heavy'),
       dodge: k.has('l') || k.has('shift') || held.has('dodge'),
       special: k.has('i') || k.has('e') || this.mouse.special || held.has('special'),
-      skill: k.has('u') || k.has('q') || held.has('skill'),
+      skill: k.has('u') || k.has('q') || held.has('skill') || Boolean(tap),
     };
   }
 
@@ -1092,12 +1130,78 @@ export class BrawlEngine {
     });
   }
 
+  private drawWheel(now: number, held: Set<string>, me: Fighter | undefined, ready: boolean) {
+    const c = this.c;
+    const smooth = c.imageSmoothingEnabled;
+    c.imageSmoothingEnabled = false;
+    const put = (name: string, x: number, y: number, size: number) => {
+      const i = padIcon(name);
+      if (i) c.drawImage(i, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
+    };
+    for (const [id, x, y, r0, label] of this.buttons()) {
+      const on = held.has(id);
+      const r = on ? r0 * 0.92 : r0;
+      const n = id.startsWith('skill') ? Number(id[5]) : -1;
+      const sk = n >= 0 ? (me?.skills[n] ?? null) : null;
+      if (n >= 0 && !sk) continue;
+      const cd = n >= 0 ? (me?.skillCd[n] ?? 0) : 0;
+      const gold = id === 'light';
+      const ring = gold ? '#ffffff' : sk ? SKILL_INFO[sk].color : id === 'special' && me ? SPECIAL_INFO[me.special].color : id === 'heavy' ? '#ff7a4a' : id === 'dodge' ? '#8fd8ff' : '#ffc93c';
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fillStyle = gold ? '#ffc93c' : on ? 'rgba(60,70,110,0.9)' : 'rgba(8,13,32,0.82)';
+      c.fill();
+      if (id === 'special') {
+        // the ring fills up as the meter does, and pulses when it is ready
+        c.strokeStyle = 'rgba(244,236,255,0.22)';
+        c.lineWidth = 3;
+        c.stroke();
+        c.strokeStyle = ring;
+        c.beginPath();
+        c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (me ? Math.min(1, me.meter / METER_FULL) : 0));
+        c.stroke();
+        if (ready) {
+          c.globalAlpha = 0.25 + 0.2 * Math.sin(now / 120);
+          c.fillStyle = ring;
+          c.beginPath();
+          c.arc(x, y, r, 0, Math.PI * 2);
+          c.fill();
+          c.globalAlpha = 1;
+        }
+      } else {
+        c.strokeStyle = ring;
+        c.lineWidth = 3;
+        c.stroke();
+      }
+      c.globalAlpha = cd > 0 ? 0.3 : id === 'special' && !ready ? 0.55 : 1;
+      if (gold) put('fist', x, y, 48);
+      else if (sk) put(SKILL_ICON[sk], x, y, 32);
+      else if (id === 'jump') put('jump', x, y, 32);
+      else {
+        // these three have no picture everyone knows: a small word under the icon
+        if (id === 'dodge') {
+          c.fillStyle = ring;
+          for (const dx of [-8, 2]) for (let k = -2; k <= 2; k++) c.fillRect(Math.round(x + dx + (2 - Math.abs(k)) * 3), Math.round(y - 6 + k * 3), 3, 3);
+        } else put(id === 'heavy' ? 'pick' : 'star', x, y - 6, 16);
+        text(c, label, x - textWidth(label) / 2, y + 7, 1, '#f4ecff', '#120c1a');
+      }
+      c.globalAlpha = 1;
+      if (cd > 0) {
+        const s = String(Math.ceil(cd / FPS));
+        text(c, s, x - textWidth(s), y - 6, 2, '#ffffff', '#120c1a');
+      }
+    }
+    c.imageSmoothingEnabled = smooth;
+  }
+
   private drawTouch(now: number, live: boolean) {
     if (!this.touch || !live) return;
     const c = this.c;
     const held = new Set(this.held.values());
     const meF = this.match?.fighters.find((f) => f.id === this.me);
     const ready = Boolean(meF && meF.meter >= METER_FULL);
+    if (this.wheel) this.drawWheel(now, held, meF, ready);
+    else
     for (const [id, x, y, r, label] of this.buttons()) {
       const on = held.has(id);
       if (id === 'special') {

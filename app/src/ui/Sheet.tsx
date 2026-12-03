@@ -1,6 +1,7 @@
 import { useBrawl } from '../game/brawl';
+import { PixSwitch } from './PixSwitch';
 import { FEATURE_GALI_PROGRAM } from '../config/features';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -11,7 +12,7 @@ import { isLive, isOnChain, useGame, useLevelXp, usePoints } from '../game/store
 import { chainReady, CLUSTER, oreLive, PROGRAM_ID_STR, short, SKR_MINT_STR, type BoardRound } from '../chain/light';
 import { PERIOD_WORDS, useMinerRanks, type Period } from '../game/ranks';
 import { tierOf, useFcRank } from '../game/brawl2/rank';
-import { ClansSoon, ComingSoon, PeriodPicker } from './Clans';
+import { ClanBoard, Clans, PeriodPicker } from './Clans';
 import { loadBoard, loadChain } from '../chain/lazy';
 import { ADMIN_FEE, fmtOreAmt, fmtSol, POT_FEE, practiceMotherlode, practiceOreMotherlode, simPot, soloMask } from '../game/pot';
 import { Bar, Btn, Card, Choice, FocusRing, Frame, IconBtn, INPUT, Kbd, PixelBox, Pill, T, U } from './kit';
@@ -19,7 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { reloadAppAsync } from 'expo';
 import { lockScreen, ORIENT_KEY, type Orient } from '../boot';
 import { PixIcon } from './PixIcon';
-import { GUTTER, RAIL_W, useLayout } from './layout';
+import { GUTTER, LANDSCAPE_APP, PHONE_APP, POP_H, RAIL_W, useLayout } from './layout';
 import { BAR_H, SHEET_TITLE, TAB_PIX, TabBar, type SheetTab } from './TabBar';
 import { BackPill } from './Lobby';
 import { Inventory } from './Inventory';
@@ -27,8 +28,11 @@ import { RoundNowList } from './Dock';
 import { MilestoneQuests } from './Milestones';
 import { useNft } from '../game/nft';
 import { useOreHits, type OreHit } from '../game/oreHits';
+import { MyWalletBtn } from './MyWallet';
 import { ReportBugRow } from './ReportBug';
-import { SkillLoadout } from './SkillShop';
+import { ReportPlayerRow } from './ReportPlayer';
+import { InviteFriends } from './InviteFriends';
+import { Grid, Pager, TabPage, UPRIGHT, useFit } from './phone';
 import { refreshMarket, useOreStats } from '../game/oreStats';
 import { useName, useRename } from '../game/username';
 
@@ -37,33 +41,48 @@ const ORE_PROGRAM_STR = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 /** One page per bottom-bar tab. The bar is drawn inside the sheet too, so switching pages is one tap. */
 export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTab | null) => void }) {
   const insets = useSafeAreaInsets();
-  const { desktop, w } = useLayout();
+  const { desktop, w, h } = useLayout();
   const close = () => onTab(null);
   const head = (
-    <View style={styles.sheetHead}>
-      {tab ? <PixIcon name={TAB_PIX[tab]} size={32} /> : null}
-      <T v="display" style={{ fontSize: 30, lineHeight: 32, letterSpacing: 1, flex: 1 }}>
+    <View style={[styles.sheetHead, LANDSCAPE_APP && { paddingTop: 0, paddingBottom: 4 }]}>
+      {tab ? <PixIcon name={TAB_PIX[tab]} size={LANDSCAPE_APP ? 22 : 32} /> : null}
+      <T v="display" style={{ fontSize: LANDSCAPE_APP ? 21 : 30, lineHeight: LANDSCAPE_APP ? 22 : 32, letterSpacing: 1, flex: 1 }}>
         {tab ? SHEET_TITLE[tab].toUpperCase() : ''}
       </T>
+      {tab === 'me' ? <ScreenSwitch /> : null}
       <IconBtn onPress={close} label="Close" kbd="ESC">
         <PixIcon name="close" size={18} />
       </IconBtn>
     </View>
   );
   const body = (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} showsVerticalScrollIndicator>
+    <ScrollView style={LANDSCAPE_APP ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={LANDSCAPE_APP ? { paddingHorizontal: 12, paddingVertical: 8, gap: 8 } : PHONE_APP ? { padding: 12, gap: 10 } : { padding: 16, gap: 12 }} showsVerticalScrollIndicator>
       {tab === 'quests' && <Quests />}
       {tab === 'rounds' && <Rounds />}
       {tab === 'bag' && <Inventory />}
       {tab === 'skr' && FEATURE_GALI_PROGRAM && <SkrTab />}
       {tab === 'ranks' && <Ranks />}
-      {tab === 'clans' && <ClansSoon />}
+      {tab === 'clans' && <Clans />}
       {tab === 'me' && <Me />}
     </ScrollView>
   );
   if (desktop) {
     // a window beside the rail; the map stays visible to its right
-    const width = Math.min(600, w - RAIL_W - GUTTER * 3);
+    const width = LANDSCAPE_APP ? Math.min(660, w - RAIL_W - GUTTER * 3) : Math.min(600, w - RAIL_W - GUTTER * 3);
+    // a phone held sideways: a card in the middle, as tall as its page needs
+    if (LANDSCAPE_APP)
+      return (
+        <Modal visible={tab !== null} animationType="fade" transparent onRequestClose={close}>
+          <Pressable style={styles.deskScrim} onPress={close} accessibilityLabel="Close" />
+          <View style={styles.landAt} pointerEvents="box-none">
+            <Frame style={{ width, maxHeight: Math.floor(h * POP_H), paddingTop: 6 }}>
+              <View style={{ paddingHorizontal: 16 }}>{head}</View>
+              {body}
+            </Frame>
+          </View>
+          <TabBar active={tab} onTab={onTab} inSheet />
+        </Modal>
+      );
     return (
       <Modal visible={tab !== null} animationType="fade" transparent onRequestClose={close}>
         <Pressable style={styles.deskScrim} onPress={close} accessibilityLabel="Close" />
@@ -80,7 +99,7 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
   return (
     <Modal visible={tab !== null} animationType="slide" transparent onRequestClose={close}>
       <Pressable style={styles.scrim} onPress={close} />
-      <View style={[styles.sheet, { paddingBottom: BAR_H + insets.bottom + 8 }]}>
+      <View style={[styles.sheet, PHONE_APP && { maxHeight: '92%' }, { paddingBottom: BAR_H + insets.bottom + 8 }]}>
         <View pointerEvents="none" style={styles.sheetBg}>
           <View style={styles.sheetEdge} />
           <View style={styles.sheetHi} />
@@ -95,19 +114,6 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
 }
 
 /** A pixel on/off switch. */
-function PixSwitch({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label}>
-      {(st) => (
-        <PixelBox fill={value ? '#15809a' : '#050817'} hi={value ? COLORS.teal : '#02040c'} lo={value ? '#0a4250' : '#22356f'} style={styles.switch}>
-          <PixelBox fill={value ? '#ffffff' : '#5f6f95'} hi={value ? '#ffffff' : '#8ea2cc'} lo={value ? '#9aeaff' : '#2d3a5e'} style={[styles.knob, { left: value ? 24 : 4 }]} />
-          {(st as { focused?: boolean }).focused ? <FocusRing /> : null}
-        </PixelBox>
-      )}
-    </Pressable>
-  );
-}
-
 function Quests() {
   const save = useGame((s) => s.save);
   const claim = useGame((s) => s.claimQuest);
@@ -118,18 +124,23 @@ function Quests() {
   }, [owner, refreshNft]);
   const today = save.questDay === localDay();
   const days = Math.max(0, Math.ceil((SEASON.endsAt - Date.now()) / 86_400_000));
-  return (
-    <>
+  const [page, setPage] = useState<'daily' | 'items' | 'badges'>('daily');
+  const questFit = useFit(QUESTS.length, LANDSCAPE_APP ? 49 : 54, LANDSCAPE_APP ? 20 : 24, 2);
+  const badgeFit = useFit(ACHIEVEMENTS.length, 46, 0, 2);
+  const season = (
       <Card glow={COLORS.teal}>
         <T v="label">{SEASON.name}</T>
         <T v="bold" style={{ marginTop: 4 }}>
           Ends in {days} days.{FEATURE_GALI_PROGRAM ? ' Top miners by points take the season crown.' : ''}
         </T>
       </Card>
-      <MilestoneQuests />
+  );
+  const daily = (
+    <>
       <T v="label" style={{ marginTop: 6 }}>
         Daily quests · {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at midnight
       </T>
+      <Grid gap={LANDSCAPE_APP ? 6 : 12}>
       {QUESTS.map((q) => {
         const prog = today ? save.questProgress[q.id] ?? 0 : 0;
         const done = prog >= q.target;
@@ -151,14 +162,67 @@ function Quests() {
           </Card>
         );
       })}
-      <T v="label" style={{ marginTop: 6 }}>
-        Achievements
+      </Grid>
+    </>
+  );
+  // upright phone: one line a quest, so the whole day fits on one page
+  const dailySlim = (
+    <>
+      <T v="label">
+        {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at midnight
       </T>
+      <Pager
+        items={QUESTS}
+        per={questFit}
+        gap={6}
+        render={(q) => {
+          const prog = today ? save.questProgress[q.id] ?? 0 : 0;
+          const done = prog >= q.target;
+          const claimed = today && save.questClaimed.includes(q.id);
+          return (
+            <PixelBox key={q.id} fill="rgba(9,14,34,0.9)" hi={done && !claimed ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.slimRow, LANDSCAPE_APP && { height: 43 }, claimed && { opacity: 0.5 }]}>
+              <PixIcon name={q.icon} size={22} />
+              <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                <T v="bold" numberOfLines={LANDSCAPE_APP ? 2 : 1} style={LANDSCAPE_APP ? { fontSize: 11, lineHeight: 12 } : { fontSize: 13, lineHeight: 16 }}>{q.label}</T>
+                <Bar pct={(prog / q.target) * 100} colors={[COLORS.pink, COLORS.gold]} />
+              </View>
+              {done && !claimed ? (
+                <Btn small kind="gold" label="Claim" onPress={() => claim(q.id)} />
+              ) : (
+                <View style={{ width: 56, alignItems: 'flex-end' }}>
+                  <T v="display" style={{ fontSize: 16, lineHeight: 17, color: claimed ? COLORS.green : COLORS.gold }}>{claimed ? 'DONE' : `+${q.rewardXp} XP`}</T>
+                  <T v="muted" style={{ fontSize: 12, lineHeight: 14 }}>{Math.min(prog, q.target)}/{q.target}</T>
+                </View>
+              )}
+            </PixelBox>
+          );
+        }}
+      />
+    </>
+  );
+  const badgesSlim = (
+    <Pager
+      items={ACHIEVEMENTS}
+      per={badgeFit}
+      gap={6}
+      render={(a) => {
+        const got = save.achievements.includes(a.id);
+        return (
+          <PixelBox key={a.id} fill={got ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={got ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.slimRow, { height: 40 }, !got && { opacity: 0.75 }]}>
+            <PixIcon name={got ? 'medal' : 'lock'} size={20} />
+            <T v="display" numberOfLines={1} style={{ fontSize: 17, lineHeight: 18, color: got ? COLORS.gold : COLORS.text }}>{a.label}</T>
+            <T v="muted" numberOfLines={1} style={{ flex: 1, fontSize: 12, textAlign: 'right' }}>{a.desc}</T>
+          </PixelBox>
+        );
+      }}
+    />
+  );
+  const badges = (
       <View style={styles.grid}>
         {ACHIEVEMENTS.map((a) => {
           const got = save.achievements.includes(a.id);
           return (
-            <PixelBox key={a.id} fill={got ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={got ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.badge, !got && { opacity: 0.75 }]}>
+            <PixelBox key={a.id} fill={got ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={got ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.badge, LANDSCAPE_APP && styles.badgeWide, !got && { opacity: 0.75 }]}>
               <PixIcon name={got ? 'medal' : 'lock'} size={32} />
               <T v="display" style={{ fontSize: 18, lineHeight: 19, color: got ? COLORS.gold : COLORS.text }}>{a.label}</T>
               <T v="muted">{a.desc}</T>
@@ -166,6 +230,30 @@ function Quests() {
           );
         })}
       </View>
+  );
+  if (PHONE_APP)
+    return (
+      <TabPage
+        tabs={[
+          { id: 'daily', label: 'DAILY' },
+          { id: 'items', label: 'FREE ITEMS' },
+          { id: 'badges', label: 'BADGES' },
+        ]}
+        tab={page}
+        onTab={setPage}
+      >
+        {page === 'daily' ? dailySlim : page === 'items' ? <MilestoneQuests /> : badgesSlim}
+      </TabPage>
+    );
+  return (
+    <>
+      {season}
+      <MilestoneQuests />
+      {daily}
+      <T v="label" style={{ marginTop: 6 }}>
+        Achievements
+      </T>
+      {badges}
     </>
   );
 }
@@ -353,45 +441,31 @@ function BigHits({ owner }: { owner: string | null }) {
     return h.ore * market.oreUsd + (h.solBack ?? 0) * (market.solUsd ?? 0);
   };
   const usd = (n: number) => `$${n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2)}`;
+  const hitFit = useFit(view === 'you' ? mineList.length : others.length, 47, 120, 2);
+  const listed = (l: OreHit[]) => (PHONE_APP ? <Pager key={view} items={l} per={hitFit} gap={3} render={row} /> : <Grid gap={3}>{l.map(row)}</Grid>);
   const row = (h: OreHit) => {
             const mine = h.wallet === owner;
             const lodeHit = h.kind === 'motherlode';
             return (
-              <PixelBox key={`${h.roundId}-${h.kind}-${h.wallet}`} fill="rgba(9,14,34,0.9)" hi={mine ? COLORS.gold : lodeHit ? COLORS.teal : '#22356f'} lo="#04060f" style={styles.past}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <PixIcon name={lodeHit ? 'gem' : 'star'} size={18} />
-                  <T v="bold" style={{ flex: 1, color: mine ? COLORS.gold : COLORS.text }} numberOfLines={1}>
+              <PixelBox key={`${h.roundId}-${h.kind}-${h.wallet}`} fill="rgba(9,14,34,0.9)" hi={mine ? COLORS.gold : lodeHit ? COLORS.teal : '#22356f'} lo="#04060f" u={1.5} style={styles.hitRow}>
+                {/* one line: who, what it was worth, the ORE; a second small line with the round and the SOL */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <PixIcon name={lodeHit ? 'gem' : 'star'} size={14} />
+                  <T v="bold" style={{ flex: 1, fontSize: 13, color: mine ? COLORS.gold : COLORS.text }} numberOfLines={1}>
                     {who(h)}
                   </T>
-                  <T v="display" style={{ fontSize: 18, color: lodeHit ? COLORS.teal : COLORS.gold, fontVariant: ['tabular-nums'] }}>
+                  {usdOf(h) !== null ? (
+                    <T v="display" style={{ fontSize: 17, lineHeight: 18, color: COLORS.green, fontVariant: ['tabular-nums'] }}>≈ {usd(usdOf(h)!)}</T>
+                  ) : null}
+                  <T v="display" style={{ fontSize: 15, lineHeight: 18, minWidth: 64, textAlign: 'right', color: lodeHit ? COLORS.teal : COLORS.gold, fontVariant: ['tabular-nums'] }}>
                     {h.ore === null ? '…' : `${fmtOreAmt(h.ore)} ORE`}
                   </T>
                 </View>
-                {usdOf(h) !== null ? (
-                  <PixelBox fill="rgba(20,241,149,0.12)" edge={COLORS.green} u={1.5} style={styles.hitUsd}>
-                    <T v="display" style={{ fontSize: 22, lineHeight: 24, color: COLORS.green }}>≈ {usd(usdOf(h)!)}</T>
-                    <T v="tiny" style={{ color: COLORS.green, letterSpacing: 1 }}>EARNED THIS ROUND</T>
-                  </PixelBox>
-                ) : null}
-                <T v="muted" style={styles.hitMeta}>
-                  {lodeHit ? `MOTHERLODE${h.share !== null && h.share < 1 ? ` · ${(h.share * 100).toFixed(h.share < 0.01 ? 2 : 1)}% of the gold spot` : ''}` : '★ Solo win'} · #
-                  {(h.roundId % 100000).toLocaleString()} · {h.approx ? '~' : ''}
+                <T v="muted" style={styles.hitMeta} numberOfLines={1}>
+                  {lodeHit ? `Motherlode${h.share !== null && h.share < 1 ? ` ${(h.share * 100).toFixed(h.share < 0.01 ? 2 : 1)}%` : ''}` : 'Solo win'} · #{(h.roundId % 100000).toLocaleString()} · {h.approx ? '~' : ''}
                   {hitAgo(h.at)}
+                  {h.solIn !== null && h.solBack !== null ? ` · ${fmtSol(h.solIn)} → ${h.solExact ? '' : '~'}${fmtSol(h.solBack)} SOL` : ''}
                 </T>
-                {h.solIn !== null && h.solBack !== null ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, marginTop: 4 }}>
-                    <T v="muted" style={{ fontSize: 12 }}>
-                      Deployed <T v="display" style={styles.hitNum}>{fmtSol(h.solIn)} SOL</T>
-                    </T>
-                    <T v="muted" style={{ fontSize: 12 }}>
-                      Back after fees{' '}
-                      <T v="display" style={styles.hitNum}>
-                        {h.solExact ? '' : '~'}
-                        {fmtSol(h.solBack)} SOL
-                      </T>
-                    </T>
-                  </View>
-                ) : null}
               </PixelBox>
             );
           };
@@ -406,9 +480,9 @@ function BigHits({ owner }: { owner: string | null }) {
           {solo.length} solo · {lode.length} motherlode
         </T>
       </View>
-      <T v="muted" style={{ marginTop: 4 }}>
-        Every round a Gali miner took the whole ORE on a ★ solo spot, and every motherlode they were on the gold spot for. Dollar amounts: the ORE plus the SOL that came back, at today's prices.
-      </T>
+      {PHONE_APP ? null : <T v="muted" style={{ marginTop: 4 }}>
+        Rounds mined in Gali where a miner took the whole ORE on a ★ solo spot, or was on the gold spot for a motherlode. Dollar amounts: the ORE plus the SOL that came back, at today's prices.
+      </T>}
       {status === 'loading' && !hits.length ? (
         <T v="muted" style={{ marginTop: 8 }}>
           Loading…
@@ -430,12 +504,12 @@ function BigHits({ owner }: { owner: string | null }) {
               ) : !mineList.length ? (
                 <T v="muted">No big hits for you yet. Take a ★ solo spot and the whole ORE can be yours, or be on the gold spot when a motherlode hits.</T>
               ) : (
-                <View style={{ gap: 6 }}>{mineShown.map(row)}</View>
+                listed(mineShown)
               )}
             </>
           ) : (
             <>
-              {!others.length ? <T v="muted">Nothing yet. The first solo win shows up here.</T> : <View style={{ gap: 6 }}>{shown.map(row)}</View>}
+              {!others.length ? <T v="muted">Nothing yet. The first solo win shows up here.</T> : listed(shown)}
             </>
           )}
         </>
@@ -445,21 +519,46 @@ function BigHits({ owner }: { owner: string | null }) {
 }
 
 type RoundsTab = 'past' | 'hits' | 'now';
-/** ROUNDS: past rounds, big hits (solo 1 ORE and motherlodes), and everyone in the round being played now. */
+const ROUNDS_TAB_KEY = 'gali-rounds-tab-v1';
+/** The page ROUNDS was last left on: kept while the game is open, and on the device for next time. */
+let lastRoundsTab: RoundsTab | null = null;
+/** ROUNDS: everyone in the round being played now, past rounds, and big hits (solo 1 ORE and motherlodes). */
 function Rounds() {
   const owner = useGame((s) => s.wallet.owner);
-  const [tab, setTab] = useState<RoundsTab>('past');
+  const [tab, setTab] = useState<RoundsTab>(lastRoundsTab ?? 'now');
+  useEffect(() => {
+    if (lastRoundsTab) return;
+    let live = true;
+    void AsyncStorage.getItem(ROUNDS_TAB_KEY).then((v) => {
+      if (!live || lastRoundsTab || (v !== 'now' && v !== 'past' && v !== 'hits')) return;
+      lastRoundsTab = v;
+      setTab(v);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const open = (k: RoundsTab) => {
+    lastRoundsTab = k;
+    setTab(k);
+    AsyncStorage.setItem(ROUNDS_TAB_KEY, k).catch(() => undefined);
+  };
+  const body = tab === 'past' ? <PastRounds /> : tab === 'hits' ? <BigHits owner={owner} /> : <Card><RoundNowList owner={owner} /></Card>;
+  if (LANDSCAPE_APP)
+    return (
+      <TabPage tabs={[{ id: 'now', label: 'NOW' }, { id: 'past', label: 'PAST' }, { id: 'hits', label: 'BIG HITS' }]} tab={tab} onTab={open}>
+        {body}
+      </TabPage>
+    );
   return (
     <>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {(
           [
+            ['now', 'CURRENT ROUND'],
             ['past', 'PAST ROUNDS'],
             ['hits', 'BIG HITS'],
-            ['now', 'CURRENT ROUND'],
           ] as [RoundsTab, string][]
         ).map(([k, label]) => (
-          <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={{ flex: 1 }}>
+          <Pressable key={k} onPress={() => open(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={{ flex: 1 }}>
             <PixelBox fill={tab === k ? 'rgba(255,201,60,0.16)' : 'rgba(9,14,34,0.9)'} hi={tab === k ? COLORS.gold : '#22356f'} lo="#04060f" style={{ paddingVertical: 8, alignItems: 'center' }}>
               <T v="label" numberOfLines={1} style={{ color: tab === k ? COLORS.gold : COLORS.muted }}>
                 {label}
@@ -468,7 +567,7 @@ function Rounds() {
           </Pressable>
         ))}
       </View>
-      {tab === 'past' ? <PastRounds /> : tab === 'hits' ? <BigHits owner={owner} /> : <Card><RoundNowList owner={owner} /></Card>}
+      {body}
     </>
   );
 }
@@ -479,6 +578,7 @@ function PastRounds() {
   const onChain = useGame(isOnChain);
   const [rows, setRows] = useState<BoardRound[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const pastFit = useFit(rows?.length ?? 0, 92, 48, 2);
   const mine = useGame((s) => s.save.history).filter((h) => h.onChain).slice(0, 8);
   const [at, setAt] = useState(0);
   useEffect(() => {
@@ -527,7 +627,7 @@ function PastRounds() {
           ) : null}
         </>
       ) : (
-        rows.map((r) => {
+        (PHONE_APP ? (draw: (r: BoardRound) => ReactNode) => <Pager items={rows} per={pastFit} gap={6} render={draw} /> : (draw: (r: BoardRound) => ReactNode) => <Grid gap={12}>{rows.map(draw)}</Grid>)((r) => {
           const p = r;
           const win = r.winning ?? 0;
           const nobody = !(p.perSquare[win] > 0);
@@ -585,32 +685,13 @@ function Ranks() {
       ? miners.everyone.filter((r) => (r.oreGain ?? 0) > 0).sort((a, b) => (b.oreGain ?? 0) - (a.oreGain ?? 0))
       : [...miners.rows].sort((a, b) => b.gain - a.gain);
   const status = tab === 'brawl' ? fc.status : miners.status;
+  const rankFit = useFit(tab === 'brawl' ? fc.rows.length : rows.length, 51, tab === 'brawl' ? 28 : 78, 2);
   const when = PERIOD_WORDS[period];
   // the server has no period boards yet: say so, and show all time
   const fallback = tab !== 'brawl' && miners.allOnly && period !== 'all';
   const shownPeriod: Period = tab !== 'brawl' && miners.allOnly ? 'all' : period;
-  return (
-    <>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {(
-          [
-            ['level', 'LEVEL'],
-            ['ore', 'ORE IN GALI'],
-            ['brawl', 'FIGHTCLUB'],
-            ['clans', 'CLANS'],
-          ] as [RankTab, string][]
-        ).map(([k, label]) => (
-          <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={{ flex: 1 }}>
-            <PixelBox fill={tab === k ? 'rgba(255,201,60,0.16)' : 'rgba(9,14,34,0.9)'} hi={tab === k ? COLORS.gold : '#22356f'} lo="#04060f" style={{ paddingVertical: 8, alignItems: 'center' }}>
-              <T v="label" style={{ color: tab === k ? COLORS.gold : COLORS.muted }}>
-                {label}
-              </T>
-            </PixelBox>
-          </Pressable>
-        ))}
-      </View>
-      {tab === 'clans' ? (
-        <ComingSoon icon="users" title="CLAN RANKS" line="Clans ranked by the XP their miners earn, today, this month, this year and all time." />
+  const body = tab === 'clans' ? (
+        <ClanBoard />
       ) : (
         <>
           {tab === 'brawl' ? null : <PeriodPicker period={period} onPick={setPeriod} />}
@@ -619,11 +700,11 @@ function Ranks() {
               Today, month and year boards switch on with the next server update. Showing all time for now.
             </T>
           ) : null}
-          <T v="muted" style={{ fontSize: 12 }}>
+          <T v="muted" numberOfLines={PHONE_APP ? 1 : undefined} style={{ fontSize: 12 }}>
             {tab === 'level'
               ? shownPeriod === 'all'
                 ? 'Every Gali miner with a wallet, by XP. You: level ' + levelFromXp(xp) + (FEATURE_GALI_PROGRAM ? ' · ' + points.toLocaleString() + ' pts.' : '.')
-                : `XP gained ${when}, by every Gali miner with a wallet. Days start at midnight Malaysia time.`
+                : `XP gained ${when}, by every Gali miner with a wallet. Days start at 16:00 UTC.`
               : tab === 'ore'
                 ? shownPeriod === 'all'
                   ? 'ORE mined in Gali, counted from when each miner joined (early miners: from 21 Oct). Mining done before joining doesn’t count.'
@@ -648,8 +729,8 @@ function Ranks() {
                 <T>No rated matches yet. Win an online match in the Gali Fightclub to be first on the board.</T>
               </Card>
             ) : (
-              fc.rows.map((r, k) => (
-                <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={styles.rank}>
+              (PHONE_APP ? (draw: (r: (typeof fc.rows)[number], k: number) => ReactNode) => <Pager key="brawl" items={fc.rows} per={rankFit} gap={5} render={draw} /> : (draw: (r: (typeof fc.rows)[number], k: number) => ReactNode) => <Grid gap={12}>{fc.rows.map(draw)}</Grid>)((r, k) => (
+                <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.rank, PHONE_APP && { paddingVertical: 4, minHeight: 44 }]}>
                   <RankNo k={k} />
                   <View style={{ flex: 1 }}>
                     <T v="bold" numberOfLines={1}>
@@ -680,8 +761,8 @@ function Ranks() {
               </T>
             </Card>
           ) : (
-            rows.map((r, k) => (
-              <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={styles.rank}>
+            (PHONE_APP ? (draw: (r: (typeof rows)[number], k: number) => ReactNode) => <Pager key={`${tab}${period}`} items={rows} per={rankFit} gap={5} render={draw} /> : (draw: (r: (typeof rows)[number], k: number) => ReactNode) => <Grid gap={12}>{rows.map(draw)}</Grid>)((r, k) => (
+              <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.rank, PHONE_APP && { paddingVertical: 4, minHeight: 44 }]}>
                 <RankNo k={k} />
                 <View style={{ flex: 1 }}>
                   <T v="bold" numberOfLines={1}>
@@ -705,7 +786,34 @@ function Ranks() {
             ))
           )}
         </>
-      )}
+      );
+  if (LANDSCAPE_APP)
+    return (
+      <TabPage tabs={[{ id: 'level', label: 'LEVEL' }, { id: 'ore', label: 'ORE' }, { id: 'brawl', label: 'FIGHTCLUB' }, { id: 'clans', label: 'CLANS' }]} tab={tab} onTab={setTab}>
+        {body}
+      </TabPage>
+    );
+  return (
+    <>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {(
+          [
+            ['level', 'LEVEL'],
+            ['ore', 'ORE IN GALI'],
+            ['brawl', 'FIGHTCLUB'],
+            ['clans', 'CLANS'],
+          ] as [RankTab, string][]
+        ).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={{ flex: 1 }}>
+            <PixelBox fill={tab === k ? 'rgba(255,201,60,0.16)' : 'rgba(9,14,34,0.9)'} hi={tab === k ? COLORS.gold : '#22356f'} lo="#04060f" style={{ paddingVertical: 8, alignItems: 'center' }}>
+              <T v="label" style={{ color: tab === k ? COLORS.gold : COLORS.muted }}>
+                {label}
+              </T>
+            </PixelBox>
+          </Pressable>
+        ))}
+      </View>
+      {body}
     </>
   );
 }
@@ -713,14 +821,19 @@ function RankNo({ k }: { k: number }) {
   return <View style={{ width: 34, alignItems: 'center' }}>{k < 3 ? <PixIcon name={(['medal', 'medal2', 'medal3'] as const)[k]} size={28} /> : <T v="display" style={{ fontSize: 22 }}>{k + 1}</T>}</View>;
 }
 
-/** Android only: play sideways (landscape, the default) or upright (portrait). Switching restarts the app. */
+/** The phone app's rotate button, in Profile's title: sideways (landscape, the default) or upright (portrait). Switching restarts the app. */
 function ScreenSwitch() {
   const [busy, setBusy] = useState(false);
-  if (Platform.OS !== 'android') return null;
-  const cur: Orient = (globalThis as { __GALI_ORIENT?: Orient }).__GALI_ORIENT === 'portrait' ? 'portrait' : 'landscape';
+  if (!PHONE_APP || Platform.OS === 'ios') return null;
+  const cur: Orient = LANDSCAPE_APP ? 'landscape' : 'portrait';
   const pick = async (o: Orient) => {
     if (o === cur || busy) return;
     setBusy(true);
+    if (Platform.OS === 'web') {
+      // the test modes: swap ?land=1 and ?phone=1
+      window.location.search = window.location.search.replace(/(land|phone)=1/, o === 'landscape' ? 'land=1' : 'phone=1');
+      return;
+    }
     try {
       await AsyncStorage.setItem(ORIENT_KEY, o);
       // turn the screen now, then restart so the layout is rebuilt for the new shape
@@ -731,18 +844,8 @@ function ScreenSwitch() {
       setBusy(false);
     }
   };
-  return (
-    <Card>
-      <T>Screen</T>
-      <T v="muted" style={{ fontSize: 12, marginBottom: 6 }}>
-        Play sideways or upright. Gali restarts to switch, in a second or two.
-      </T>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Choice label="Landscape" sub="Sideways, two thumbs" on={cur === 'landscape'} onPress={() => void pick('landscape')} disabled={busy} />
-        <Choice label="Portrait" sub="Upright, one hand" on={cur === 'portrait'} onPress={() => void pick('portrait')} disabled={busy} />
-      </View>
-    </Card>
-  );
+  const to: Orient = cur === 'landscape' ? 'portrait' : 'landscape';
+  return <Btn small label={busy ? 'TURNING' : to.toUpperCase()} disabled={busy} onPress={() => void pick(to)} />;
 }
 
 /** Brawl on or off. Off: no HP bar, nobody can hit you, and you can't swing at anyone. */
@@ -809,8 +912,8 @@ function SendOut({ owner, onDone }: { owner: string; onDone: () => void }) {
   const [check, setCheck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  // the network fee stays behind
-  const max = Math.max(0, Math.floor((sol - 0.00001) * 1e9) / 1e9);
+  // the network fee and the little SOL every Solana wallet must keep stay behind
+  const max = Math.max(0, Math.floor((sol - 0.001) * 1e9) / 1e9);
   const n = Number(amt);
   const addrOk = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to.trim()) && to.trim() !== owner;
   const ok = addrOk && n > 0 && n <= max;
@@ -856,14 +959,14 @@ function SendOut({ owner, onDone }: { owner: string; onDone: () => void }) {
 }
 
 /** The player's Gali name, and the way to change it (free once every 30 days, sooner 0.1 SOL: see NamePrompt). */
-function NameCard() {
+function NameCard({ slim }: { slim?: boolean }) {
   const name = useName((n) => n.name);
   return (
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ flex: 1 }}>
         <T v="label">Name</T>
         <T v="display" style={{ fontSize: 22 }}>{name || 'No name yet'}</T>
-        <T v="muted" style={{ fontSize: 12 }}>Free to change once every 30 days. Sooner costs 0.1 SOL.</T>
+        {slim ? null : <T v="muted" style={{ fontSize: 12 }}>Free to change once every 30 days. Sooner costs 0.1 SOL.</T>}
       </View>
       <Btn small label="Change name" onPress={() => useRename.getState().setOpen(true)} />
     </Card>
@@ -875,10 +978,12 @@ function Me() {
   const save = useGame((s) => s.save);
   const live = useGame(isLive);
   const { connect, disconnect, airdrop, setMute, setMusicOff, setAutoPopBig, refreshWallet, sweepSession } = useGame.getState();
-  return (
-    <>
-      <NameCard />
-      <Card>
+  const [page, setPage] = useState<'me' | 'invite' | 'settings' | 'help'>('me');
+  const size = useLayout();
+  const smallPhone = PHONE_APP && (LANDSCAPE_APP ? size.w < 720 : size.h < 720);
+  const about = [
+      <NameCard key="name" slim={smallPhone} />,
+      <Card key="wallet">
         <T v="label">Wallet</T>
         {w.owner ? (
           <>
@@ -891,7 +996,7 @@ function Me() {
                 {w.player?.sessionExpires ? ` · expires ${new Date(w.player.sessionExpires * 1000).toLocaleString()}` : ''}
               </T>
             ) : (
-              <T v="muted" style={{ marginTop: 4 }}>
+              smallPhone || LANDSCAPE_APP ? null : <T v="muted" style={{ marginTop: 4 }}>
                 LIVE on Solana mainnet. Every deploy and claim is signed by your wallet.
               </T>
             )}
@@ -900,8 +1005,9 @@ function Me() {
               {w.sessionSol > 0.001 ? <Btn small label="Return session SOL" onPress={() => void sweepSession()} /> : null}
               {CLUSTER === 'devnet' ? <Btn small label="+1 devnet SOL" onPress={() => void airdrop()} /> : null}
               <Btn small kind="ghost" label="Disconnect" onPress={() => void disconnect()} />
+              {PHONE_APP ? <MyWalletBtn owner={w.owner} /> : null}
             </View>
-            {emailWallet() ? <EmailWalletRow owner={w.owner} /> : null}
+            {PHONE_APP ? null : emailWallet() ? <EmailWalletRow owner={w.owner} /> : null}
           </>
         ) : (
           <>
@@ -909,8 +1015,9 @@ function Me() {
             <Btn kind="skr" label="Connect wallet" onPress={() => void connect()} />
           </>
         )}
-      </Card>
-      <SkillLoadout />
+      </Card>,
+  ];
+  const stats = (
       <View style={styles.grid}>
         {[
           ['Rounds played', String(w.player?.rounds ?? save.digs)],
@@ -919,39 +1026,53 @@ function Me() {
           ['Wins', String(w.player?.wins ?? save.wins)],
           ['Day streak', String(w.player?.streak ?? save.dayStreak)],
           ['Moles bonked', String(save.moles)],
-        ].map(([k, v]) => (
-          <PixelBox key={k} fill="rgba(9,14,34,0.9)" hi="#22356f" lo="#04060f" style={styles.badge}>
-            <T v="display" style={{ fontSize: 30, lineHeight: 32, color: COLORS.gold }}>
+        ].slice(0, smallPhone && LANDSCAPE_APP ? 3 : 6).map(([k, v]) => (
+          <PixelBox key={k} fill="rgba(9,14,34,0.9)" hi="#22356f" lo="#04060f" style={[styles.badge, PHONE_APP && styles.statWide]}>
+            <T v="display" style={{ fontSize: PHONE_APP ? 22 : 30, lineHeight: PHONE_APP ? 23 : 32, color: COLORS.gold }}>
               {v}
             </T>
             <T v="label" style={{ fontSize: 13 }}>{k}</T>
           </PixelBox>
         ))}
       </View>
-      <BrawlSwitch />
-      <ScreenSwitch />
-      <Card style={styles.rowCard}>
+  );
+  const settings = [
+      <BrawlSwitch key="brawl" />,
+      <Card key="Mute sound" style={styles.rowCard}>
         <T style={{ flex: 1 }}>Mute sound</T>
         <PixIcon name={save.muted ? 'mute' : 'sound'} size={22} />
         <PixSwitch value={save.muted} onChange={setMute} label="Mute sound" />
-      </Card>
-      <Card style={styles.rowCard}>
+      </Card>,
+      <Card key="Music off" style={styles.rowCard}>
         <T style={{ flex: 1 }}>Music off</T>
         <PixIcon name={save.musicOff ? 'mute' : 'note'} size={22} />
         <PixSwitch value={Boolean(save.musicOff)} onChange={setMusicOff} label="Music off" />
-      </Card>
-      <Card style={styles.rowCard}>
+      </Card>,
+      <Card key="Big pop-up for every autopilot round" style={styles.rowCard}>
         <T style={{ flex: 1 }}>Big pop-up for every autopilot round</T>
         <PixIcon name="bot" size={22} />
         <PixSwitch value={Boolean(save.autoPopBig)} onChange={setAutoPopBig} label="Big pop-up for every autopilot round" />
-      </Card>
-      <ReportBugRow />
+      </Card>,
+  ];
+  const last = (
+    <>
+      {LANDSCAPE_APP ? (
+        <Grid>
+          <ReportBugRow />
+          <ReportPlayerRow />
+        </Grid>
+      ) : (
+        <>
+          <ReportBugRow />
+          <ReportPlayerRow />
+        </>
+      )}
       {live ? (
         <T v="muted">
-          Live mode: real rounds on ORE&apos;s mainnet board, about every 80 seconds. Put SOL on 1 to 25 spots and one strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest comes back for you to claim. The gold spot mines the round&apos;s ORE, split by SOL there, or all to one miner on a solo spot. Gali never holds your SOL. ORE is credited as the board Gali plays on; Gali is not affiliated with or endorsed by ORE. Mining uses real SOL: some rounds return less than you put in. 18+ only.
+          Live mode: real rounds on ORE&apos;s mainnet board, about every 80 seconds. Put SOL on 1 to 25 spots and one strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest comes back for you to claim. The gold spot mines the round&apos;s ORE, split by SOL there, or all to one miner on a solo spot. Gali never holds your SOL. ORE is credited as the board Gali plays on; Gali is not affiliated with or endorsed by ORE. Mining uses real SOL: some rounds return less than you put in.
         </T>
       ) : (
-      <T v="muted">How it works: each minute is a round on an island with 25 mining spots. Put SOL on 1 to 25 spots. One spot strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest of your SOL comes back to claim. The gold spot mines the round's ORE, split by SOL there, or on one of the round's 10 solo spots (★) taken whole by one miner, with odds equal to their share. Fewer spots pay more points: 1,000 for a single spot, 40 for all 25. A 1-in-500 motherlode pays out the whole SKR Motherlode Pool on top. Everything lands in Unclaimed until you claim it. This is a game of chance: only play with SOL you can afford to lose.</T>
+      <T v="muted">How it works: each minute is a round on an island with 25 mining spots. Put SOL on 1 to 25 spots. One spot strikes gold. ORE keeps 1% of every spot and 10% more of spots that miss; the rest of your SOL comes back to claim. The gold spot mines the round's ORE, split by SOL there, or on one of the round's 10 solo spots (★) taken whole by one miner, with odds equal to their share. Fewer spots pay more points: 1,000 for a single spot, 40 for all 25. A 1-in-500 motherlode pays out the whole SKR Motherlode Pool on top. Everything lands in Unclaimed until you claim it. Mining uses real SOL, and some rounds return less than you put in.</T>
       )}
       {chainReady ? (
         <Pressable onPress={() => Linking.openURL(`https://explorer.solana.com/address/${PROGRAM_ID_STR}?cluster=${CLUSTER}`)}>
@@ -968,11 +1089,37 @@ function Me() {
       ) : null}
     </>
   );
+  if (PHONE_APP)
+    return (
+      <TabPage tabs={[{ id: 'me', label: 'ME' }, { id: 'invite', label: 'INVITE' }, { id: 'settings', label: 'SETTINGS' }, { id: 'help', label: 'HELP' }]} tab={page} onTab={setPage}>
+        {page === 'me' ? (
+          <>
+            <Grid gap={10}>{about}</Grid>
+            {stats}
+          </>
+        ) : page === 'invite' ? (
+          <InviteFriends />
+        ) : page === 'settings' ? (
+          <Grid>{settings}</Grid>
+        ) : (
+          last
+        )}
+      </TabPage>
+    );
+  return (
+    <>
+      {about}
+      <InviteFriends />
+      {stats}
+      {settings}
+      {last}
+    </>
+  );
 }
-
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(4,6,15,0.35)' },
   deskScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(4,6,15,0.45)' },
+  landAt: { position: 'absolute', left: RAIL_W, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   deskSheet: { position: 'absolute', top: GUTTER, bottom: GUTTER },
   sheet: { maxHeight: '82%', paddingTop: 4 },
   sheetBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(15,23,52,0.97)' },
@@ -981,12 +1128,14 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: 'center', width: 40, height: U * 2, backgroundColor: '#3a5290', marginTop: 8, marginBottom: 4 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, paddingBottom: 10, borderBottomColor: '#22356f', borderBottomWidth: U },
   past: { padding: 12 },
-  hitUsd: { flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 },
-  hitMeta: { fontFamily: 'Jersey15_400Regular', fontSize: 14, lineHeight: 16, marginTop: 3, letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
-  hitNum: { fontSize: 15, lineHeight: 16, color: COLORS.text, fontVariant: ['tabular-nums'] },
+  hitRow: { paddingHorizontal: 8, paddingVertical: 5 },
+  hitMeta: { fontFamily: 'Jersey15_400Regular', fontSize: 13, lineHeight: 14, marginTop: 1, paddingLeft: 20, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: { width: '48.5%', padding: 12, gap: 4 },
+  slimRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingHorizontal: 10 },
+  statWide: { width: '31.5%', padding: 8, gap: 0 },
+  badgeWide: { width: '24%', padding: 8, gap: 2 },
   rank: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10 },
   switch: { width: 50, height: 28 },
   knob: { position: 'absolute', top: 4, width: 22, height: 20 },

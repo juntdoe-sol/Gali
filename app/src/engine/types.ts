@@ -78,6 +78,8 @@ export interface Snapshot {
   /** Wall-clock ms of the latest confirmed claim; the island sprays coins once per new stamp. Cosmetic only. */
   claimedAt?: number;
   /** true while the player is on the island (not in the lobby). Arriving lands the miner on the helipad. */
+  /** the phone app: another screen hides the island completely, so it only ticks over */
+  covered?: boolean;
   onIsland?: boolean;
   /** show the whole board (MAP) rather than follow your miner up close, as the lobby does */
   mapView?: boolean;

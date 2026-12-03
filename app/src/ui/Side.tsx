@@ -11,7 +11,7 @@ import { useTutTarget } from '../game/tutTargets';
 import { RoundCard } from './Hud';
 import { Kbd, PixelBox, T, U } from './kit';
 import { GUTTER, LANDSCAPE_APP, useLayout } from './layout';
-import { HideBtn, MineTab, useMinePanel } from './MineAnywhere';
+import { HideBtn, MineKey, MinePop, MineTab, useMinePanel } from './MineAnywhere';
 import { useLobby } from '../game/lobby';
 
 export function SidePanel() {
@@ -33,11 +33,18 @@ export function SidePanel() {
     return () => window.removeEventListener('keydown', key);
   }, [desktop]);
   if (!desktop) return null;
+  // a phone held sideways: the gold MINE key, and the panel as a pop-up in the middle
+  if (LANDSCAPE_APP) return onIsland ? (
+    <>
+      <MineKey />
+      <MinePop />
+    </>
+  ) : null;
   if (hidden) return <MineTab style={[styles.tabAt, { right: GUTTER, top: GUTTER }]} />;
   return (
     <View pointerEvents="box-none" style={[styles.side, { width: side, right: GUTTER, top: GUTTER, bottom: GUTTER }]}>
       <MineColumn hint={onIsland ? (LANDSCAPE_APP ? 'Tap spots on the map' : 'Click spots on the map') : 'LITE covers every spot'} />
-      {mouse && onIsland ? (
+      {mouse && onIsland && !LANDSCAPE_APP ? (
         <View style={styles.keys} accessibilityElementsHidden importantForAccessibility="no">
           <KeyHint k="CLICK" t="pick spot" />
           <KeyHint k="WASD" t="walk" />
@@ -57,6 +64,27 @@ export function SidePanel() {
  */
 export function MineColumn({ hint, extra }: { hint: string; extra?: ReactNode }) {
   const unclaimedRef = useTutTarget('unclaimed');
+  if (LANDSCAPE_APP) {
+    // a phone held sideways has about 350 px: one box with the round on top, the tabs, the controls (the only part that
+    // scrolls) and the deploy button, which never leaves the screen
+    return (
+      <PixelBox fill="rgba(15,23,52,0.97)" hi="#33498c" lo="#0c1430" shadow={2} style={{ flexShrink: 1, minHeight: 0 }}>
+        <RoundCard embedded />
+        <Dock
+          embedded
+          noUnclaimed
+          slim={{
+            extra,
+            after: (
+              <View ref={unclaimedRef} collapsable={false}>
+                <UnclaimedRow />
+              </View>
+            ),
+          }}
+        />
+      </PixelBox>
+    );
+  }
   return (
     <>
       <OreStatsPanel />

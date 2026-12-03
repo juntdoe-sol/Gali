@@ -8,6 +8,8 @@ import type { SkillId } from './brawl2/sim';
 import { SKILL_INFO } from './brawl2/specials';
 import { shieldMe, useBrawl } from './brawl';
 import { fightLoadout } from './skills';
+import { sendLobbySkill, useLobby } from './lobby';
+import { sendWorldSkill } from './world';
 import { play, type Sound } from './sfx';
 
 export type WorldMove = 'jump' | 'dash' | 'burst' | 'guard';
@@ -37,6 +39,8 @@ export function fireSkill(slot: number): { move: WorldMove; color: string } | nu
   });
   const move = WORLD_MOVE[k];
   play(`sk_${k}` as Sound);
+  if (useLobby.getState().where === 'island') sendWorldSkill(k);
+  else sendLobbySkill(k);
   if (move === 'guard' && !b.off) shieldMe(1500);
   return { move, color: SKILL_INFO[k].color };
 }

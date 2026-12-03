@@ -14,3 +14,6 @@ export async function playCall(_a: string, body: { id: string }) {
   const sig = ed25519.sign(new TextEncoder().encode(`gali-ticket|${wallet}|${body.id}|${exp}`), seed);
   return { ok: true, exp, sig: btoa(String.fromCharCode(...sig)) };
 }
+export function onPlayPass(_fn: (wallet: string | null) => void) { return () => {}; }
+export async function playAsk(_a: string, _body: Record<string, unknown>): Promise<{ ok?: false; error: string }> { return { ok: false, error: 'stub' }; }
+export const needPass = async (): Promise<string | null> => null;

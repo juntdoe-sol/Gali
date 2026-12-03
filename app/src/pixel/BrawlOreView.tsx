@@ -16,7 +16,7 @@ export interface BrawlOreRef extends DOMImperativeFactory {
   card: (...args: any[]) => void;
 }
 
-export default function BrawlOreView({ ref, onEvent, atlas, touch }: { ref: Ref<BrawlOreRef>; onEvent: (e: BrawlEvent) => void; atlas: string; touch: boolean; dom?: DOMProps }) {
+export default function BrawlOreView({ ref, onEvent, atlas, touch, wheel }: { ref: Ref<BrawlOreRef>; onEvent: (e: BrawlEvent) => void; atlas: string; touch: boolean; /** the phone app: a thumb wheel with icons */ wheel?: boolean; dom?: DOMProps }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<BrawlEngine | null>(null);
   const pending = useRef<BrawlSetup | null>(null);
@@ -37,7 +37,8 @@ export default function BrawlOreView({ ref, onEvent, atlas, touch }: { ref: Ref<
 
   useEffect(() => {
     engine.current?.setTouch(touch);
-  }, [touch]);
+    engine.current?.setWheel(Boolean(wheel));
+  }, [touch, wheel]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -48,6 +49,7 @@ export default function BrawlOreView({ ref, onEvent, atlas, touch }: { ref: Ref<
       document.body.style.background = '#0b0712';
     }
     const e = new BrawlEngine(cv, (ev) => onEvent(ev), touch);
+    e.setWheel(Boolean(wheel));
     engine.current = e;
     void e.start(atlas).then(() => {
       if (pending.current) e.begin(pending.current);

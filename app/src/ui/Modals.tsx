@@ -12,7 +12,7 @@ import { quietPop, useGame, type RoundResult } from '../game/store';
 import { Btn, FocusRing, Frame, Kbd, ModalCenter, PixelBox, Scrim, T, TONE, U, Window } from './kit';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
-import { LANDSCAPE_APP, useLayout } from './layout';
+import { LANDSCAPE_APP, useLayout, PHONE_APP } from './layout';
 import { HollowBadge } from './Season';
 
 const isWeb = Platform.OS === 'web';
@@ -269,7 +269,7 @@ export function WalletPicker() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={close}>
       <Scrim onPress={close}>
-        <Window title={wallets.length ? 'PICK A WALLET' : 'NO WALLET HERE'} sub={wallets.length === 0 ? undefined : CLUSTER === 'devnet' ? 'Switch the wallet to Solana devnet to see your test balances.' : 'Gali plays on Solana mainnet with real SOL.'} onClose={close} width={420}>
+        <Window title={wallets.length ? 'PICK A WALLET' : 'NO WALLET HERE'} sub={wallets.length === 0 ? undefined : CLUSTER === 'devnet' ? 'Switch the wallet to Solana devnet to see your test balances.' : 'Gali plays on Solana mainnet with real SOL.'} onClose={close} width={LANDSCAPE_APP ? 400 : 420} tight>
           {wallets.length === 0 ? <NoWallet /> : null}
           {wallets.map((w, i) => (
             <Pressable key={w.name} disabled={Boolean(busy)} accessibilityState={{ disabled: Boolean(busy) }} onPress={() => void connect(w.name)} accessibilityRole="button" accessibilityLabel={`Connect ${w.name}`}>
@@ -285,6 +285,15 @@ export function WalletPicker() {
                         </T>
                         <T v="muted" style={{ fontSize: 12 }}>
                           No wallet app? We make you one.
+                        </T>
+                      </View>
+                    ) : w.name === 'Wallet app' ? (
+                      <View style={{ flex: 1 }}>
+                        <T v="display" style={{ fontSize: 22 }}>
+                          Wallet app
+                        </T>
+                        <T v="muted" style={{ fontSize: 12 }}>
+                          Seed Vault, Phantom, Solflare
                         </T>
                       </View>
                     ) : (
@@ -317,8 +326,8 @@ export function WalletPicker() {
 function NoWallet({ withEmail }: { withEmail?: boolean }) {
   const { mouse } = useLayout();
   const connect = useGame((s) => s.connect);
-  const here = typeof window !== 'undefined' && window.location ? window.location.href : 'https://betatest.gali.lol';
-  const ref = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://betatest.gali.lol';
+  const here = typeof window !== 'undefined' && window.location ? window.location.href : 'https://play.gali.lol';
+  const ref = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://play.gali.lol';
   const open = (u: string) => {
     if (typeof window !== 'undefined') window.location.href = u;
   };
@@ -355,7 +364,7 @@ export function LiveNotice() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={decline}>
       <Scrim>
-        <Window title="REAL SOL, REAL ROUNDS" onClose={decline} width={LANDSCAPE_APP ? 640 : 460} accent={COLORS.gold}>
+        <Window title="REAL SOL, REAL ROUNDS" onClose={decline} width={LANDSCAPE_APP ? 520 : 460} tight accent={COLORS.gold}>
           <Bullet icon="ore" text="With a wallet connected you play live rounds on ORE's board on Solana mainnet with real SOL. ORE keeps 1% of every spot, plus 10% more of spots that miss. Only the gold spot mines ORE." />
           <Bullet icon="wallet" text={`Your wallet signs every deploy and every claim, and your SOL goes straight to ORE. Gali adds a ${Number(PLATFORM_FEE_BPS) / 100}% fee on SOL you deploy, paid in the same transaction.`} />
           <Bullet icon="warn" text="Mining uses real SOL. Some rounds return less SOL than you put in." muted />
@@ -376,7 +385,7 @@ function Bullet({ icon, text, muted }: { icon: PixName; text: string; muted?: bo
   return (
     <View style={styles.bullet}>
       <PixIcon name={icon} size={24} />
-      <T v={muted ? 'muted' : 'body'} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
+      <T v={muted ? 'muted' : 'body'} style={LANDSCAPE_APP ? { flex: 1, fontSize: 12, lineHeight: 16 } : { flex: 1, fontSize: 14, lineHeight: 20 }}>
         {text}
       </T>
     </View>
@@ -384,22 +393,95 @@ function Bullet({ icon, text, muted }: { icon: PixName; text: string; muted?: bo
 }
 
 const PILLARS: { icon: PixName; t: string; b: string }[] = [
-  { icon: 'ore', t: 'MINE ORE', b: 'Pick spots on a live island and strike gold on ORE’s board.' },
+  { icon: 'ore', t: 'MINE ORE', b: 'Cover all 25 spots of ORE’s live board with one deploy.' },
   { icon: 'cart', t: 'PLAY TO EARN', b: 'Mini games with ORE and SKR tables, a new round every 40 seconds.' },
   { icon: 'chat', t: 'MEET MINERS', b: 'Walk the lobby, chat, brawl and ride carts with other miners.' },
 ];
 
+/**
+ * The phone app's only card before you play: what Gali is, that it is real SOL, and the two ways in. (The computer browser
+ * keeps its welcome steps, title, notice and wallet list.)
+ */
+function PhoneStart() {
+  const busy = useGame((s) => s.wallet.busy);
+  const start = useGame((s) => s.startWith);
+  const fee = Number(PLATFORM_FEE_BPS) / 100;
+  const logo = (
+    <>
+      <Image source={require('../../assets/brand/wordmark.png')} style={LANDSCAPE_APP ? { width: 140, height: 62, alignSelf: 'center' } : { width: 190, height: 84, alignSelf: 'center' }} resizeMode="contain" accessibilityLabel="Gali" />
+      <T v="display" style={{ fontSize: 15, lineHeight: 16, textAlign: 'center', color: COLORS.gold, letterSpacing: 1 }}>
+        THE ORE MINING GAME
+      </T>
+    </>
+  );
+  const about = (
+    <View style={{ gap: 6 }}>
+      {PILLARS.map((p) => (
+        <PixelBox key={p.t} fill="rgba(6,10,28,0.8)" hi="#22356f" lo="#04060f" style={styles.pillarSlim}>
+          <PixIcon name={p.icon} size={22} />
+          <View style={{ flex: 1 }}>
+            <T v="display" style={{ fontSize: 15, lineHeight: 16, color: COLORS.gold }}>
+              {p.t}
+            </T>
+            <T v="muted" style={{ fontSize: 11, lineHeight: 14 }}>
+              {p.b}
+            </T>
+          </View>
+        </PixelBox>
+      ))}
+    </View>
+  );
+  const real = (
+    <T v="muted" style={{ fontSize: 11, lineHeight: 14 }}>
+      Mining uses real SOL on Solana mainnet. ORE keeps 1% of every spot, plus 10% more of spots that miss. Gali adds {fee}%. Some rounds return less SOL than you put in. By signing in you accept this.
+    </T>
+  );
+  const ways = (
+    <View style={{ gap: 8 }}>
+      <WalletFeedback />
+      <Btn kind="gold" small={LANDSCAPE_APP} label={busy ?? 'SIGN IN WITH EMAIL'} disabled={Boolean(busy)} icon={<PixIcon name="mail" size={20} />} onPress={() => start('Email')} />
+      <Btn kind="skr" small={LANDSCAPE_APP} label="USE A WALLET APP" sub={LANDSCAPE_APP ? undefined : 'Seed Vault, Phantom, Solflare'} disabled={Boolean(busy)} icon={<PixIcon name="wallet" size={20} />} onPress={() => start('Wallet app')} />
+    </View>
+  );
+  return (
+    <Modal transparent visible animationType="fade">
+      <ModalCenter>
+        {LANDSCAPE_APP ? (
+          <Frame style={styles.gateSide}>
+            <View style={{ flex: 1, gap: 10, justifyContent: 'center' }}>
+              {logo}
+              {ways}
+            </View>
+            <View style={{ flex: 1.2, gap: 8 }}>
+              {about}
+              {real}
+            </View>
+          </Frame>
+        ) : (
+          <Frame style={[styles.gate, { padding: 16, gap: 12 }]}>
+            {logo}
+            {about}
+            {real}
+            {ways}
+          </Frame>
+        )}
+      </ModalCenter>
+    </Modal>
+  );
+}
+
 /** The title screen: the live game is wallet-gated, nothing plays until a wallet is connected. */
 export function WalletGate() {
   const busy = useGame((s) => s.wallet.busy);
-  const show = useGame((s) => oreLive && s.loaded && s.save.onboarded && !s.wallet.owner && !s.liveNotice && !s.walletPicker);
+  const show = useGame((s) => oreLive && s.loaded && (PHONE_APP || s.save.onboarded) && !s.wallet.owner && !s.liveNotice && !s.walletPicker);
   const connect = useGame((s) => s.connect);
   const { desktop, mouse } = useLayout();
   const blink = useBlink();
   useEnter(() => {
     if (!busy) void connect();
-  }, show);
+  }, show && !PHONE_APP);
   if (!show) return null;
+  if (PHONE_APP) return <PhoneStart />;
   return (
     <Modal transparent visible animationType="fade">
       <ModalCenter>
@@ -435,7 +517,7 @@ export function WalletGate() {
             {mouse && desktop ? 'PRESS ENTER TO START' : 'TAP CONNECT TO START'}
           </T>
           <T v="muted" style={{ textAlign: 'center', marginTop: 8, fontSize: 12 }}>
-            Every deploy and claim is signed by your wallet on Solana mainnet. 18+.
+            Every deploy and claim is signed by your wallet on Solana mainnet.
           </T>
         </Frame>
       </ModalCenter>
@@ -494,9 +576,9 @@ export function Busy() {
 function useSteps() {
   const { mouse } = useLayout();
   return [
-    { icon: 'ore' as PixName, t: 'DEPLOY SOL. STRIKE GOLD.', b: `A new round opens on an island with 25 mining spots. Put SOL on the spots you pick. One spot strikes gold and mines the round’s ORE. Most of your SOL comes back each round: ORE keeps 1%, plus 10% on spots that miss. ${mouse ? 'Click' : 'Tap'} spots on the map, then MINE.` },
-    { icon: 'star' as PixName, t: 'MINE ORE, CHASE TWO JACKPOTS', b: `Every round mines 1 ORE for the miners on the gold spot, split by their SOL there. On one of the round’s 10 solo spots, one miner takes it all, with odds equal to their share. 1 round in 500, ORE’s motherlode hits and Gali’s SKR pool pays the same winners.${mouse ? '' : ' Shake your phone to Smart-pick.'}` },
-    { icon: 'wallet' as PixName, t: 'BRING YOUR WALLET', b: oreLive ? `Connect ${mouse ? 'a browser wallet' : 'with Mobile Wallet Adapter'} to play ORE’s live board on mainnet. Your wallet signs every deploy and claim. It is a game of chance: only use SOL you can afford to lose.` : 'Practice first with 2 play SOL, or connect with Mobile Wallet Adapter. Fund a 24h session once and PRO autopilot deploys every round for you. It is a game of chance: only use SOL you can afford to lose.' },
+    { icon: 'ore' as PixName, t: 'DEPLOY SOL. STRIKE GOLD.', b: `A new round opens on an island with 25 mining spots. One spot strikes gold and mines the round’s ORE. LITE covers all 25 with one deploy, so you are always on it. Most of your SOL comes back each round: ORE keeps 1%, plus 10% on spots that miss.` },
+    { icon: 'star' as PixName, t: 'MINE REAL ORE', b: 'Every round mines 1 ORE for the miners on the gold spot, split by their SOL there. On one of the round’s 10 solo spots, one miner takes it all, with odds equal to their share.' },
+    { icon: 'wallet' as PixName, t: 'BRING YOUR WALLET', b: oreLive ? `Connect ${mouse ? 'a browser wallet' : 'with Mobile Wallet Adapter'} to play ORE’s live board on mainnet. Your wallet signs every deploy and claim. Some rounds return less SOL than you put in.` : 'Practice first with 2 play SOL, or connect with Mobile Wallet Adapter. Fund a 24h session once and PRO autopilot deploys every round for you. Some rounds return less SOL than you put in.' },
   ];
 }
 
@@ -507,7 +589,8 @@ export function Onboarding() {
   const connect = useGame((s) => s.connect);
   const steps = useSteps();
   const [i, setI] = useState(0);
-  const show = loaded && !onboarded;
+  // the phone app has one start card for everything (PhoneStart)
+  const show = loaded && !onboarded && !(PHONE_APP && oreLive);
   const last = i === steps.length - 1;
   const next = () => {
     if (!last) setI(i + 1);
@@ -522,8 +605,8 @@ export function Onboarding() {
   return (
     <Modal transparent visible animationType="fade">
       <ModalCenter>
-        <Frame style={[styles.gate, LANDSCAPE_APP && { maxWidth: 620 }]}>
-          {LANDSCAPE_APP ? null : <Image source={require('../../assets/brand/wordmark.png')} style={{ width: 200, height: 88, alignSelf: 'center' }} resizeMode="contain" />}
+        <Frame style={styles.gate}>
+          {<Image source={require('../../assets/brand/wordmark.png')} style={{ width: 200, height: 88, alignSelf: 'center' }} resizeMode="contain" />}
           <View style={styles.dots} accessibilityLabel={`Step ${i + 1} of ${steps.length}`}>
             {steps.map((_, k) => (
               <Pressable key={k} onPress={() => setI(k)} accessibilityRole="button" accessibilityLabel={`Step ${k + 1}`}>
@@ -568,6 +651,8 @@ const styles = StyleSheet.create({
   orb: { width: 128, height: 128, alignItems: 'center', justifyContent: 'center' },
   busyWrap: { position: 'absolute', left: 0, right: 0, top: '52%', alignItems: 'center', zIndex: 80 },
   busy: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  gateSide: { width: '100%', maxWidth: 600, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  pillarSlim: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 6 },
   gate: { width: '100%', maxWidth: 460, padding: 22, gap: 4 },
   pillars: { flexDirection: 'row', gap: 10, marginTop: 16, marginBottom: 16 },
   pillar: { flex: 1, alignItems: 'center', gap: 6, padding: 14 },

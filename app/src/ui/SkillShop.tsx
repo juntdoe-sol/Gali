@@ -1,17 +1,19 @@
 /**
- * Skills: the Market's SKILLS tab (watch and buy with NUGS, the in-game coin) and the three skill slots (Profile, and
+ * Skills: the Market's SKILLS tab (watch and buy with NUGS, the in-game coin) and the three skill slots (the Bag, and
  * before each Fight Club fight).
  * The moves themselves live in game/brawl2/sim.ts (SKILLS); names, colours and prices in game/brawl2/specials.ts.
  */
+import { SKILL_ICON } from '../game/brawl2/skillIcons';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS } from '../game/constants';
 import { SKILL_INFO, SKILL_ORDER, type SkillInfo } from '../game/brawl2/specials';
 import type { SkillId } from '../game/brawl2/sim';
 import { play } from '../game/sfx';
-import { SLOT_NAMES, useSkills } from '../game/skills';
+import { SLOT_NAMES as SLOT_KEYS, useSkills } from '../game/skills';
 import { useGame } from '../game/store';
 import { T, U } from './kit';
+import { LANDSCAPE_APP, PHONE_APP } from './layout';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 import { alpha, Corners, TECH, TechBtn, TechPanel } from './tech';
@@ -19,12 +21,10 @@ import { atlasSource } from '../pixel/atlasSource';
 import SkillDemoView from '../pixel/SkillDemoView';
 import { useMarket } from '../game/market';
 
-export const SKILL_ICON: Record<SkillId, PixName> = {
-  moon: 'jump', rush: 'bolt', quake: 'pick', whirl: 'sparkle', dive: 'fire', guard: 'gem',
-  grab: 'fist', magnet: 'keys', dynamite: 'fire', geyser: 'wave', cavein: 'cave', tunnel: 'mole',
-  slide: 'cart', boomerang: 'pick', sonar: 'sound', boulder: 'planet', meteor: 'firefly', drill: 'bolt',
-  inferno: 'fire', jade: 'sparkle', taiji: 'eye', thunder: 'bolt', pillar: 'star',
-};
+/** the phone app's fight wheel has a button per skill; elsewhere it is one key and a direction */
+const SLOT_NAMES: readonly string[] = PHONE_APP ? ['SKILL 1', 'SKILL 2', 'SKILL 3'] : SLOT_KEYS;
+
+export { SKILL_ICON };
 /** how each kind of skill moves in its preview: a lift, a dash, a shake, a spin, a drop or a pulse */
 type Motion = 'up' | 'dash' | 'shake' | 'spin' | 'drop' | 'pulse';
 const MOTION: Record<SkillId, Motion> = {
@@ -73,7 +73,7 @@ function SkillGlyph({ k, size = 44 }: { k: SkillId; size?: number }) {
   );
 }
 
-/** The Market's SKILLS tab: watch each skill in a real fight, buy it with NUGS. Picking your three is in Profile and before a fight. */
+/** The Market's SKILLS tab: watch each skill in a real fight, buy it with NUGS. Picking your three is in the Bag and before a fight. */
 export function SkillsMarket({ wide, bottomPad }: { wide: boolean; bottomPad: number }) {
   const owner = useGame((s) => s.wallet.owner);
   const refresh = useSkills((s) => s.refresh);
@@ -86,7 +86,7 @@ export function SkillsMarket({ wide, bottomPad }: { wide: boolean; bottomPad: nu
       <View style={styles.intro}>
         <PixIcon name="fist" size={22} />
         <T style={{ flex: 1, fontSize: 13, lineHeight: 18, color: TECH.dim }}>
-          Tap a skill to watch it. Six are free; the rest cost NUGS, 1 for every 10 XP you earn. Pick your three in Profile or before a fight.
+          Tap a skill to watch it. Six are free; the rest cost NUGS, 1 for every 10 XP you earn. Pick your three in your Bag or before a fight.
         </T>
         <NugsBadge />
       </View>
@@ -97,7 +97,7 @@ export function SkillsMarket({ wide, bottomPad }: { wide: boolean; bottomPad: nu
         ))}
       </View>
       <T v="tiny" style={{ color: TECH.dim }}>
-        Fight Club: Q or U, with A / D or S for your other two. Lobby and ORE Island: Q, R, X on the bottom bar. Each waits 7 seconds after use. NUGS are not crypto and can't be bought or sold.
+        Fight Club: Q or U, with A / D or S for your other two. Lobby and ORE Island: Q, R, X on the bottom bar. Each waits 7 seconds after use. NUGS are not crypto: get more in the Market's NUGS tab; they can't be sold back or withdrawn.
       </T>
     </ScrollView>
   );
@@ -121,7 +121,7 @@ function SkillStage({ k, wide }: { k: SkillId; wide: boolean }) {
     if (err) toast(err, 'bad');
     else {
       play('select');
-      toast(`${info.name} is yours. Put it in a slot in Profile or before a fight.`, 'good');
+      toast(`${info.name} is yours. Put it in a slot in your Bag or before a fight.`, 'good');
     }
   };
   const short = nugs !== null && nugs < info.price;
@@ -171,7 +171,7 @@ function SkillTile({ k, on, wide, onPress }: { k: SkillId; on: boolean; wide: bo
 }
 
 /**
- * Your three skills (Profile, and before every Fight Club fight): tap a slot, then a skill you own.
+ * Your three skills (the Bag, and before every Fight Club fight): tap a slot, then a skill you own.
  * `compact` drops the NUGS badge and the help line, for the pre-fight picker.
  */
 export function SkillLoadout({ title = 'FIGHT CLUB SKILLS', compact = false }: { title?: string; compact?: boolean }) {
@@ -186,7 +186,8 @@ export function SkillLoadout({ title = 'FIGHT CLUB SKILLS', compact = false }: {
   const mine = SKILL_ORDER.filter((k) => SKILL_INFO[k].price === 0 || owned.includes(k));
   return (
     <TechPanel title={title} color={COLORS.gold} right={compact ? undefined : <NugsBadge />}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={LANDSCAPE_APP ? { flexDirection: 'row', gap: 10 } : undefined}>
+      <View style={[{ flexDirection: 'row', gap: 8 }, LANDSCAPE_APP && { width: '42%' }]}>
         {[0, 1, 2].map((j) => {
           const k = loadout[j];
           const info = k ? SKILL_INFO[k] : null;
@@ -199,7 +200,8 @@ export function SkillLoadout({ title = 'FIGHT CLUB SKILLS', compact = false }: {
           );
         })}
       </View>
-      <T v="tiny" style={{ color: COLORS.gold, letterSpacing: 1, marginTop: 8 }}>TAP A SKILL FOR {SLOT_NAMES[pick]}</T>
+      <View style={LANDSCAPE_APP ? { flex: 1, minWidth: 0 } : undefined}>
+      <T v="tiny" style={{ color: COLORS.gold, letterSpacing: 1, marginTop: LANDSCAPE_APP ? 0 : 8 }}>TAP A SKILL FOR {SLOT_NAMES[pick]}</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
         {mine.map((k) => {
           const info = SKILL_INFO[k];
@@ -220,6 +222,8 @@ export function SkillLoadout({ title = 'FIGHT CLUB SKILLS', compact = false }: {
             </Pressable>
           );
         })}
+      </View>
+      </View>
       </View>
       {compact ? null : (
         <Pressable onPress={() => useMarket.getState().show(undefined, 'skills')} accessibilityRole="button" style={{ marginTop: 8 }}>

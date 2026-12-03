@@ -40,6 +40,8 @@ export class OreFeed {
   lastOkAt = 0;
   lastTryAt = 0;
   errors = 0;
+  /** why the last read failed, with any URL (it carries the RPC key) taken out */
+  why = '';
   private busy = false;
   private roundId: bigint | null = null;
   private blockTimeAt = -Infinity;
@@ -92,8 +94,9 @@ export class OreFeed {
         return this.done(res.context.slot, b2, round);
       }
       return this.done(res.context.slot, board, round);
-    } catch {
+    } catch (e) {
       this.errors++;
+      this.why = String((e as Error)?.message ?? e).replace(/https?:\/\/\S+/g, '[url]').replace(/[A-Za-z0-9_-]{24,}/g, '***').slice(0, 300);
       return null;
     } finally {
       this.busy = false;
@@ -120,15 +123,16 @@ export class OreFeed {
 
 /**
  * JSON-RPC over fetch. With two upstreams the calls take turns (halving each one's credit use), and a
- * failed call is retried on the other. Each attempt gets 6 s.
+ * failed call is retried on the other. Each attempt gets 6 s. `last` is asked only when all of them failed.
  */
-export function makeRpc(urls: string[]): Rpc {
+export function makeRpc(own: string[], last?: string): Rpc {
+  const urls = last ? [...own, last] : own;
   let turn = 0;
   return async (method, params) => {
-    let err: unknown = new Error('no RPC configured');
-    const first = turn++ % Math.max(1, urls.length);
+    const why: string[] = urls.length ? [] : ['no RPC configured'];
+    const first = turn++ % Math.max(1, own.length);
     for (let k = 0; k < urls.length; k++) {
-      const i = (first + k) % urls.length;
+      const i = k < own.length ? (first + k) % own.length : k;
       try {
         const res = await fetch(urls[i], {
           method: 'POST',
@@ -136,14 +140,14 @@ export function makeRpc(urls: string[]): Rpc {
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
           signal: AbortSignal.timeout(6000),
         });
-        if (!res.ok) throw new Error(`${res.status}`);
+        if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 80)}`);
         const j = (await res.json()) as { result?: unknown; error?: { message: string } };
         if (j.error) throw new Error(j.error.message);
         return j.result;
       } catch (e) {
-        err = e;
+        why.push(`upstream ${i + 1}: ${String((e as Error)?.message ?? e)}`);
       }
     }
-    throw err;
+    throw new Error(why.join(' | '));
   };
 }

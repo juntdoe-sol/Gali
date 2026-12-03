@@ -122,3 +122,7 @@ begin
   perform gali_recompute(p_wallet);
   return jsonb_build_object('value', c.value, 'sol_lamports', c.sol_lamports, 'rewards', pack);
 end $function$;
+
+-- 2026-11-20: fixed search_path (security advisor)
+alter function public.gali_skill_price(text) set search_path = public;
+alter function public.mining_card_pack(integer) set search_path = public;

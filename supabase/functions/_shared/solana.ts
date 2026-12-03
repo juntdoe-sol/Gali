@@ -78,7 +78,13 @@ export async function tipIsReal(sig: string, from: string, to: string, amount: n
   return gained + 1e-9 >= amount;
 }
 
-export const verify = (sigBase64: string, message: string, pubkey: string) =>
-  ed25519.verify(Uint8Array.from(atob(sigBase64), (c) => c.charCodeAt(0)), new TextEncoder().encode(message), bs58.decode(pubkey));
+/** False for a wrong signature, and for a malformed one or a malformed key (the library throws on those). */
+export const verify = (sigBase64: string, message: string, pubkey: string) => {
+  try {
+    return ed25519.verify(Uint8Array.from(atob(sigBase64), (c) => c.charCodeAt(0)), new TextEncoder().encode(message), bs58.decode(pubkey));
+  } catch {
+    return false;
+  }
+};
 
 export { bs58 };

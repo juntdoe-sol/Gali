@@ -9,6 +9,12 @@ import { readSoon } from './verifiedXp';
 let pass: string | null = null;
 let passWallet: string | null = null;
 const waiting: { a: string; body: Record<string, unknown> }[] = [];
+const passHooks = new Set<(wallet: string | null) => void>();
+/** Run `fn` whenever the pass changes (signed in: the wallet; signed out: null). Returns the unsubscribe. */
+export function onPlayPass(fn: (wallet: string | null) => void) {
+  passHooks.add(fn);
+  return () => void passHooks.delete(fn);
+}
 
 /** Called by game/dm.ts whenever the pass changes (sign in, sign out, another wallet). */
 export function setPlayPass(p: string | null, wallet: string | null) {
@@ -16,12 +22,29 @@ export function setPlayPass(p: string | null, wallet: string | null) {
   passWallet = p ? wallet : null;
   if (!p) waiting.length = 0;
   else while (waiting.length) { const w = waiting.shift()!; send(w.a, w.body); }
+  for (const fn of passHooks) fn(passWallet);
 }
 /** The wallet the pass is for, when signed in. */
 export const playWallet = () => passWallet;
+let signer: (() => Promise<void>) | null = null;
+/** game/dm.ts hands over its wallet sign-in here (dm imports this file, not the other way round). */
+export const setPlaySigner = (fn: () => Promise<void>) => void (signer = fn);
+let signing: Promise<string | null> | null = null;
+/** Make sure the wallet is signed in, asking it to sign when it is not. Null when signed in, else the message to show. */
+export function needPass(): Promise<string | null> {
+  if (pass) return Promise.resolve(null);
+  if (!signer) return Promise.resolve('Connect your wallet and sign in first.');
+  signing ??= signer()
+    .then(() => (pass ? null : 'Sign in did not finish. Try again.'))
+    .catch((e) => (e instanceof Error && e.message ? e.message : 'Sign in did not finish. Try again.'))
+    .finally(() => { signing = null; });
+  return signing;
+}
+/** The sign-in pass itself, for other signed functions (game/clans.ts). */
+export const playPass = () => pass;
 
 /** One call that needs the answer (an arena ticket). Null without a pass or on any failure. */
-export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills', body: Record<string, unknown>): Promise<T | null> {
+export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills' | 'refs' | 'cup', body: Record<string, unknown>): Promise<T | null> {
   const base = restBase();
   if (!base || !pass) return null;
   try {
@@ -37,7 +60,7 @@ export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills', bo
 }
 
 /** A call whose error message the player should see (University tips): { ok } or { error }. */
-export async function playAsk<T>(a: 'tip' | 'tipvote' | 'buyskill', body: Record<string, unknown>): Promise<(T & { ok: true }) | { ok?: false; error: string }> {
+export async function playAsk<T>(a: 'tip' | 'tipvote' | 'buyskill' | 'nugsquote' | 'nugsbuy' | 'cardquote' | 'cardbuy' | 'reflink' | 'prefs' | 'setprefs' | 'cupjoin' | 'cupleave', body: Record<string, unknown>): Promise<(T & { ok: true }) | { ok?: false; error: string }> {
   const base = restBase();
   if (!base || !pass) return { error: 'Sign in first.' };
   try {

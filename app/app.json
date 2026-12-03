@@ -3,22 +3,26 @@
     "name": "Gali",
     "slug": "gali",
     "scheme": "gali",
-    "version": "1.9.7",
+    "version": "1.10.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070d20",
     "android": {
-      "package": "trade.aeonian.gali",
-      "versionCode": 31,
+      "package": "gali.play.app",
+      "versionCode": 38,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#070d20"
+        "backgroundColor": "#1b1426"
       },
       "permissions": [
         "VIBRATE",
         "POST_NOTIFICATIONS",
         "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false,
       "allowBackup": false
@@ -51,12 +55,22 @@
       ],
       "expo-font",
       [
+        "expo-navigation-bar",
+        {
+          "hidden": true,
+          "enforceContrast": false
+        }
+      ],
+      [
         "expo-audio",
         {
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-web-browser",
+      "react-native-quick-crypto"
     ],
     "extra": {
       "eas": {

@@ -6,6 +6,10 @@
  * picture needs into a Snapshot and pushes it if anything changed. The engine
  * sends back taps, sounds and where your miner is. Nothing here draws.
  */
+import { onRemoteSkill } from '../game/skillFx';
+import { WORLD_MOVE } from '../game/skillWorld';
+import { isSkill } from '../game/brawl2/sim';
+import { SKILL_INFO } from '../game/brawl2/specials';
 import { useTutorial } from '../game/tutorial';
 import { useName } from '../game/username';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,7 +23,7 @@ import { CLAIMS, openSpot } from '../engine/island';
 import { useDomZones, zoneEvent } from '../ui/zones';
 import type { EngineEvent, Look, PeerView, Snapshot } from '../engine/types';
 import { fx } from './fx';
-import { GUTTER, layoutNow, TOP_H } from '../ui/layout';
+import { GUTTER, layoutNow, PHONE_APP, TOP_H } from '../ui/layout';
 import { atlasSource } from './atlasSource';
 import GameView, { type GameRef } from './GameView';
 import { useView } from './view';
@@ -88,6 +92,9 @@ function islandRideSnap() {
   };
 }
 
+/** The phone app in the lobby: the lobby fills the screen over the island. */
+const islandCovered = () => PHONE_APP && useLobby.getState().where === 'lobby' && !(oreLive && !useGame.getState().wallet.owner);
+
 function snapshot(): Snapshot {
   const st = useGame.getState();
   const world = useWorld.getState();
@@ -145,6 +152,7 @@ function snapshot(): Snapshot {
     quality: 1,
     amounts: st.dockTab === 'pro',
     claimedAt: st.claimedAt,
+    covered: islandCovered(),
     onIsland: useLobby.getState().where === 'island',
     mapView: useView.getState().mapView,
     ...islandRideSnap(),
@@ -258,12 +266,14 @@ export default function PixelMine() {
   useEffect(() => {
     fightFn = () => ref.current?.attack?.();
     skillFn = (m, c) => ref.current?.skill?.(m, c);
+    const offSkills = onRemoteSkill('island', (id, k) => { if (isSkill(k)) ref.current?.peerSkill?.(id, WORLD_MOVE[k], SKILL_INFO[k].color); });
     jumpFn = () => ref.current?.jump?.();
     grabFn = () => ref.current?.grab?.();
     rideFn = () => ref.current?.ride?.();
     return () => {
       fightFn = null;
       skillFn = null;
+      offSkills();
       jumpFn = null;
       grabFn = null;
       rideFn = null;
@@ -275,10 +285,16 @@ export default function PixelMine() {
     startIslandRides();
     let last = Date.now();
     let sent = '';
+    let wasCovered = false;
+    let n = 0;
     const id = setInterval(() => {
       const now = Date.now();
       stepPeers(Math.min(0.3, (now - last) / 1000));
       last = now;
+      // everyone keeps walking; only the drawing rests
+      const covered = islandCovered();
+      if (covered && wasCovered && ++n % 5) return;
+      wasCovered = covered;
       const snap = snapshot();
       const json = JSON.stringify(snap);
       // On Android the ref is a proxy whose methods only exist once the WebView has

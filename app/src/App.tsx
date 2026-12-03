@@ -1,9 +1,10 @@
 import { useBrawl, _test } from './game/brawl';
 import { useAppFonts } from './fonts';
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SidePanel } from './ui/Side';
-import { LANDSCAPE_APP, layoutNow, useLayout } from './ui/layout';
+import { LANDSCAPE_APP, layoutNow, useLayout, PHONE_APP } from './ui/layout';
 import { TAB_KEY } from './ui/TabBar';
 import { useView } from './pixel/view';
 import { BLOCKS } from './game/constants';
@@ -28,8 +29,12 @@ import { DmSheet } from './ui/Dm';
 import { Busy, GearReveal, LevelUp, LiveNotice, Onboarding, ResultPop, WalletGate, WalletPicker } from './ui/Modals';
 import { Sheet } from './ui/Sheet';
 import { MarketWindow } from './ui/Market';
-import { MineAnywhere } from './ui/MineAnywhere';
+import { useMinePanel, MineAnywhere } from './ui/MineAnywhere';
 import { MotherlodeAlert } from './ui/MotherlodeAlert';
+import { NugsWelcome } from './ui/NugsWelcome';
+import './game/referrals'; // keeps a ?ref= invite code until sign-in, then links it
+import './game/nugsShop'; // a paid NUGS order not credited yet is sent again at sign-in
+import './game/cardShop'; // a paid Mining Card without its code yet is asked for again at sign-in
 import { GlobalHosts } from './ui/Lobby';
 import { CardHosts } from './ui/MiningCards';
 import { watchCardRun } from './game/cardRun';
@@ -55,6 +60,7 @@ import { useLobby } from './game/lobby';
 import { useCave } from './game/caveStore';
 import { useArcade } from './game/arcade';
 import { HollowSplash } from './ui/Season';
+import { EmailHost } from './chain/nativeEmail';
 
 
 // lets browser tests watch the game state
@@ -101,10 +107,20 @@ export default function App() {
   return <Game />;
 }
 
+/** set only by the localhost __sheet preview hook */
+let previewNoGate = false;
+
 function Game() {
   const fontsLoaded = useAppFonts();
   const [sheet, setSheet] = useState<SheetTab | null>(null);
+  const [, setPeek] = useState(0);
+  // local preview only (localhost): window.__sheet('rounds') opens a sheet without a wallet
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !/^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname ?? '')) return;
+    (window as unknown as { __sheet: (t: SheetTab | null) => void }).__sheet = (t) => { previewNoGate = true; setPeek((n) => n + 1); setSheet(t); };
+  }, []);
   const onboarded = useGame((s) => s.save.onboarded);
+  const signedIn = useGame((s) => Boolean(s.wallet.owner));
   // the mining tutorial's last step opens Quests
   const questsAt = useTut((s) => s.questsAt);
   useEffect(() => {
@@ -190,20 +206,25 @@ function Game() {
   }, [sheet]);
 
   useEffect(() => {
-    if (onboarded) void scheduleDailyReminder();
-  }, [onboarded]);
+    // the phone app asks about notifications once you are signed in, not over the start card
+    if (onboarded && (!PHONE_APP || signedIn)) void scheduleDailyReminder();
+  }, [onboarded, signedIn]);
 
   // The island draws straight away; the interface waits for its fonts.
   return (
     <SafeAreaProvider>
+      <EmailHost>
       <View style={styles.root}>
         <StatusBar style="light" hidden={LANDSCAPE_APP} />
+        {/* Android's back, home and recents bar: a swipe from the edge brings it back for a moment */}
+        {Platform.OS === 'android' ? <NavigationBar hidden /> : null}
         <Edges>
           <PixelMine />
           {fontsLoaded ? <Ui sheet={sheet} setSheet={setSheet} /> : null}
         </Edges>
         <Splash fontsLoaded={fontsLoaded} />
       </View>
+      </EmailHost>
     </SafeAreaProvider>
   );
 }
@@ -289,10 +310,14 @@ function MineOffIsland() {
 }
 
 function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTab | null) => void }) {
-  const guest = useGame((s) => oreLive && !s.wallet.owner);
+  const guest = useGame((s) => oreLive && !s.wallet.owner) && !previewNoGate;
   const owner = useGame((s) => s.wallet.owner);
   const { desktop } = useLayout();
   useHotkeys(sheet, setSheet, desktop && !guest);
+  // a page opens over the middle of a phone held sideways, where the mining pop-up is
+  useEffect(() => {
+    if (LANDSCAPE_APP && sheet) useMinePanel.getState().setOpen(false);
+  }, [sheet]);
   // Founding Miner status and the NFT inventory follow the connected wallet
   useEffect(() => {
     if (!oreLive) return;
@@ -338,6 +363,7 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
         <University />
         <DmSheet />
         <MotherlodeAlert />
+        <NugsWelcome />
         <GlobalHosts />
         <CardHosts />
     </>

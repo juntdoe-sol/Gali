@@ -8,6 +8,7 @@ import { loadKey } from '../autopilot/core.ts';
 import { clampParams, isStyle, STYLE_BOUNDS, STYLE_DEFAULTS, type AiParams, type Style } from '../_shared/aiStrategy.ts';
 import { botAllowed } from '../_shared/botAccess.ts';
 import { run, sweepFees, type BotChoice, type Hooks } from './core.ts';
+import { scrub } from '../_shared/scrub.ts';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 /** Prices older than this and the AI sits out: a stale price could make a bad round look good. */
@@ -149,7 +150,7 @@ Deno.serve(async (req) => {
   const conn = new Connection(rpc, 'confirmed');
   const passes = await run(conn, signer, supabaseHooks(base, key), 50_000);
   // Gali's 1% collects on the AI key round by round; move it on to the revenue wallet
-  const swept = await sweepFees(conn, signer).catch((e) => (console.log(`sweep: ${String((e as Error)?.message ?? e).slice(0, 160)}`), 0n));
+  const swept = await sweepFees(conn, signer).catch((e) => (console.log(`sweep: ${scrub(e, 160)}`), 0n));
   const report = {
     executor: signer.publicKey.toBase58(),
     passes: passes.length,

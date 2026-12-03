@@ -4,7 +4,7 @@
  * Your miner stands on a holo pedestal with its five slots wired in around it: Head, Clothes and Shoes on the left,
  * Weapon and Pet on the right (and a jump to the Gear Market). Tap a slot and the rail under the bay slides through
  * what you own for it; tap an item to equip it, and the miner re-materialises wearing it. Your look goes out to the
- * lobby, island and arena as before. Below: the vault, with the Gali NFTs the wallet holds (the Founding Miner and
+ * lobby, island and arena as before. Below: your three Fight Club skills, then the vault, with the Gali NFTs the wallet holds (the Founding Miner and
  * Level 10 / Level 20 certificates now, Gear 555 when the market opens), read on chain through the `nft` function.
  */
 import { useEffect, useState, type ReactNode } from 'react';
@@ -20,6 +20,9 @@ import { useName } from '../game/username';
 import { CertCard, postOnX, saveCert } from './CertClaim';
 import { CertRow, MilestoneVault } from './Milestones';
 import { BagCards } from './MiningCards';
+import { SkillLoadout } from './SkillShop';
+import { LANDSCAPE_APP, PHONE_APP, useLayout } from './layout';
+import { Pager, TabPage } from './phone';
 import { T, U } from './kit';
 import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
@@ -157,7 +160,14 @@ function Wires({ width, height, ys, side, lit }: { width: number; height: number
   );
 }
 
-function Bay({ width }: { width: number }) {
+/** `phone`: smaller slots; sideways the slot's items sit beside the bay instead of under it. */
+function Bay({ width: full, phone }: { width: number; phone?: boolean }) {
+  const wide = Boolean(phone) && LANDSCAPE_APP;
+  // a short upright phone: smaller slots and items, so the page still fits without scrolling
+  const { h } = useLayout();
+  const tight = h < 800 && Boolean(phone) && !wide;
+  const tiny = tight && h < 690;
+  const width = wide ? Math.floor((full * 0.54) / U) * U : full;
   const eq = useEquipped();
   const sex = useName((s) => s.sex) === 'f' ? 'f' : 'm';
   const name = useName((s) => s.name);
@@ -167,7 +177,7 @@ function Bay({ width }: { width: number }) {
   const [slot, setSlot] = useState<Slot>('head');
   const def = SLOTS.find((s) => s.id === slot)!;
   const gap = U * 4;
-  const slotW = width >= 500 ? 86 : width >= 360 ? 70 : 60;
+  const slotW = phone ? (wide ? 48 : tiny ? 38 : tight ? 50 : 62) : width >= 500 ? 86 : width >= 360 ? 70 : 60;
   const slotH = slotW + 24;
   const colH = slotH * 3 + gap * 2;
   const stageW = width - slotW * 2 - gap * 2;
@@ -182,8 +192,8 @@ function Bay({ width }: { width: number }) {
     return <SlotCell key={id} s={s} item={eq[id]} on={slot === id} size={slotW} onPress={() => setSlot(id)} />;
   };
   return (
-    <View style={{ gap: 10 }}>
-      <View style={styles.bayHead}>
+    <View style={wide ? { flexDirection: 'row', gap: 10 } : { gap: 10 }}>
+      {wide || tight ? null : <View style={styles.bayHead}>
         <Prompt text={`loadout://${(name || 'miner').toLowerCase()}`} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -196,7 +206,7 @@ function Bay({ width }: { width: number }) {
             OWNED <T v="tiny" style={{ fontSize: 9, color: COLORS.text }}>{String(totalOwned).padStart(2, '0')}</T>
           </T>
         </View>
-      </View>
+      </View>}
       <View style={{ flexDirection: 'row', gap }}>
         <View style={{ gap }}>{LEFT.map(cell)}</View>
         <View style={{ width: stageW, height: colH }}>
@@ -233,6 +243,7 @@ function Bay({ width }: { width: number }) {
         </View>
       </View>
 
+      <View style={wide ? { flex: 1, minWidth: 0 } : undefined}>
       <TechPanel
         title={`SLOT · ${def.label}`}
         right={
@@ -261,7 +272,7 @@ function Bay({ width }: { width: number }) {
                     const hov = (st as { hovered?: boolean }).hovered;
                     return (
                       <View style={[styles.item, { borderColor: on ? COLORS.teal : hov ? alpha(hue, 0.8) : TECH.rule, backgroundColor: on ? alpha(COLORS.teal, 0.1) : 'transparent' }]}>
-                        <View style={styles.itemArt}>
+                        <View style={[styles.itemArt, tight && { height: tiny ? 30 : 46 }]}>
                           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 8, height: U, backgroundColor: alpha(hue, 0.4) }} />
                           <Part k={g.key} scale={2} icon />
                         </View>
@@ -284,7 +295,7 @@ function Bay({ width }: { width: number }) {
             })}
             <Pressable onPress={() => showMarket(def.market)} accessibilityRole="button" accessibilityLabel="More in the Gear Market">
               {(st) => (
-                <View style={[styles.item, styles.ghost, { borderColor: (st as { hovered?: boolean }).hovered ? COLORS.gold : alpha(COLORS.gold, 0.35) }]}>
+                <View style={[styles.item, styles.ghost, tight && { height: tiny ? 98 : 114 }, { borderColor: (st as { hovered?: boolean }).hovered ? COLORS.gold : alpha(COLORS.gold, 0.35) }]}>
                   <PixIcon name="sparkle" size={26} />
                   <T v="display" style={{ fontSize: 16, lineHeight: 17, color: COLORS.gold, textAlign: 'center' }}>
                     MORE IN{'\n'}THE MARKET
@@ -307,6 +318,7 @@ function Bay({ width }: { width: number }) {
           </T>
         ) : null}
       </TechPanel>
+      </View>
     </View>
   );
 }
@@ -337,7 +349,9 @@ function Achievements() {
   const list = ACHIEVEMENTS.filter((a) => have.includes(a.id));
   return (
     <TechPanel title={`ACHIEVEMENTS · ${list.length} UNLOCKED`} color={COLORS.teal}>
-      {list.length ? (
+      {list.length && PHONE_APP ? (
+        <Pager items={list} per={8} cols={4} render={(a) => <View key={a.id} style={styles.achRow}><PixIcon name="medal" size={22} /><View style={{ flex: 1, minWidth: 0 }}><T v="display" numberOfLines={1} style={{ fontSize: 15, lineHeight: 16, color: COLORS.gold }}>{a.label}</T><T v="muted" numberOfLines={LANDSCAPE_APP ? 2 : 1} style={{ fontSize: 11 }}>{a.desc}</T></View></View>} />
+      ) : list.length ? (
         <View style={styles.achGrid}>
           {list.map((a) => (
             <View key={a.id} style={[styles.ach, { borderColor: COLORS.gold, backgroundColor: 'rgba(255,201,60,0.1)' }]}>
@@ -451,9 +465,28 @@ export function Inventory() {
   useEffect(() => {
     void refresh(owner, true);
   }, [owner, refresh]);
+  const [page, setPage] = useState<'gear' | 'skills' | 'cards' | 'certs' | 'badges'>('gear');
+  // the phone app: one card, no scrolling
+  if (PHONE_APP)
+    return (
+      <TabPage
+        tabs={[
+          { id: 'gear', label: 'GEAR' },
+          { id: 'skills', label: 'SKILLS' },
+          { id: 'cards', label: 'CARDS' },
+          { id: 'certs', label: 'CERTS' },
+          { id: 'badges', label: 'BADGES' },
+        ]}
+        tab={page}
+        onTab={setPage}
+      >
+        {page === 'gear' ? <Measure>{(w) => <Bay width={w} phone />}</Measure> : page === 'skills' ? <SkillLoadout /> : page === 'cards' ? <BagCards /> : page === 'certs' ? <Certificates /> : <Achievements />}
+      </TabPage>
+    );
   return (
     <View style={{ gap: 14 }}>
       <Measure>{(w) => <Bay width={w} />}</Measure>
+      <SkillLoadout />
       <BagCards />
       <Vault />
     </View>
@@ -469,6 +502,7 @@ const styles = StyleSheet.create({
   marketSlot: { justifyContent: 'center', gap: 4 },
   bayTag: { position: 'absolute', right: 12, top: 12, flexDirection: 'row', alignItems: 'center', gap: 4 },
   achGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  achRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, padding: 6, borderWidth: U, borderColor: COLORS.gold, backgroundColor: 'rgba(255,201,60,0.1)' },
   ach: { flexGrow: 1, flexBasis: 130, maxWidth: 200, padding: 8, gap: 4, alignItems: 'center', borderWidth: U },
   questNote: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: U, borderColor: TECH.rule, borderStyle: 'dashed' },
   item: { width: 96, padding: 6, gap: 4, alignItems: 'center', borderWidth: U },

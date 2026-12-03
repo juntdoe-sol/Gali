@@ -9,6 +9,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { short, TIP_LIMITS, TIP_SKR_MINT, type TipToken } from '../chain/light';
 import { COLORS } from '../game/constants';
+import { openReport } from '../game/reports';
 import { backToInbox, closeDm, dmReady, openDm, sendDm, sendTokens, setBlocked, signIn, startDm, useDm, type DmMsg, type DmThread } from '../game/dm';
 import { useGame } from '../game/store';
 import { Btn, Choice, Frame, IconBtn, INPUT, PixelBox, T, Tip, U } from './kit';
@@ -245,11 +246,18 @@ function Thread() {
         <Btn kind="gold" small label="Send" disabled={!text.trim()} onPress={send} />
       </View>
       <Err />
-      <Pressable onPress={() => void setBlocked(!blocked)} accessibilityRole="button" style={{ alignSelf: 'center', padding: 4 }}>
-        <T v="muted" style={{ fontSize: 11, textDecorationLine: 'underline' }}>
-          {blocked ? 'Unblock this player' : 'Block this player'}
-        </T>
-      </Pressable>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
+        <Pressable onPress={() => void setBlocked(!blocked)} accessibilityRole="button" style={{ padding: 4 }}>
+          <T v="muted" style={{ fontSize: 11, textDecorationLine: 'underline' }}>
+            {blocked ? 'Unblock this player' : 'Block this player'}
+          </T>
+        </Pressable>
+        <Pressable onPress={() => openReport({ place: 'dm', name: withName || short(withWallet), wallet: withWallet })} accessibilityRole="button" style={{ padding: 4 }}>
+          <T v="muted" style={{ fontSize: 11, textDecorationLine: 'underline' }}>
+            Report this player
+          </T>
+        </Pressable>
+      </View>
     </>
   );
 }

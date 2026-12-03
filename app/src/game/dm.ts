@@ -15,10 +15,11 @@ import { create } from 'zustand';
 import { loadChain } from '../chain/lazy';
 import type { TipToken } from '../chain/light';
 import { getSecret, removeSecret, setSecret } from '../chain/secure';
+import type { ReportReason, ReportTarget } from './reports';
 import { haptic, play } from './sfx';
 import { useGame } from './store';
 import { useName } from './username';
-import { setPlayPass } from './play';
+import { needPass, setPlayPass, setPlaySigner } from './play';
 import { publicKey, restBase } from './world';
 
 export interface DmMsg {
@@ -86,11 +87,23 @@ export const useDm = create<DmState>(() => ({
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const base = restBase();
   if (!base) throw new Error('Messages are not set up in this build');
-  const r = await fetch(`${base}/functions/v1/dm`, {
-    method: 'POST',
-    headers: { apikey: publicKey(), Authorization: `Bearer ${publicKey()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  // give up instead of waiting for the gateway's 160 s 504 (a tip waits longer: the server checks the chain)
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), body.a === 'tip' ? 60_000 : 20_000);
+  let r: Response;
+  try {
+    r = await fetch(`${base}/functions/v1/dm`, {
+      method: 'POST',
+      headers: { apikey: publicKey(), Authorization: `Bearer ${publicKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctl.signal,
+    });
+  } catch (e) {
+    if (ctl.signal.aborted) throw new Error('The message server is slow. Try again.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && body.a !== 'login') {
     // the pass ran out or the server changed its secret: sign in again
@@ -114,7 +127,7 @@ async function restore() {
 }
 
 /** Domains the server accepts in the sign-in text (supabase/functions/_shared/pass.ts SIGNIN_DOMAINS). */
-const SIGNIN_DOMAINS = ['betatest.gali.lol', 'galiisland.bounded.page'];
+const SIGNIN_DOMAINS = ['play.gali.lol', 'betatest.gali.lol', 'galiisland.bounded.page'];
 /** The site the player sees in their wallet: the one the game is open on, or the main one (the Android app). */
 function signInDomain(): string {
   try {
@@ -286,6 +299,14 @@ export async function setBlocked(on: boolean) {
   }
 }
 
+/** Report a player, chat line or clan to the team (game/reports.ts). Needs a sign-in. */
+export async function sendReport(r: ReportTarget & { reason: ReportReason; note: string; block: boolean }) {
+  const pass = useDm.getState().pass;
+  if (!pass) throw new Error('Sign in first');
+  const out = await call<{ ok: boolean; blocked: boolean }>({ a: 'report', pass, who: r.wallet ?? undefined, mid: r.mid, name: r.name, place: r.place, reason: r.reason, note: r.note, block: r.block });
+  if (out.blocked && r.wallet && useDm.getState().withWallet === r.wallet) useDm.setState({ blocked: true });
+}
+
 /* ---------------- keeping it fresh ---------------- */
 const asked = new Set<string>();
 /** Once per wallet per app session, ask the wallet to sign in, so ranks, check-ins and chat history are saved. */
@@ -295,7 +316,7 @@ function autoSignIn() {
   asked.add(owner);
   setTimeout(() => {
     if (useGame.getState().wallet.owner !== owner || useDm.getState().pass) return;
-    void signIn().catch(() => undefined); // declined or failed: the game still works, nothing is saved
+    void needPass(); // declined or failed: the game still works, nothing is saved
   }, 1500);
 }
 
@@ -304,6 +325,7 @@ let started = false;
 export function startDm() {
   if (started) return;
   started = true;
+  setPlaySigner(signIn);
   // play records (ranks, check-ins, chat history) use the same pass
   useDm.subscribe((s, prev) => { if (s.pass !== prev.pass || s.me !== prev.me) setPlayPass(s.pass, s.me); });
   setPlayPass(useDm.getState().pass, useDm.getState().me);

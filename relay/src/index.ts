@@ -20,6 +20,7 @@ export interface Env {
 const FLUSH_MS = 60;
 const DEFAULT_ORIGINS = [
   'https://galiisland.bounded.page',
+  'https://play.gali.lol',
   'https://betatest.gali.lol',
   'https://gali.lol',
   'https://www.gali.lol',
@@ -53,7 +54,7 @@ export class GaliHub implements DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
     const urls = [env.HELIUS_RPC_URL, env.ALCHEMY_RPC_URL].filter((u): u is string => Boolean(u));
-    this.feed = new OreFeed(makeRpc(urls));
+    this.feed = new OreFeed(makeRpc(urls, 'https://api.gali.lol/rpc'));
     // keep-alive pings are answered without waking the object (and without billing a request)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     // woke up from hibernation: rebuild the rooms from the sockets Cloudflare kept
@@ -81,7 +82,7 @@ export class GaliHub implements DurableObject {
         {
           sockets: this.hub.size,
           rooms: this.hub.counts(),
-          feed: { ok: Boolean(this.feed.last), ageMs: this.feed.lastOkAt ? Date.now() - this.feed.lastOkAt : null, errors: this.feed.errors },
+          feed: { ok: Boolean(this.feed.last), ageMs: this.feed.lastOkAt ? Date.now() - this.feed.lastOkAt : null, errors: this.feed.errors, why: this.feed.why || undefined },
         },
         { headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' } },
       );

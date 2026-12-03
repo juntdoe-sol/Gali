@@ -4,13 +4,13 @@
  */
 import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-/** the repo page: its README links the latest APK */
-const APK_URL = 'https://github.com/juntdoe-sol/Gali#readme';
+/** Gali's download page */
+const APK_URL = 'https://gali.lol/download';
 
 function isMobileBrowser(): boolean {
   if (Platform.OS !== 'web' || typeof navigator === 'undefined' || typeof window === 'undefined') return false;
-  // test mode for the phone layout (?land=1) stays open
-  if (/[?&]land=1\b/.test(window.location?.search ?? '')) return false;
+  // test modes for the phone app's layouts (?land=1, ?phone=1) stay open
+  if (/[?&](land|phone)=1\b/.test(window.location?.search ?? '')) return false;
   const ua = navigator.userAgent || '';
   if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(ua)) return true;
   // iPadOS reports itself as a Mac; it is the only "Mac" with a touch screen
@@ -27,7 +27,7 @@ export function MobileGate() {
       <View style={styles.card}>
         <Image source={require('../../assets/brand/wordmark.png')} style={styles.logo} resizeMode="contain" />
         <Text style={styles.title}>PLAY ON A COMPUTER</Text>
-        <Text style={styles.body}>Gali runs in a desktop browser. Open betatest.gali.lol on your computer in Chrome, Brave, Edge or Firefox.</Text>
+        <Text style={styles.body}>Gali runs in a desktop browser. Open play.gali.lol on your computer in Chrome, Brave, Edge or Firefox.</Text>
         {android ? (
           <>
             <Text style={styles.body}>On an Android phone, play in the Gali app instead.</Text>

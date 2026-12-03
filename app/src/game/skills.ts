@@ -8,16 +8,23 @@
 import { create } from 'zustand';
 import { isSkill, type SkillId } from './brawl2/sim';
 import { FREE_SKILLS, SKILL_INFO } from './brawl2/specials';
-import { playAsk, playCall, playWallet } from './play';
+import { needPass, onPlayPass, playAsk, playCall, playWallet } from './play';
 import { loadJson, saveJson } from './storage';
+import type { SkillPass } from './ticket';
 
 const KEY = 'gali-skills-v1';
+/** the last NUGS the server gave each wallet, shown at once while the fresh number loads */
+const NUGS_KEY = (w: string) => `gali-nugs-v1:${w}`;
 /** SKILL alone, SKILL + side, SKILL + down */
 export const SLOT_NAMES = ['SKILL', 'SKILL + SIDE', 'SKILL + DOWN'] as const;
 const DEFAULT: (SkillId | null)[] = ['moon', 'rush', 'quake'];
 
 interface SkillsState {
   nugs: number | null;
+  /** players from before NUGS came in: the NUGS their XP gave them (shown once, ui/NugsWelcome.tsx) */
+  tester: number | null;
+  /** the server's signed list of the paid skills owned, sent with the loadout to online fights */
+  pass: SkillPass | null;
   owned: SkillId[];
   loadout: (SkillId | null)[];
   loaded: boolean;
@@ -30,18 +37,25 @@ interface SkillsState {
 
 export const useSkills = create<SkillsState>((set, get) => ({
   nugs: null,
+  tester: null,
+  pass: null,
   owned: [],
   loadout: DEFAULT,
   loaded: false,
   refresh: async () => {
-    const r = await playCall<{ ok: boolean; nugs: number; owned: string[] }>('skills', {});
-    if (r?.ok) set({ nugs: r.nugs, owned: r.owned.filter(isSkill), loaded: true });
+    const w = playWallet();
+    const r = await playCall<{ ok: boolean; nugs: number; tester?: number | null; owned: string[]; pass?: { exp: number; sig: string } | null }>('skills', {});
+    if (!r?.ok || w !== playWallet()) return;
+    set({ nugs: r.nugs, tester: r.tester ?? null, owned: r.owned.filter(isSkill), loaded: true, pass: r.pass ? { owned: r.owned, exp: r.pass.exp, sig: r.pass.sig } : null });
+    if (w) saveJson(NUGS_KEY(w), { n: r.nugs }, 0);
   },
   buy: async (k) => {
-    if (!playWallet()) return 'Connect your wallet and sign in first.';
+    const no = await needPass();
+    if (no) return no;
     const r = await playAsk<{ nugs: number }>('buyskill', { skill: k });
     if (!r.ok) return r.error;
     set((s) => ({ nugs: r.nugs ?? s.nugs, owned: s.owned.includes(k) ? s.owned : [...s.owned, k] }));
+    void get().refresh(); // a fresh pass that includes it
     return null;
   },
   equip: (slot, k) => {
@@ -64,5 +78,16 @@ export function fightLoadout(): (SkillId | null)[] {
 void loadJson<{ loadout: (SkillId | null)[] }>(KEY, { loadout: DEFAULT }).then(({ loadout }) => {
   const lo = [0, 1, 2].map((i) => (isSkill(loadout?.[i]) ? loadout[i] : null));
   useSkills.setState({ loadout: lo });
+});
+// NUGS as soon as the sign-in pass is there (not a minute later): the last known number first, then the server's
+let passFor: string | null = null;
+onPlayPass((w) => {
+  if (w !== passFor) useSkills.setState({ nugs: null, tester: null, owned: [], pass: null, loaded: false });
+  passFor = w;
+  if (!w) return;
+  void loadJson<{ n?: number }>(NUGS_KEY(w), {}).then(({ n }) => {
+    if (typeof n === 'number' && playWallet() === w && useSkills.getState().nugs === null) useSkills.setState({ nugs: n });
+  });
+  void useSkills.getState().refresh();
 });
 export { FREE_SKILLS };

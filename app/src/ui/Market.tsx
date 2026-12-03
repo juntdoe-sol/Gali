@@ -17,6 +17,7 @@ import { play } from '../game/sfx';
 import { useName } from '../game/username';
 import { MiningCards } from './MiningCards';
 import { SkillsMarket } from './SkillShop';
+import { NugsMarket } from './NugsMarket';
 import { GearSprite, TryOnSprite } from './GearSprite';
 import { Frame, IconBtn, T, U } from './kit';
 import { LANDSCAPE_APP, useLayout } from './layout';
@@ -126,6 +127,7 @@ function MarketBody({ wide, bottomPad }: { wide: boolean; bottomPad: number }) {
       <TechTab label="GEAR" on={section === 'gear'} icon={<PixIcon name="helmet" size={16} />} onPress={() => setSection('gear')} />
       <TechTab label="MINING CARDS" on={section === 'cards'} icon={<PixIcon name="gem" size={16} />} color={COLORS.gold} onPress={() => setSection('cards')} />
       <TechTab label="SKILLS" on={section === 'skills'} icon={<PixIcon name="fist" size={16} />} color="#ff8ad8" onPress={() => setSection('skills')} />
+      <TechTab label="NUGS" on={section === 'nugs'} icon={<PixIcon name="nugs" size={16} />} color={COLORS.gold} onPress={() => setSection('nugs')} />
     </View>
   );
   const headAll = wide || LANDSCAPE_APP ? (
@@ -144,11 +146,11 @@ function MarketBody({ wide, bottomPad }: { wide: boolean; bottomPad: number }) {
     </>
   );
 
-  if (section === 'cards' || section === 'skills') {
+  if (section === 'cards' || section === 'skills' || section === 'nugs') {
     return (
       <View style={{ flex: 1 }}>
         {headAll}
-        {section === 'cards' ? <MiningCards wide={wide} bottomPad={bottomPad} /> : <SkillsMarket wide={wide} bottomPad={bottomPad} />}
+        {section === 'cards' ? <MiningCards wide={wide} bottomPad={bottomPad} /> : section === 'nugs' ? <NugsMarket wide={wide} bottomPad={bottomPad} /> : <SkillsMarket wide={wide} bottomPad={bottomPad} />}
       </View>
     );
   }

@@ -128,53 +128,68 @@ h1,h2,h3{font-family:var(--font-display);font-weight:400;line-height:.9;margin:0
 .stat.live{border-color:var(--color-live);cursor:pointer;color:var(--color-ink);font:inherit}
 .stat.live b{color:var(--color-live);animation:breathe 1.2s ease-in-out infinite}
 
-/* the number catches the light as a slide lands */
-.slide.on .num{animation:numIn .6s var(--pop) .15s both}
-@keyframes numIn{from{opacity:0;transform:translateX(24px) scale(1.3)}to{opacity:1;transform:none}}
 #p-cup .inner{display:flex;flex-direction:column;min-height:100%;margin:0 auto;padding-top:min(8svh,72px)}
-/* the prize showcase: one place at a time, centred, sliding on its own */
-.prizes{--rim:var(--color-gold);--rim2:var(--color-gold-2);position:relative;width:min(640px,100%);margin:auto auto min(20svh,180px);animation:rise .7s var(--ease) .45s both}
+/* the prize showcase: a trophy on a lit stage, its loot dealt below, one place at a time */
+.prizes{--rim:var(--color-gold);--rim2:var(--color-gold-2);position:relative;width:min(600px,100%);margin:auto auto min(11svh,88px);animation:rise .7s var(--ease) .45s both}
 .prizes[data-tone="silver"]{--rim:var(--color-silver);--rim2:var(--color-silver-lo)}
 .prizes[data-tone="bronze"]{--rim:var(--color-bronze);--rim2:var(--color-bronze-lo)}
 .prizes[data-tone="teal"]{--rim:var(--color-teal);--rim2:var(--color-teal-2)}
-.deck{position:relative;height:216px;perspective:1100px;touch-action:pan-y}
-.slide{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:center;gap:24px;padding:8px 48px;background:radial-gradient(ellipse 70% 80% at 50% 50%,color-mix(in oklab,var(--color-bg) 78%,transparent),transparent 72%)}
+.prizes::before{content:"";position:absolute;inset:-24px -48px -16px;background:radial-gradient(ellipse 60% 62% at 50% 46%,color-mix(in oklab,var(--color-bg) 84%,transparent),color-mix(in oklab,var(--color-bg) 50%,transparent) 55%,transparent 78%);pointer-events:none;z-index:-1}
+.deck{position:relative;height:264px;touch-action:pan-y}
+.slide{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center}
 html:not(.js) .slide:not(.on){display:none}
-.js .slide{opacity:0;pointer-events:none;transform:translateX(60%) rotateY(-28deg) scale(.9);transition:transform .7s var(--ease),opacity .45s var(--ease)}
+.js .slide{opacity:0;pointer-events:none;transition:opacity .4s var(--ease),transform .55s var(--ease)}
+.js .slide.on{opacity:1;pointer-events:auto;transform:none}
+.js .slide.out{opacity:0;transform:translateX(-18%)}
 .slide.gold{--rim:var(--color-gold);--rim2:var(--color-gold-2)}.slide.silver{--rim:var(--color-silver);--rim2:var(--color-silver-lo)}
 .slide.bronze{--rim:var(--color-bronze);--rim2:var(--color-bronze-lo)}.slide.teal{--rim:var(--color-teal);--rim2:var(--color-teal-2)}
-.js .slide.on{opacity:1;pointer-events:auto;transform:none}
-.js .slide.out{opacity:0;transform:translateX(-60%) rotateY(28deg) scale(.9)}
-.trophy{display:grid;place-items:center;height:100%}
-.trophy img{animation:hover 3.6s ease-in-out infinite;filter:drop-shadow(0 10px 0 color-mix(in oklab,var(--color-tape) 70%,transparent))}
-.trophy.belt img{width:100%;height:auto}
-.trophy.medal img,.trophy.gift img{width:112px;height:112px}
+/* the stage: slow light rays and a glow pool behind the trophy */
+.trophy{position:relative;display:grid;place-items:center;height:108px;width:100%}
+.trophy::before{content:"";position:absolute;left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 0deg,color-mix(in oklab,var(--rim) 26%,transparent) 0 7deg,transparent 7deg 22deg);-webkit-mask:radial-gradient(circle,var(--color-tape) 18%,transparent 66%);mask:radial-gradient(circle,var(--color-tape) 18%,transparent 66%);animation:rays 28s linear infinite;z-index:-1}
+.trophy::after{content:"";position:absolute;left:50%;bottom:4px;width:200px;height:20px;transform:translateX(-50%);background:radial-gradient(ellipse at center,color-mix(in oklab,var(--rim) 45%,transparent),transparent 70%);z-index:-1}
+@keyframes rays{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(360deg)}}
+.trophy img{filter:drop-shadow(0 8px 0 color-mix(in oklab,var(--color-tape) 80%,transparent))}
+.trophy.belt img{width:236px;height:auto}
+.trophy.medal img,.trophy.gift img{width:88px;height:88px}
 .slide.on .trophy img{animation:land .7s var(--pop) both,hover 3.6s ease-in-out .7s infinite}
-@keyframes land{from{opacity:0;transform:translateY(-30px) rotate(-12deg) scale(.7)}to{opacity:1;transform:none}}
-@keyframes hover{50%{transform:translateY(-8px) rotate(2deg)}}
-.info{min-width:0}
-.num{position:relative;display:block;font-variant-numeric:tabular-nums;font-family:var(--font-display);font-size:72px;line-height:.8;color:var(--rim);text-shadow:0 4px 0 var(--rim2),0 8px 0 var(--color-tape)}
-.info .ttl{font-family:var(--font-body);font-weight:400;font-size:19px;color:var(--color-ink-2);margin:4px 0 12px;line-height:1.2}
-.loot{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.loot li{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 8px;background:var(--color-bg-3);border:2px solid var(--color-rule-2);font-size:17px;color:var(--color-ink)}
-.loot li img{width:24px;height:24px}
-.loot li.beltt{border-color:var(--color-gold);color:var(--color-gold)}
-.loot li.beltt img{width:40px;height:auto}
-.loot li.mint{border-color:var(--rim)}
-.slide.on .loot li{animation:pop .45s var(--pop) both}
-.slide.on .loot li:nth-child(1){animation-delay:.25s}.slide.on .loot li:nth-child(2){animation-delay:.32s}.slide.on .loot li:nth-child(3){animation-delay:.39s}
-.slide.on .loot li:nth-child(4){animation-delay:.46s}.slide.on .loot li:nth-child(5){animation-delay:.53s}
+@keyframes land{from{opacity:0;transform:translateY(-40px) scale(.6)}60%{opacity:1;transform:translateY(4px) scale(1.06,.94)}to{opacity:1;transform:none}}
+@keyframes hover{50%{transform:translateY(-6px)}}
+/* the title: the place, then what it is called */
+.head{display:flex;align-items:baseline;justify-content:center;gap:12px;margin:8px 0 12px}
+.num{font-variant-numeric:tabular-nums;font-family:var(--font-display);font-size:56px;line-height:.8;color:var(--rim);text-shadow:0 4px 0 var(--rim2),0 8px 0 var(--color-tape)}
+.head .ttl{margin:0;font-size:24px;line-height:1;color:var(--color-ink)}
+.slide.on .num{animation:slamIn .5s var(--pop) .12s both}
+.slide.on .head .ttl{animation:rise .45s var(--ease) .22s both}
+@keyframes slamIn{from{opacity:0;transform:scale(1.8)}to{opacity:1;transform:none}}
+/* the loot: one tile per prize, dealt in */
+.loot{list-style:none;margin:0;padding:0;display:flex;justify-content:center;gap:8px}
+.loot li{--c:var(--color-rule-2);position:relative;width:84px;height:76px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in oklab,var(--color-bg-2) 92%,transparent);box-shadow:0 -2px 0 var(--c),0 2px 0 var(--c),-2px 0 0 var(--c),2px 0 0 var(--c),0 6px 0 var(--color-tape);font-size:16px;line-height:1;color:var(--color-ink);overflow:hidden}
+.loot li img{width:32px;height:32px}
+.loot li.beltt img{width:56px;height:auto}
+.loot li.hot{--c:var(--rim);color:var(--rim)}
+.loot li.hot::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:color-mix(in oklab,var(--color-shine) 22%,transparent);transform:skewX(-20deg);animation:glint 3.8s var(--ease) 1s infinite}
+.loot li i{font-style:normal}
+.loot li b{position:absolute;top:4px;right:6px;font-weight:400;font-size:16px;color:var(--rim)}
+.slide.on .loot li{animation:deal .5s var(--pop) both}
+.slide.on .loot li:nth-child(1){animation-delay:.3s}.slide.on .loot li:nth-child(2){animation-delay:.38s}.slide.on .loot li:nth-child(3){animation-delay:.46s}
+.slide.on .loot li:nth-child(4){animation-delay:.54s}.slide.on .loot li:nth-child(5){animation-delay:.62s}
+@keyframes deal{from{opacity:0;transform:translateY(24px) rotate(-6deg) scale(.7)}to{opacity:1;transform:none}}
 @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.8)}to{opacity:1;transform:none}}
+/* controls: arrows beside the trophy, coloured pips, the promise */
 .nav{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:12px}
-.arrow{position:absolute;top:calc(50% + 6px);z-index:3;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;background:var(--color-glass);border:2px solid var(--color-rule-2);color:var(--color-ink);font:400 28px/1 var(--font-display);cursor:pointer;transition:border-color .2s var(--ease),transform .15s var(--ease)}
+.arrow{position:absolute;top:54px;z-index:3;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;background:var(--color-glass);border:0;box-shadow:0 -2px 0 var(--color-rule-2),0 2px 0 var(--color-rule-2),-2px 0 0 var(--color-rule-2),2px 0 0 var(--color-rule-2);color:var(--color-ink);cursor:pointer;transition:color .2s var(--ease),transform .15s var(--ease)}
 .arrow::before{content:"";width:10px;height:10px;border-top:3px solid currentColor;border-right:3px solid currentColor}
 .arrow.prev::before{transform:translateX(2px) rotate(-135deg)}.arrow.next::before{transform:translateX(-2px) rotate(45deg)}
-.arrow.prev{left:0}.arrow.next{right:0}
-.arrow:hover{border-color:var(--rim)}.arrow:active{transform:translateY(-50%) scale(.92)}
+.arrow.prev{left:24px}.arrow.next{right:24px}
+.arrow:hover{color:var(--rim)}.arrow.prev:hover{transform:translate(-3px,-50%)}.arrow.next:hover{transform:translate(3px,-50%)}.arrow:active{transform:translateY(-50%) scale(.9)}
 .dots{display:flex;gap:8px}
-.dots button{width:12px;height:12px;padding:0;border:2px solid var(--color-rule-2);background:transparent;cursor:pointer;transition:background-color .2s var(--ease),transform .2s var(--ease)}
-.dots button[aria-current="true"]{background:var(--rim);border-color:var(--rim);transform:scale(1.25)}
-.nav .more{color:var(--color-ink-2);font-size:16px}
+.dots button{width:12px;height:12px;padding:0;border:0;background:var(--color-rule-2);cursor:pointer;transform-origin:50% 50%;transition:background-color .2s var(--ease),transform .25s var(--pop)}
+.dots button:nth-child(1){--t:var(--color-gold)}.dots button:nth-child(2){--t:var(--color-silver)}.dots button:nth-child(3){--t:var(--color-bronze)}.dots button:nth-child(4){--t:var(--color-teal)}
+.dots button:hover{background:var(--t)}
+.dots button[aria-current="true"]{background:var(--t);transform:scaleX(2)}
+.dots button+button{margin-left:4px}
+.nav .more{color:var(--color-ink-3);font-size:16px}
+@media (prefers-reduced-motion:reduce){.trophy::before,.loot li.hot::after{animation:none}}
 
 /* Roster */
 .head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
@@ -267,15 +282,17 @@ html:not(.js) .slide:not(.on){display:none}
   .app{grid-template-rows:56px minmax(0,1fr) 66px}
   .top .mark{position:static}
   #p-cup .inner{padding-top:8px}
-  .prizes{margin-top:auto;margin-bottom:72px}
-  .deck{height:248px}
-  .slide{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px;padding:4px 44px;align-items:start;text-align:center}
-  .loot{justify-content:center}
-  .arrow{width:32px;height:32px}
-  .trophy{height:auto}.trophy.belt img{width:150px}.trophy.medal img,.trophy.gift img{width:56px;height:56px}
-  .num{font-size:48px;display:inline}.info .ttl{display:inline;margin-left:8px;font-size:17px}
-  .loot{margin-top:8px;gap:4px}.loot li{font-size:15px;padding:4px 8px;gap:4px}.loot li img{width:18px;height:18px}.loot li.beltt img{width:28px}
-  .nav .more{font-size:15px}
+  .prizes{margin-top:auto;margin-bottom:76px}
+  .prizes::before{inset:-16px -16px -8px}
+  .deck{height:232px}
+  .trophy{height:92px}.trophy::before{width:220px;height:220px}
+  .trophy.belt img{width:184px}.trophy.medal img,.trophy.gift img{width:72px;height:72px}
+  .head{margin:4px 0 8px;gap:8px}.num{font-size:48px}.head .ttl{font-size:20px}
+  .loot{gap:8px;padding:0 8px;width:100%}.loot li{flex:1 1 0;width:auto;min-width:0;max-width:76px;height:68px;gap:4px;font-size:15px}.loot li img{width:24px;height:24px}.loot li.beltt img{width:40px}
+  .loot li b{font-size:15px;top:2px;right:4px}
+  .loot li{padding:8px 4px}.loot li .wide{display:none}
+  .arrow{top:46px;width:36px;height:36px}.arrow.prev{left:4px}.arrow.next{right:4px}
+  .nav{margin-top:8px}.nav .more{font-size:15px}
   .home h1{font-size:clamp(56px,16vw,84px)}
   .tabs button{padding:12px 4px;font-size:17px}
   .top{padding:0 16px}
@@ -327,7 +344,7 @@ html:not(.js) .slide:not(.on){display:none}
       <div class="inner home">
         <h1><span>16 enter.</span><span>One wears the belt.</span></h1>
         <div class="row">
-          <a class="btn" href="https://betatest.gali.lol" target="_blank" rel="noopener">Sign up in Fight Club</a>
+          <a class="btn" href="#roster" id="signUp">Sign up in Fight Club</a>
           <span class="stat glass"><b id="spotsLeft">16</b><span>slots left</span></span>
           <span class="stat glass"><b id="whenDay">TBA</b><span id="whenTime">fight night</span></span>
           <button class="stat glass live" type="button" id="stageHint" hidden><b>Live</b><span>watch now</span></button>
@@ -336,19 +353,23 @@ html:not(.js) .slide:not(.on){display:none}
           <div class="deck" id="deck">
             <article class="slide gold on" role="group" aria-roledescription="slide" aria-label="First place" data-i="0">
               <div class="trophy belt"><img class="px" src="img/belt.png" alt="" width="520" height="230"></div>
-              <div class="info"><span class="num">1st</span><p class="ttl">First place</p><ul class="loot"><li class="beltt"><img class="px" src="img/belt.png" alt="" width="64" height="64"><span>Belt NFT</span></li><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="mint"><img class="px" src="img/item.png" alt="" width="64" height="64"><span>10 free mints</span></li></ul></div>
+              <div class="head"><span class="num">1st</span><p class="ttl">Champion</p></div>
+              <ul class="loot"><li class="beltt hot"><img class="px" src="img/belt.png" alt="" width="64" height="64"><span>Belt NFT</span></li><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="hot"><img class="px" src="img/item.png" alt="" width="64" height="64"><b>×10</b><span><i class="wide">Free </i>mints</span></li></ul>
             </article>
             <article class="slide silver" role="group" aria-roledescription="slide" aria-label="Second place" data-i="1" aria-hidden="true">
               <div class="trophy medal"><img class="px" src="img/medal2.png" alt="" width="64" height="64"></div>
-              <div class="info"><span class="num">2nd</span><p class="ttl">Second place</p><ul class="loot"><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="mint"><img class="px" src="img/item.png" alt="" width="64" height="64"><span>5 free mints</span></li></ul></div>
+              <div class="head"><span class="num">2nd</span><p class="ttl">Runner-up</p></div>
+              <ul class="loot"><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="hot"><img class="px" src="img/item.png" alt="" width="64" height="64"><b>×5</b><span><i class="wide">Free </i>mints</span></li></ul>
             </article>
-            <article class="slide bronze" role="group" aria-roledescription="slide" aria-label="Third place" data-i="2" aria-hidden="true">
+            <article class="slide bronze" role="group" aria-roledescription="slide" aria-label="Third place" data-i="2">
               <div class="trophy medal"><img class="px" src="img/medal3.png" alt="" width="64" height="64"></div>
-              <div class="info"><span class="num">3rd</span><p class="ttl">Third place</p><ul class="loot"><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="mint"><img class="px" src="img/item.png" alt="" width="64" height="64"><span>2 free mints</span></li></ul></div>
+              <div class="head"><span class="num">3rd</span><p class="ttl">Third place</p></div>
+              <ul class="loot"><li class=""><img class="px" src="img/ore.png" alt="" width="64" height="64"><span>ORE</span></li><li class=""><img class="px" src="img/skr.png" alt="" width="64" height="64"><span>SKR</span></li><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="hot"><img class="px" src="img/item.png" alt="" width="64" height="64"><b>×2</b><span><i class="wide">Free </i>mints</span></li></ul>
             </article>
             <article class="slide teal" role="group" aria-roledescription="slide" aria-label="Every fighter" data-i="3" aria-hidden="true">
               <div class="trophy gift"><img class="px" src="img/item.png" alt="" width="64" height="64"></div>
-              <div class="info"><span class="num">All</span><p class="ttl">Every fighter</p><ul class="loot"><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="mint"><img class="px" src="img/item.png" alt="" width="64" height="64"><span>1 free mint</span></li></ul></div>
+              <div class="head"><span class="num">All</span><p class="ttl">Every fighter</p></div>
+              <ul class="loot"><li class=""><img class="px" src="img/nugs.png" alt="" width="64" height="64"><span>NUGS</span></li><li class="hot"><img class="px" src="img/item.png" alt="" width="64" height="64"><b>×1</b><span><i class="wide">Free </i>mint</span></li></ul>
             </article>
           </div>
           <button type="button" class="arrow prev" id="prev" aria-label="Previous prize"></button><button type="button" class="arrow next" id="next" aria-label="Next prize"></button>
@@ -506,6 +527,7 @@ TABS.forEach((t, i) => {
   });
 });
 $('stageHint').addEventListener('click', () => go('live'));
+$('signUp').addEventListener('click', (e) => { e.preventDefault(); go('roster'); });
 addEventListener('resize', () => { movePill(); if (current === 'bracket') drawLines(); });
 addEventListener('hashchange', () => show(location.hash.slice(1), false));
 show(location.hash.slice(1) || 'cup', false);
@@ -703,10 +725,10 @@ addEventListener('pagehide', () => { if (S.viewer) navigator.sendBeacon?.(STAGE,
   function go(n, dir = 1) {
     const prev = slides[i]; i = (n + slides.length) % slides.length; const next = slides[i];
     if (prev !== next) {
-      prev.classList.remove('on'); prev.classList.add('out'); prev.setAttribute('aria-hidden', 'true');
-      next.style.transition = 'none'; next.classList.remove('out'); next.style.transform = `translateX(${dir > 0 ? 60 : -60}%) rotateY(${dir > 0 ? -28 : 28}deg) scale(.9)`;
+      prev.classList.remove('on'); prev.style.transform = `translateX(${dir > 0 ? -18 : 18}%)`; prev.classList.add('out'); prev.setAttribute('aria-hidden', 'true');
+      next.style.transition = 'none'; next.classList.remove('out'); next.style.transform = `translateX(${dir > 0 ? 18 : -18}%)`;
       void next.offsetWidth; next.style.transition = ''; next.style.transform = ''; next.classList.add('on'); next.removeAttribute('aria-hidden');
-      setTimeout(() => prev.classList.remove('out'), 700);
+      setTimeout(() => { prev.classList.remove('out'); prev.style.transform = ''; }, 600);
     }
     box.dataset.tone = tones[i];
     dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));

@@ -18,10 +18,10 @@ export const arcadeConfigured = Boolean(ARCADE_URL);
  * What a stake may go to, fixed in the app so a compromised or impersonated house server cannot redirect stakes:
  * only the house wallet's own associated token account, only these mints, only these chip sizes.
  */
-const HOUSE = new PublicKey(process.env.EXPO_PUBLIC_ARCADE_HOUSE || '9ma7yr5cMEWjZCWFHnQ1SGzYe7qQMumiRb7H6mfavPMz');
+const HOUSE = new PublicKey(process.env.EXPO_PUBLIC_ARCADE_HOUSE || 'GAL1Wjk8VTBhdhjrPo7GJxXzGax2rYtgwVKzcG2kA83F');
 const PINNED: Record<string, { mint: string; chips: string[] }> = {
-  o: { mint: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', chips: ['0.01', '0.05', '0.1'] },
-  s: { mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', chips: ['10', '50', '100'] },
+  o: { mint: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', chips: ['0.013', '0.032', '0.064'] },
+  s: { mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', chips: ['100', '250', '500'] },
 };
 /** The house account a stake of this mint must go to. */
 export function houseAccountFor(mint: string, program: string): string {

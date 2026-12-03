@@ -86,6 +86,8 @@ export interface LobbySnap {
   nearRide?: number | null;
 }
 export interface LobbyOpts {
+  /** the phone app: another screen hides the lobby completely, so it only ticks over */
+  rest?: boolean;
   spawn: 'start' | DoorId;
   /** web, after a page refresh: start on this map spot instead of the spawn (ignored if nobody can stand there) */
   at?: { x: number; y: number } | null;
@@ -497,6 +499,21 @@ export class LobbyEngine {
     }
   }
 
+  /** Another miner used a skill (they told the room): the same flourish on them, without a swing. */
+  peerSkill(id: string, move: 'jump' | 'dash' | 'burst' | 'guard', color: string) {
+    const p = [...this.peers.values()].find((q) => q.view.id === id) ?? this.peers.get(id);
+    if (!p) return;
+    const cols = [color, '#ffffff', color];
+    if (move === 'jump') this.parts.burst('star', p.x, p.y - 10, 14, 30, 34, cols, 0.7);
+    else if (move === 'dash') {
+      this.parts.burst('dust', p.x, p.y, 10, 18, 8, ['#f2e6c8', '#d8c8a8', color], 0.5);
+      this.parts.burst('star', p.x, p.y - 8, 8, 24, 10, cols, 0.5);
+    } else if (move === 'burst') {
+      this.parts.burst('star', p.x, p.y - 4, 24, 46, 22, cols, 0.8);
+      this.parts.burst('dust', p.x, p.y, 12, 30, 8, ['#f2e6c8', '#d8c8a8'], 0.6);
+    } else this.parts.burst('star', p.x, p.y - 12, 18, 22, 10, cols, 0.9);
+  }
+
   /**
    * A Fight Club skill out in the world (the SKILLS keys on the bar): a flourish in the skill's colour, a hop or a
    * dash, then an ordinary swing. Nothing new goes over the wire: whoever it hits checks it like any swing.
@@ -629,6 +646,7 @@ export class LobbyEngine {
     this.last = performance.now();
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (this.opts.rest && t - this.last < 250) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);

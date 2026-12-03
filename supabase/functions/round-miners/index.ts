@@ -2,6 +2,7 @@
 // its SOL in all and per spot, biggest first. Anyone can read it (it is all public on chain); one ORE read per few
 // seconds per instance, however many players ask. Secret: RPC_URL (mainnet RPC with getProgramAccounts).
 // Names come from gali_miners when a miner has one on Gali.
+import { scrub } from '../_shared/scrub.ts';
 const ORE_PROGRAM = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 const BOARD = 'BrcSxdp1nXFzou1YyDnQJcPNBNHgoypZmTsyKBSLLXzi';
 const MINER_SIZE = 8 + 744;
@@ -86,6 +87,6 @@ Deno.serve(async (req) => {
     cached = { at: Date.now(), body };
     return json(200, body);
   } catch (e) {
-    return json(502, { error: String((e as Error)?.message ?? e).slice(0, 160) });
+    return json(502, { error: scrub(e, 160) });
   }
 });

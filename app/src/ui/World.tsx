@@ -12,6 +12,7 @@ import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 import { useChrome } from './layout';
 import { dmReady, openDm } from '../game/dm';
+import { openReport } from '../game/reports';
 
 /** The island's emotes travel as emoji (other players' apps read them); they are drawn as pixel icons. */
 const EMOTE_PIX: Record<string, PixName> = { '👋': 'wave', '⛏️': 'pick', '🎉': 'star', '💎': 'gem', '🔥': 'fire' };
@@ -82,6 +83,20 @@ export function PeerCard() {
           }}
         />
       </View>
+      {peer.bot ? null : (
+        <Pressable
+          onPress={() => {
+            close();
+            openReport({ place: 'island', name: peer.name, wallet: dmTo, id: peer.id });
+          }}
+          accessibilityRole="button"
+          style={{ alignSelf: 'center', padding: 4, marginTop: 6 }}
+        >
+          <T v="muted" style={{ fontSize: 12, textDecorationLine: 'underline' }}>
+            Report this player
+          </T>
+        </Pressable>
+      )}
       {status !== 'online' && !peer.bot ? (
         <T v="muted" style={{ marginTop: 6, fontSize: 11 }}>
           Reconnecting to the world…

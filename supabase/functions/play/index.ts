@@ -23,10 +23,12 @@
 //   cards   {}                          this wallet's Mining Cards: unused ones it bought, and ones it redeemed
 //   skills  {}                          this wallet's NUGS (in-game coin) and the Fight Club skills it owns
 //   buyskill { skill }                  buy a skill with NUGS (sql/nugs-skills.sql)
-//   redeem  { code }                    use a Mining Card code: XP and the pack now, then the card's SOL from Gali's
-//                                       house wallet (sql/mining-cards.sql)
+//   redeem  { code }                    use a Mining Card code: XP and the pack now, and the card's SOL from Gali's
+//                                       card wallet (sql/mining-cards.sql, sql/mining-card-sales.sql)
+//   cardquote { value }                 price a Mining Card in SOL: the card's SOL to the card wallet, 1% to Gali
+//   cardbuy { id, sig }                 issue the card's code once that payment is confirmed on chain
 // Deploy: npx supabase functions deploy play
-// Secrets: DM_SECRET (shared with dm), SOLANA_RPC, TICKET_KEY (32-byte ed25519 seed, hex; see scripts/ticket-key.mjs)
+// Secrets: DM_SECRET (shared with dm), SOLANA_RPC, CARD_KEY (the card wallet, solana-keygen JSON), TICKET_KEY (32-byte ed25519 seed, hex; see scripts/ticket-key.mjs)
 //
 // Arena tickets: only a wallet that has played ORE (its ORE Miner account exists, which costs real SOL to create)
 // gets one. The app pins the ticket key's public half, so only tickets from here count, and the arena host is
@@ -36,6 +38,8 @@ import { ed25519 } from 'npm:@noble/curves@2.4.0/ed25519.js';
 import { isWallet, readPass } from '../_shared/pass.ts';
 import { readMinerRound } from '../_shared/ore.ts';
 import { scoreRound } from '../_shared/score.ts';
+import { scrub } from '../_shared/scrub.ts';
+import { b58dec, b58enc, cardPrice, seedOf, signedTransfer, transferMessage } from '../_shared/cardPay.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -58,7 +62,7 @@ const cors = {
 };
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 function fail(e: unknown) {
-  console.error('play', (e as Error)?.message ?? e);
+  console.error('play', scrub(e)); // an RPC error can quote the SOLANA_RPC URL, which carries the api-key
   return reply(500, { error: 'Something went wrong. Try again.' });
 }
 const cleanName = (n: unknown) => String(n ?? '').replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 14);
@@ -96,10 +100,116 @@ async function namePayment(sig: string, wallet: string): Promise<number | string
   }
   return paid >= NAME_FEE ? paid : 'That payment is not 0.1 SOL from your wallet to Gali.';
 }
+/* ---------- NUGS packs for SKR or ORE (supabase/sql/nugs-shop.sql) ---------- */
+/** Keep in step with app/src/game/nugsShop.ts PACKS. */
+const NUGS_PACKS: Record<number, { nugs: number; usd: number }> = { 1: { nugs: 5500, usd: 25 }, 2: { nugs: 15000, usd: 50 }, 3: { nugs: 50000, usd: 100 } };
+const PAY_MINT: Record<string, { mint: string; places: number }> = {
+  SKR: { mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', places: 2 },
+  ORE: { mint: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', places: 5 },
+};
+const QUOTE_MS = 10 * 60_000;
+
+/* ---------- Mining Cards bought with SOL (sql/mining-card-sales.sql) ---------- */
+const SOL_MINT = 'So11111111111111111111111111111111111111112';
+const CARD_VALUES = new Set([10, 25, 50, 75, 100, 250, 500, 1000]);
+/** The card wallet: holds the SOL of every card not yet redeemed, and pays it to whoever redeems the code. */
+function cardWallet(): { seed: Uint8Array; pub: string } | null {
+  const seed = seedOf(Deno.env.get('CARD_KEY'));
+  return seed ? { seed, pub: b58enc(ed25519.getPublicKey(seed)) } : null;
+}
+/** Lamports `wallet` sent with top-level System transfers to each of `to` in confirmed transaction `sig`. */
+async function solPayment(sig: string, wallet: string, to: string[]): Promise<{ got: Record<string, number>; at: number } | string> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return 'That payment does not look right.';
+  let tx: { blockTime?: number; meta?: { err?: unknown }; transaction?: { message?: { instructions?: ParsedIx[] } } } | null = null;
+  for (let i = 0; i < 5 && !tx; i++) {
+    tx = await solRpc('getTransaction', [sig, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]);
+    if (!tx) await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (!tx) return 'The payment is not on chain yet. Wait a moment and try again.';
+  if (tx.meta?.err) return 'That payment failed on chain.';
+  const got: Record<string, number> = Object.fromEntries(to.map((w) => [w, 0]));
+  for (const ix of tx.transaction?.message?.instructions ?? []) {
+    const info = ix.parsed?.info;
+    if (ix.program === 'system' && ix.parsed?.type === 'transfer' && info?.source === wallet && info?.destination && info.destination in got) got[info.destination] += Number(info.lamports) || 0;
+  }
+  return { got, at: Number(tx.blockTime ?? 0) * 1000 };
+}
+const newCardCode = () => {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  const c = Array.from(r, (b) => A[b % A.length]).join('');
+  return `GALI-${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+};
+type CardRow = { code: string; sol_lamports: number; payout_sig: string | null; payout_tx: string | null; payout_last_valid: number | null; payout_ok: boolean };
+/**
+ * Pay a redeemed card's SOL from the card wallet to `me`, once. The signed transfer is written on the card before it
+ * is sent, and only resent with the same bytes; a new one is signed only after the old one expired without landing.
+ * Returns the payout signature once it landed, else null (the app keeps waiting and asks again).
+ */
+async function payCard(me: string, code: string): Promise<string | null> {
+  const card = cardWallet();
+  if (!card) return null;
+  for (let step = 0; step < 3; step++) {
+    const { data: c } = await db.from('mining_cards').select('code, sol_lamports, payout_sig, payout_tx, payout_last_valid, payout_ok').eq('code', code).eq('redeemed_by', me).eq('status', 'redeemed').maybeSingle<CardRow>();
+    if (!c) return null;
+    if (c.payout_ok) return c.payout_sig;
+    if (c.payout_sig) {
+      const st = (await solRpc('getSignatureStatuses', [[c.payout_sig], { searchTransactionHistory: true }]))?.value?.[0];
+      if (st && !st.err && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) {
+        await db.from('mining_cards').update({ payout_ok: true }).eq('code', code).eq('payout_sig', c.payout_sig);
+        return c.payout_sig;
+      }
+      const height = Number(await solRpc('getBlockHeight', [{ commitment: 'confirmed' }]));
+      if (!st && c.payout_last_valid && height <= c.payout_last_valid) {
+        await solRpc('sendTransaction', [c.payout_tx, { encoding: 'base64', skipPreflight: true, maxRetries: 2 }]).catch(() => null);
+        return null;
+      }
+      if (st?.err) console.error('card payout failed on chain', code); // signed anew below
+      else if (st) return null; // seen but not confirmed yet
+    }
+    // first payout, or the last one expired without landing: sign a new one and claim it before sending
+    const bh = await solRpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+    const msg = transferMessage(b58dec(card.pub), b58dec(me), BigInt(c.sol_lamports), b58dec(bh.value.blockhash));
+    const { tx, sig } = signedTransfer(msg, (m) => ed25519.sign(m, card.seed));
+    const { data: claimed } = await db.rpc('mining_card_payout_claim', { p_code: code, p_wallet: me, p_old: c.payout_sig, p_sig: sig, p_tx: tx, p_last_valid: bh.value.lastValidBlockHeight });
+    if (!claimed) continue; // someone else claimed it: read again
+    await solRpc('sendTransaction', [tx, { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 }]).catch((e) => console.error('card payout send', scrub(e)));
+    return null;
+  }
+  return null;
+}
+/** The token's USD price from Jupiter, or null when it can't be read. */
+async function usdPrice(mint: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { signal: AbortSignal.timeout(5000) });
+    const p = Number((await r.json())?.[mint]?.usdPrice);
+    return p > 0 && Number.isFinite(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+type TokBal = { owner?: string; mint?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
+/** How much of `mint` the revenue wallet gained in transaction `sig`, signed by `wallet` (null: not found / failed / not theirs). */
+async function tokenPayment(sig: string, wallet: string, mint: string): Promise<{ got: number; at: number } | string> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return 'That payment does not look right.';
+  let tx: { blockTime?: number; meta?: { err?: unknown; preTokenBalances?: TokBal[]; postTokenBalances?: TokBal[] }; transaction?: { message?: { accountKeys?: { pubkey: string; signer: boolean }[] } } } | null = null;
+  for (let i = 0; i < 5 && !tx; i++) {
+    tx = await solRpc('getTransaction', [sig, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]);
+    if (!tx) await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (!tx) return 'The payment is not on chain yet. Wait a moment and try again.';
+  if (tx.meta?.err) return 'That payment failed on chain.';
+  if (!(tx.transaction?.message?.accountKeys ?? []).some((k) => k.signer && k.pubkey === wallet)) return 'That payment is not from your wallet.';
+  const sum = (list?: TokBal[]) => (list ?? []).filter((b) => b.owner === REVENUE_WALLET && b.mint === mint).reduce((a, b) => a + Number(b.uiTokenAmount?.amount ?? 0) / 10 ** Number(b.uiTokenAmount?.decimals ?? 0), 0);
+  return { got: sum(tx.meta?.postTokenBalances) - sum(tx.meta?.preTokenBalances), at: Number(tx.blockTime ?? 0) * 1000 };
+}
+
 const MODES = new Set(['lms', 'koth', 'boss', 'waves']);
 const TICKET_MS = 60 * 60_000;
 /** The text a ticket signs; the app checks the same text (app/src/game/ticket.ts). */
 export const ticketText = (wallet: string, id: string, exp: number) => `gali-ticket|${wallet}|${id}|${exp}`;
+/** The text a skill pass signs; the app checks the same text (app/src/game/ticket.ts). */
+export const skillPassText = (wallet: string, owned: string[], exp: number) => `gali-skills|${wallet}|${owned.join(',')}|${exp}`;
 
 function ticketKey(): Uint8Array | null {
   const hex = Deno.env.get('TICKET_KEY') ?? '';
@@ -159,7 +269,7 @@ Deno.serve(async (req) => {
     if (a === 'seen') {
       const { error } = await db.rpc('gali_checkin', { p_wallet: me, p_name: cleanName(q.name) });
       if (error) return fail(error);
-      await setBase(me).catch((e) => console.error('base', (e as Error)?.message ?? e));
+      await setBase(me).catch((e) => console.error('base', scrub(e)));
       return reply(200, { ok: true });
     }
     if (a === 'rename') {
@@ -184,9 +294,127 @@ Deno.serve(async (req) => {
       return reply(200, { ok: true, name });
     }
     if (a === 'skills') {
-      const [n, owned] = await Promise.all([db.rpc('gali_nugs', { p_wallet: me }), db.from('gali_skills').select('skill').eq('wallet', me)]);
+      const [n, owned, row] = await Promise.all([
+        db.rpc('gali_nugs', { p_wallet: me }),
+        db.from('gali_skills').select('skill').eq('wallet', me),
+        db.from('gali_miners').select('xp, nugs_bonus, first_seen').eq('wallet', me).maybeSingle(),
+      ]);
       if (n.error || owned.error) return fail(n.error ?? owned.error);
-      return reply(200, { ok: true, nugs: Number(n.data ?? 0), owned: (owned.data ?? []).map((r: { skill: string }) => r.skill) });
+      // testers from before NUGS came in (2026-11-18): the NUGS their XP gave them, for a one-time thank-you
+      const m = row.data as { xp: number; nugs_bonus: number; first_seen: string } | null;
+      const tester = m && Date.parse(m.first_seen) < Date.parse('2026-11-18T17:53:04Z') ? Math.floor(Number(m.xp) / 10) + Number(m.nugs_bonus ?? 0) : null;
+      const list = (owned.data ?? []).map((r: { skill: string }) => r.skill).sort();
+      // a pass: the skills this wallet owns, signed with the ticket key, so other fighters can check a loadout
+      const key = ticketKey();
+      const exp = Date.now() + 2 * 3600_000;
+      const pass = key ? { exp, sig: b64(ed25519.sign(new TextEncoder().encode(skillPassText(me, list, exp)), key)) } : null;
+      return reply(200, { ok: true, nugs: Number(n.data ?? 0), tester, owned: list, pass });
+    }
+    // invite friends (supabase/sql/referrals.sql): my code, my friends, and whether I can still enter someone's code
+    if (a === 'refs') {
+      const [list, mine, mined] = await Promise.all([
+        db.rpc('gali_ref_stats', { p_wallet: me }),
+        db.from('gali_referrals').select('referrer').eq('invitee', me).maybeSingle(),
+        db.from('gali_rounds').select('round_id').eq('wallet', me).limit(1),
+      ]);
+      if (list.error) return fail(list.error);
+      const friends = ((list.data ?? []) as { invitee: string; name: string | null; activated_at: string | null; earned_pts: number }[])
+        .map((f) => ({ name: f.name || `${f.invitee.slice(0, 4)}…`, mining: Boolean(f.activated_at), pts: Number(f.earned_pts) }));
+      let invitedBy: string | null = null;
+      if (mine.data?.referrer) {
+        const { data: r } = await db.from('gali_miners').select('name').eq('wallet', mine.data.referrer).maybeSingle();
+        invitedBy = r?.name || `${String(mine.data.referrer).slice(0, 4)}…`;
+      }
+      return reply(200, { ok: true, code: me.slice(0, 8), friends, invitedBy, canEnter: !mine.data && !(mined.data ?? []).length });
+    }
+    if (a === 'reflink') {
+      const code = String(q.code ?? '').trim();
+      const { data, error } = await db.rpc('gali_ref_link', { p_invitee: me, p_code: code });
+      if (error) return fail(error);
+      const msg: Record<string, string> = {
+        self: "That's your own code. Send it to a friend instead.",
+        already: 'You are already linked to a friend.',
+        old: 'Invite codes are for new miners who have not mined a round yet.',
+        unknown: 'No Gali miner has that code. Check it and try again.',
+      };
+      if (data !== 'ok') return reply(400, { error: msg[String(data)] ?? 'Could not use that code.', reason: data });
+      return reply(200, { ok: true });
+    }
+    if (a === 'nugsquote') {
+      const pack = NUGS_PACKS[Number(q.pack)];
+      const tok = PAY_MINT[String(q.token ?? '')];
+      if (!pack || !tok) return reply(400, { error: 'Pick a pack and SKR or ORE.' });
+      const price = await usdPrice(tok.mint);
+      if (!price) return reply(503, { error: 'Could not read the price right now. Try again in a minute.' });
+      const f = 10 ** tok.places;
+      const amount = Math.ceil((pack.usd / price) * f) / f;
+      const expires = new Date(Date.now() + QUOTE_MS).toISOString();
+      const { data, error } = await db.from('gali_nugs_orders').insert({ wallet: me, pack: Number(q.pack), nugs: pack.nugs, usd: pack.usd, token: String(q.token), amount, price_usd: price, expires_at: expires }).select('id').single();
+      if (error) return fail(error);
+      return reply(200, { ok: true, id: data.id, token: String(q.token), amount, to: REVENUE_WALLET, nugs: pack.nugs, usd: pack.usd, expires });
+    }
+    if (a === 'nugsbuy') {
+      const id = String(q.id ?? '');
+      const sig = String(q.sig ?? '');
+      if (!/^[0-9a-f-]{36}$/.test(id)) return reply(400, { error: 'No such order.' });
+      const { data: o, error } = await db.from('gali_nugs_orders').select('*').eq('id', id).eq('wallet', me).maybeSingle();
+      if (error) return fail(error);
+      if (!o) return reply(404, { error: 'No such order.' });
+      if (o.status === 'paid') {
+        if (o.sig !== sig) return reply(400, { error: 'This order is already paid.' });
+        const { data: n } = await db.rpc('gali_nugs', { p_wallet: me });
+        return reply(200, { ok: true, nugs: Number(n ?? 0), added: Number(o.nugs) });
+      }
+      const pay = await tokenPayment(sig, me, PAY_MINT[o.token].mint);
+      if (typeof pay === 'string') return reply(400, { error: pay });
+      // paid inside the quote's 10 minutes (a little grace for a slow confirm), and at least the quoted amount
+      if (pay.at && (pay.at < Date.parse(o.created_at) - 60_000 || pay.at > Date.parse(o.expires_at) + 5 * 60_000)) return reply(400, { error: 'That payment is outside this order\'s time. Message the team on the docs board with the transaction.' });
+      if (pay.got + 1e-9 < Number(o.amount)) return reply(400, { error: `That payment is less than ${o.amount} ${o.token} to Gali.` });
+      const { data: n, error: e2 } = await db.rpc('gali_nugs_credit', { p_order: id, p_wallet: me, p_sig: sig });
+      if (e2) return reply(400, { error: e2.code === '23505' ? 'That payment was already used for another order.' : 'Could not add the NUGS. Try again.' });
+      if (n === null) return reply(400, { error: 'This order is already paid.' });
+      return reply(200, { ok: true, nugs: Number(n), added: Number(o.nugs) });
+    }
+    if (a === 'cardquote') {
+      const value = Number(q.value);
+      const card = cardWallet();
+      if (!card) return reply(503, { error: 'Mining Cards are not on sale right now.' });
+      if (!CARD_VALUES.has(value)) return reply(400, { error: 'Pick a card.' });
+      const price = await usdPrice(SOL_MINT);
+      if (!price) return reply(503, { error: 'Could not read the SOL price right now. Try again in a minute.' });
+      const { sol, pay, fee } = cardPrice(value, price);
+      const expires = new Date(Date.now() + QUOTE_MS).toISOString();
+      const { data, error } = await db.from('mining_card_orders').insert({ wallet: me, value, sol_lamports: String(sol), pay_lamports: String(pay), fee_lamports: String(fee), price_usd: price, expires_at: expires }).select('id').single();
+      if (error) return fail(error);
+      return reply(200, { ok: true, id: data.id, value, sol_lamports: Number(sol), pay_lamports: Number(pay), fee_lamports: Number(fee), to: card.pub, feeTo: REVENUE_WALLET, expires });
+    }
+    if (a === 'cardbuy') {
+      const id = String(q.id ?? '');
+      const sig = String(q.sig ?? '');
+      const card = cardWallet();
+      if (!card) return reply(503, { error: 'Mining Cards are not on sale right now.' });
+      if (!/^[0-9a-f-]{36}$/.test(id)) return reply(400, { error: 'No such order.' });
+      const { data: o, error } = await db.from('mining_card_orders').select('*').eq('id', id).eq('wallet', me).maybeSingle();
+      if (error) return fail(error);
+      if (!o) return reply(404, { error: 'No such order.' });
+      if (o.status === 'paid') {
+        if (o.sig !== sig) return reply(400, { error: 'This order is already paid.' });
+        return reply(200, { ok: true, code: o.code, value: o.value, sol_lamports: Number(o.sol_lamports) });
+      }
+      const pay = await solPayment(sig, me, [card.pub, REVENUE_WALLET]);
+      if (typeof pay === 'string') return reply(400, { error: pay });
+      if (pay.at && (pay.at < Date.parse(o.created_at) - 60_000 || pay.at > Date.parse(o.expires_at) + 5 * 60_000)) return reply(400, { error: "That payment is outside this order's time. Message the team with the transaction." });
+      if (pay.got[card.pub] < Number(o.pay_lamports) || pay.got[REVENUE_WALLET] < Number(o.fee_lamports)) return reply(400, { error: 'That payment is less than this card costs.' });
+      for (let k = 0; k < 3; k++) {
+        const { data: code, error: e2 } = await db.rpc('mining_card_issue', { p_order: id, p_wallet: me, p_sig: sig, p_code: newCardCode() });
+        if (e2?.code === '23505' && /paid_sig/.test(String(e2.message))) return reply(400, { error: 'That payment was already used for another card.' });
+        if (e2?.code === '23505') continue; // code clash: draw another
+        if (e2) return fail(e2);
+        if (code === 'other-sig') return reply(400, { error: 'This order is already paid.' });
+        if (code === 'unknown') return reply(404, { error: 'No such order.' });
+        return reply(200, { ok: true, code, value: o.value, sol_lamports: Number(o.sol_lamports) });
+      }
+      return reply(500, { error: 'Could not issue the card. Try again.' });
     }
     if (a === 'buyskill') {
       const skill = String(q.skill ?? '');
@@ -198,13 +426,49 @@ Deno.serve(async (req) => {
       const { data: n } = await db.rpc('gali_nugs', { p_wallet: me });
       return reply(200, { ok: true, skill, nugs: Number(n ?? 0), owned: data === 'owned' });
     }
+    // Gali Tester Cup (sql/tester-cup.sql): my entry and current match, sign up with an X handle, or drop out
+    if (a === 'cup') {
+      const { data, error } = await db.rpc('cup_me', { p_wallet: me });
+      if (error) return fail(error);
+      return reply(200, { ok: true, cup: data });
+    }
+    if (a === 'cupjoin' || a === 'cupleave') {
+      const { data: ev } = await db.from('cup_events').select('id').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (!ev) return reply(400, { error: 'There is no cup right now.' });
+      const { data: r, error } = a === 'cupjoin'
+        ? await db.rpc('cup_join', { p_event: ev.id, p_wallet: me, p_x: String(q.x ?? '') })
+        : await db.rpc('cup_leave', { p_event: ev.id, p_wallet: me });
+      if (error) return fail(error);
+      if (r === 'bad') return reply(400, { error: 'Type your X handle: letters, numbers and _ only, up to 15.' });
+      if (r === 'taken') return reply(400, { error: 'Someone else signed up with that X handle.' });
+      if (r === 'closed') return reply(400, { error: 'Sign-ups are closed.' });
+      const { data } = await db.rpc('cup_me', { p_wallet: me });
+      return reply(200, { ok: true, cup: data });
+    }
+    // "Skip expensive rounds" for autopilot (sql/skip-expensive.sql); the autopilot function reads it each run
+    if (a === 'prefs') {
+      const { data, error } = await db.from('gali_autopilot_prefs').select('skip_expensive').eq('wallet', me).maybeSingle();
+      if (error) return fail(error);
+      return reply(200, { ok: true, skipExpensive: Boolean(data?.skip_expensive) });
+    }
+    if (a === 'setprefs') {
+      const skip = q.skipExpensive === true;
+      const { error } = await db.from('gali_autopilot_prefs').upsert({ wallet: me, skip_expensive: skip, updated_at: new Date().toISOString() });
+      if (error) return fail(error);
+      return reply(200, { ok: true, skipExpensive: skip });
+    }
     if (a === 'cards') {
       const [mine, used] = await Promise.all([
         db.from('mining_cards').select('code, value, sol_lamports, bought_at').eq('owner', me).eq('status', 'unused').order('bought_at', { ascending: false }).limit(50),
-        db.from('mining_cards').select('code, value, sol_lamports, redeemed_at, payout_sig').eq('redeemed_by', me).order('redeemed_at', { ascending: false }).limit(20),
+        db.from('mining_cards').select('code, value, sol_lamports, redeemed_at, payout_sig, payout_ok').eq('redeemed_by', me).order('redeemed_at', { ascending: false }).limit(20),
       ]);
       if (mine.error || used.error) return fail(mine.error ?? used.error);
-      return reply(200, { ok: true, unused: mine.data, redeemed: used.data });
+      // a redeemed card still waiting for its SOL: try the payout again (it never pays twice)
+      const redeemed = await Promise.all((used.data ?? []).map(async (c) => {
+        const sig = c.payout_ok ? c.payout_sig : await payCard(me, c.code).catch(() => null);
+        return { code: c.code, value: c.value, sol_lamports: c.sol_lamports, redeemed_at: c.redeemed_at, payout_sig: sig };
+      }));
+      return reply(200, { ok: true, unused: mine.data, redeemed });
     }
     if (a === 'redeem') {
       const code = String(q.code ?? '').toUpperCase();
@@ -213,7 +477,8 @@ Deno.serve(async (req) => {
       if (error) return fail(error);
       if (data?.error === 'used') return reply(400, { error: 'This card was already used.' });
       if (data?.error) return reply(400, { error: 'No card has that code.' });
-      return reply(200, { ok: true, code, value: data.value, sol_lamports: data.sol_lamports, rewards: data.rewards, payout: null });
+      const payout = await payCard(me, code).catch((e) => { console.error('card payout', scrub(e)); return null; });
+      return reply(200, { ok: true, code, value: data.value, sol_lamports: data.sol_lamports, rewards: data.rewards, payout });
     }
     if (a === 'round') {
       const round = BigInt(int(q.round, 0, Number.MAX_SAFE_INTEGER));
@@ -279,7 +544,7 @@ Deno.serve(async (req) => {
       if (Date.now() - Date.parse(m.at) > 15 * 60_000) return reply(200, { ok: false, reason: 'too late' });
       const rep = await db.from('fc_reports').upsert({ mid, wallet: me, ord }, { onConflict: 'mid,wallet', ignoreDuplicates: true });
       if (rep.error) return fail(rep.error);
-      if (!m.settled) await settleFight(mid, players).catch((e) => console.error('settle', (e as Error)?.message ?? e));
+      if (!m.settled) await settleFight(mid, players).catch((e) => console.error('settle', scrub(e)));
       const { data: mine } = await db.from('fc_results').select('delta, rating, place').eq('mid', mid).eq('wallet', me).maybeSingle();
       return reply(200, { ok: true, settled: Boolean(mine), ...(mine ?? {}) });
     }

@@ -10,7 +10,7 @@ const LOGIN_WINDOW_MS = 10 * 60_000;
 /** The domains the sign-in text may name, so a signature made for another site is useless here. The first is the
  * main one (and what the Android app names); the app names whichever of these it is open on. Keep in step with
  * SIGNIN_DOMAINS in app/src/game/dm.ts. */
-export const SIGNIN_DOMAINS = ['betatest.gali.lol', 'galiisland.bounded.page'] as const;
+export const SIGNIN_DOMAINS = ['play.gali.lol', 'betatest.gali.lol', 'galiisland.bounded.page'] as const;
 export const SIGNIN_DOMAIN = SIGNIN_DOMAINS[0];
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
