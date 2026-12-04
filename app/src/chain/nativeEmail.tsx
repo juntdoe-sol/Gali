@@ -12,6 +12,7 @@ export function EmailHost({ children }: { children: ReactNode }) {
 const off = () => Promise.reject(new Error('Email sign-in on this screen uses the web wallet.'));
 export const nativeEmailConnect = (): Promise<PublicKey> => off();
 export const nativeEmailOwner = (): Promise<PublicKey> => off();
+export const nativeEmailSignRaw = (_raw: Uint8Array): Promise<Uint8Array> => off();
 export const nativeEmailSignTx = (_tx: Transaction): Promise<Transaction> => off();
 export const nativeEmailSignMessage = (_msg: Uint8Array): Promise<Uint8Array> => off();
 export const nativeEmailLogout = async () => undefined;

@@ -7,6 +7,7 @@
  * A payment that went through but was not credited yet (app closed, no connection) is kept on this device and
  * sent again the next time the player signs in, so paid NUGS never get lost.
  */
+import { txCard } from './txNotice';
 import { loadChain } from '../chain/lazy';
 import { needPass, onPlayPass, playAsk, playWallet } from './play';
 import { useSkills } from './skills';
@@ -64,7 +65,15 @@ export async function payQuote(q: Quote): Promise<string | null> {
   try {
     sig = await chain.payToken(q.token, q.to, q.amount, wallet);
   } catch (e) {
-    return e instanceof Error ? e.message : 'The payment did not go through.';
+    // sent, but not confirmed in time: keep the signature, so a payment that lands later still adds the NUGS
+    const s = (e as { signature?: unknown })?.signature;
+    if (typeof s === 'string') {
+      const late: Pending = { wallet, id: q.id, sig: s, nugs: q.nugs };
+      await savePending(late);
+      if ((await credit(late)) === null) return null;
+      return `${txCard('Buy NUGS', e) ?? (e instanceof Error ? e.message : '')} If the payment goes through, the NUGS are added the next time you sign in.`;
+    }
+    return txCard('Buy NUGS', e) ?? (e instanceof Error ? e.message : 'The payment did not go through.');
   }
   const p: Pending = { wallet, id: q.id, sig, nugs: q.nugs };
   await savePending(p);

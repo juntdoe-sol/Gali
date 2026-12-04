@@ -11,6 +11,7 @@
  * U or Q a skill (alone, with A / D for the side skill, with S for the down skill).
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { padFight, setPadFight } from '../game/gamepad';
 import { ctx2d, loadAtlas, makeCanvas, text, textWidth, type Ctx } from './art';
 import { drawMiner, frameAt } from './actors';
 import type { Look } from './types';
@@ -287,6 +288,7 @@ export class BrawlEngine {
   }
   stop() {
     cancelAnimationFrame(this.raf);
+    setPadFight(false);
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKey, true);
       window.removeEventListener('keyup', this.onKeyUp, true);
@@ -505,6 +507,7 @@ export class BrawlEngine {
   };
   private bind() {
     if (typeof window === 'undefined') return;
+    setPadFight(true);
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKeyUp, true);
     window.addEventListener('blur', this.onBlur);
@@ -609,15 +612,21 @@ export class BrawlEngine {
       my = tap.slot === 2 ? 1 : 0;
       mx = tap.slot === 1 ? (Math.abs(mx) > 0.3 ? Math.sign(mx) : (f?.facing ?? 1)) : 0;
     }
+    // a game controller (game/gamepad.ts): its stick and buttons count as well
+    const g = padFight();
+    if (g && !this.stick && !tap && (g.mx || g.my)) {
+      mx = g.mx;
+      my = g.my;
+    }
     return {
       mx,
       my,
-      jump: k.has('w') || k.has('arrowup') || k.has(' ') || held.has('jump'),
-      light: k.has('j') || this.mouse.light || held.has('light'),
-      heavy: k.has('k') || this.mouse.heavy || held.has('heavy'),
-      dodge: k.has('l') || k.has('shift') || held.has('dodge'),
-      special: k.has('i') || k.has('e') || this.mouse.special || held.has('special'),
-      skill: k.has('u') || k.has('q') || held.has('skill') || Boolean(tap),
+      jump: Boolean(g?.jump) || k.has('w') || k.has('arrowup') || k.has(' ') || held.has('jump'),
+      light: Boolean(g?.light) || k.has('j') || this.mouse.light || held.has('light'),
+      heavy: Boolean(g?.heavy) || k.has('k') || this.mouse.heavy || held.has('heavy'),
+      dodge: Boolean(g?.dodge) || k.has('l') || k.has('shift') || held.has('dodge'),
+      special: Boolean(g?.special) || k.has('i') || k.has('e') || this.mouse.special || held.has('special'),
+      skill: Boolean(g?.skill) || k.has('u') || k.has('q') || held.has('skill') || Boolean(tap),
     };
   }
 

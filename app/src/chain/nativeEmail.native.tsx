@@ -117,6 +117,15 @@ export async function nativeEmailSignTx(tx: Transaction): Promise<Transaction> {
   return out as Transaction;
 }
 
+/** The same for a newer-format (v0) transaction, as bytes in and bytes out. */
+export async function nativeEmailSignRaw(raw: Uint8Array): Promise<Uint8Array> {
+  const provider = await (await walletNow()).getProvider();
+  const out = (await provider.request({ method: 'signTransaction', params: { transaction: raw } })).signedTransaction;
+  if (out instanceof Uint8Array) return out;
+  if (typeof out === 'string') return new Uint8Array(Buffer.from(out, 'base64'));
+  throw new Error('The email wallet did not sign. Try again.');
+}
+
 /** Sign bytes with the email wallet. Returns the 64-byte signature (tried as base64 first, then as text). */
 export async function nativeEmailSignMessage(msg: Uint8Array): Promise<Uint8Array> {
   const w = await walletNow();

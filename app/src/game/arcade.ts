@@ -6,6 +6,7 @@
  * from the house wallet automatically. Before each round the house shows a hash of its secret; after, the secret,
  * so anyone can check the draw. All rules live in rpc-backend/functions/games.mjs: this file only talks to it.
  */
+import { txCard } from './txNotice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { loadArcade } from '../chain/lazy';
@@ -60,6 +61,8 @@ export interface ArcadeCfg {
   betMs: number;
   settleAfterMs: number;
   feeBps: number;
+  /** games the team has closed for now */
+  closed?: GameId[];
 }
 export interface MyStake {
   game: GameId;
@@ -174,7 +177,7 @@ export const useArcade = create<ArcadeState>((set, get) => {
 
   async function ensureCommit() {
     const { game, token, cfg, commit } = get();
-    if (!game || !cfg?.tokens[token]?.ready || commitBusy) return;
+    if (!game || !cfg?.tokens[token]?.ready || cfg.closed?.includes(game) || commitBusy) return;
     const round = Math.floor(now() / roundMs());
     const k = `${game}:${token}`;
     if (commit && commit.key === k && commit.round === round) return;
@@ -270,6 +273,7 @@ export const useArcade = create<ArcadeState>((set, get) => {
       const { game, token, cfg, busy, chip, choice } = get();
       const g = useGame.getState();
       if (!game || !cfg || busy) return;
+      if (cfg.closed?.includes(game)) return g.toast(`${GAME_META[game].name} is closed for now`, 'info');
       const tb = cfg.tokens[token];
       if (!tb.ready || !tb.houseAta || !tb.program || tb.decimals === undefined) return g.toast('This table is not open yet', 'info');
       if (!g.wallet.owner) return g.toast('Connect your wallet first', 'bad');
@@ -281,6 +285,7 @@ export const useArcade = create<ArcadeState>((set, get) => {
       const cap = (Number(tb.capUnits ?? '0') / 10 ** tb.decimals) || Infinity;
       if (mine + Number(amount) > cap) return g.toast(`Limit reached: ${cap} ${token.toUpperCase()} per round`, 'info');
       const have = get().balance[token];
+      if (have !== null && have < Number(amount) && txCard('Stake', new Error('insufficient balance'))) return;
       if (have !== null && have < Number(amount)) return g.toast(`Not enough ${token.toUpperCase()} (you have ${fmtAmt(have)})`, 'bad');
       // the commitment must be in hand before staking, so the revealed secret can be checked against it later
       const cm = get().commit;
@@ -307,7 +312,15 @@ export const useArcade = create<ArcadeState>((set, get) => {
         const m = String((e as Error)?.message ?? e);
         const quiet = /declined|cancel|rejected/i.test(m);
         set({ note: null });
-        g.toast(quiet ? 'Cancelled in wallet' : m.slice(0, 140), quiet ? 'info' : 'bad');
+        // sent, but not confirmed in time: keep the stake, so its round is still settled if it lands
+        const late = (e as { signature?: unknown })?.signature;
+        if (typeof late === 'string') {
+          const stakes = [...get().stakes, { game, token, round, choice: pick, amount, sig: late, commit: cm.hash }];
+          set({ stakes });
+          save(stakes);
+          startLoop();
+        }
+        if (!txCard('Stake', e)) g.toast(quiet ? 'Cancelled in wallet' : m.slice(0, 140), quiet ? 'info' : 'bad');
       } finally {
         set({ busy: false });
       }

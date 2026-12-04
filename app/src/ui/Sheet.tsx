@@ -182,8 +182,8 @@ function Quests() {
           return (
             <PixelBox key={q.id} fill="rgba(9,14,34,0.9)" hi={done && !claimed ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.slimRow, LANDSCAPE_APP && { height: 43 }, claimed && { opacity: 0.5 }]}>
               <PixIcon name={q.icon} size={22} />
-              <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-                <T v="bold" numberOfLines={LANDSCAPE_APP ? 2 : 1} style={LANDSCAPE_APP ? { fontSize: 11, lineHeight: 12 } : { fontSize: 13, lineHeight: 16 }}>{q.label}</T>
+              <View style={{ flex: 1, minWidth: 0, gap: LANDSCAPE_APP ? 2 : 5 }}>
+                <T v="bold" numberOfLines={LANDSCAPE_APP ? 2 : 1} style={LANDSCAPE_APP ? { fontSize: 11, lineHeight: 11 } : { fontSize: 13, lineHeight: 16 }}>{q.label}</T>
                 <Bar pct={(prog / q.target) * 100} colors={[COLORS.pink, COLORS.gold]} />
               </View>
               {done && !claimed ? (
@@ -980,7 +980,7 @@ function Me() {
   const { connect, disconnect, airdrop, setMute, setMusicOff, setAutoPopBig, refreshWallet, sweepSession } = useGame.getState();
   const [page, setPage] = useState<'me' | 'invite' | 'settings' | 'help'>('me');
   const size = useLayout();
-  const smallPhone = PHONE_APP && (LANDSCAPE_APP ? size.w < 720 : size.h < 720);
+  const smallPhone = PHONE_APP && (LANDSCAPE_APP ? size.w < 720 || size.h < 380 : size.h < 720);
   const about = [
       <NameCard key="name" slim={smallPhone} />,
       <Card key="wallet">
@@ -1080,7 +1080,7 @@ function Me() {
             Program {short(PROGRAM_ID_STR)} on Solana Explorer
           </T>
         </Pressable>
-      ) : live ? (
+      ) : live && !smallPhone ? (
         <Pressable onPress={() => Linking.openURL(`https://explorer.solana.com/address/${ORE_PROGRAM_STR}`)}>
           <T v="muted" style={{ textDecorationLine: 'underline' }}>
             ORE program {short(ORE_PROGRAM_STR)} on Solana Explorer
@@ -1094,7 +1094,7 @@ function Me() {
       <TabPage tabs={[{ id: 'me', label: 'ME' }, { id: 'invite', label: 'INVITE' }, { id: 'settings', label: 'SETTINGS' }, { id: 'help', label: 'HELP' }]} tab={page} onTab={setPage}>
         {page === 'me' ? (
           <>
-            <Grid gap={10}>{about}</Grid>
+            <Grid gap={10} cols={size.w < 720 ? 1 : 2}>{about}</Grid>
             {stats}
           </>
         ) : page === 'invite' ? (
@@ -1102,7 +1102,16 @@ function Me() {
         ) : page === 'settings' ? (
           <Grid>{settings}</Grid>
         ) : (
-          last
+          <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6 }}>
+              {([['Terms', 'https://docs.gali.lol/terms'], ['Privacy Policy', 'https://docs.gali.lol/privacy'], ['Delete my data', `mailto:hello@gali.lol?subject=${encodeURIComponent('Delete my Gali account and data')}&body=${encodeURIComponent(`Please delete my Gali account and data.\n\nWallet: ${w.owner ?? ''}`)}`]] as const).map(([label, url]) => (
+                <Pressable key={label} accessibilityRole="link" hitSlop={6} onPress={() => void Linking.openURL(url).catch(() => useGame.getState().toast('Write to hello@gali.lol and we delete it', 'info'))}>
+                  <T v="muted" style={{ textDecorationLine: 'underline' }}>{label}</T>
+                </Pressable>
+              ))}
+            </View>
+            {last}
+          </>
         )}
       </TabPage>
     );

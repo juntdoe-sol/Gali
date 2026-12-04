@@ -85,6 +85,9 @@ export async function sendStake(t: StakeTable, amountUi: string, memo: string): 
     if (!prog.equals(TOKEN_PROGRAM) && !prog.equals(TOKEN_2022)) throw new Error('Unsupported token');
     const src = PublicKey.findProgramAddressSync([owner.toBuffer(), prog.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
     const units = unitsOf(amountUi, t.decimals);
+    // say so before the wallet opens; a read that fails never blocks the stake
+    const from = await withTimeout(connection.getAccountInfo(src)).catch(() => undefined);
+    if (from !== undefined && (from === null || new DataView(from.data.buffer, from.data.byteOffset, from.data.length).getBigUint64(64, true) < units)) throw new Error(`Not enough ${memo.split('|')[2] === 'o' ? 'ORE' : 'SKR'} in your wallet. Nothing was sent.`);
     const data = Buffer.alloc(10);
     data[0] = 12; // TransferChecked
     new DataView(data.buffer, data.byteOffset, 10).setBigUint64(1, units, true);

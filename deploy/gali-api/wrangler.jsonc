@@ -10,7 +10,10 @@
   "routes": [{ "pattern": "api.gali.lol", "custom_domain": true }],
   "vars": {
     // keeps this house's arcade rounds apart from the old Bounded house in the shared Supabase ledger
-    "LEDGER_PREFIX": "cf."
+    "LEDGER_PREFIX": "cf.",
+    // closed until the house wallet holds at least 1.28 ORE and 10,000 SKR: below that Crash Cart refunds wins but keeps losses
+    // (comma separated: tunnel, pot, crash; empty opens them all)
+    "CLOSED_GAMES": "crash"
   },
   // per-IP limits (requests per 60 s) so nobody can burn the Helius credits through the proxy
   "ratelimits": [

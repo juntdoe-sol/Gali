@@ -6,6 +6,7 @@
  * door switches to the island, the cave door opens Cave Run.
  * It also holds the "back to lobby" pills the other screens use.
  */
+import { txCard } from '../game/txNotice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMarket } from '../game/market';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -976,6 +977,7 @@ export function TipSheet({ to, onClose }: { to: { id: string; name: string; wall
   const send = async () => {
     if (busy) return;
     const g = useGame.getState();
+    if (short_ && txCard('Tip', new Error('insufficient balance'))) return;
     if (short_) return g.toast(token === 'SOL' ? `Not enough SOL (you have ${sol.toFixed(4)})` : token === 'ORE' && ore < amount ? `Not enough ORE (you have ${ore.toFixed(4)})` : 'Keep about 0.003 SOL for the network fee', 'bad');
     setBusy(true);
     try {
@@ -988,7 +990,7 @@ export function TipSheet({ to, onClose }: { to: { id: string; name: string; wall
       onClose();
     } catch (e) {
       const m = String((e as Error)?.message ?? e);
-      g.toast(/declined|cancel|rejected/i.test(m) ? 'Cancelled in wallet' : m.slice(0, 140), /declined|cancel|rejected/i.test(m) ? 'info' : 'bad');
+      if (!txCard('Tip', e)) g.toast(/declined|cancel|rejected/i.test(m) ? 'Cancelled in wallet' : m.slice(0, 140), /declined|cancel|rejected/i.test(m) ? 'info' : 'bad');
       setBusy(false);
     }
   };
@@ -1152,7 +1154,7 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
                 editable={chatStatus === 'online'}
                 maxLength={80}
                 returnKeyType="send"
-                style={[INPUT, { flex: 1 }]}
+                style={[INPUT, { flex: 1 }, LANDSCAPE_APP && { minWidth: 0 }]}
               />
               <Btn kind="gold" small label="Send" disabled={chatStatus !== 'online' || !text.trim()} onPress={send} />
             </View>
@@ -1373,7 +1375,7 @@ function NamePrompt({ first, onDone }: { first: boolean; onDone: () => void }) {
       setBusy('Saving…');
       await rename(cleanName(v), sig);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Payment did not go through.');
+      setErr(txCard('Rename', e) ?? (e instanceof Error ? e.message : 'Payment did not go through.'));
     } finally {
       setBusy('');
     }

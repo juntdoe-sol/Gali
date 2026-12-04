@@ -18,10 +18,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSecret, removeSecret, setSecret } from './secure';
 import { Platform } from 'react-native';
 import { webConnect, webDisconnect, webOwner, webSign, webSignMessage, PickWalletError as PickError } from './webWallet';
-import { nativeEmailConnect, nativeEmailLogout, nativeEmailOn, nativeEmailOwner, nativeEmailSignMessage, nativeEmailSignTx } from './nativeEmail';
+import { nativeEmailConnect, nativeEmailLogout, nativeEmailOn, nativeEmailOwner, nativeEmailSignMessage, nativeEmailSignRaw, nativeEmailSignTx } from './nativeEmail';
 export { exportEmailWallet, listWebWallets, PickWalletError, type WebWalletInfo } from './webWallet';
 import idlJson from './idl.json';
 import deployment from './deployment.json';
+import { checkSwap, swapPlan, SWAP_TOKENS, type SwapQuote } from './swap';
 import { CLUSTER, MAX_SESSION_FUND_SOL, PROGRAM_ID_STR, REVENUE_WALLET, RPC_URL, retryingFetch, SKR_MINT_STR, TIP_LIMITS, TIP_SKR_MINT } from './light';
 import { ORE_MINT, BOARD_ADDRESS, minerPda as oreMinerPda, roundPda as oreRoundPda } from './ore/consts';
 import { decodeBoard, decodeMiner, decodeRound } from './ore/accounts';
@@ -31,6 +32,8 @@ export { CLUSTER, RPC_URL, chainReady, oreLive, onChainMode, isRateLimited, cloc
 export { PublicKey };
 export const PROGRAM_ID = new PublicKey(PROGRAM_ID_STR);
 export const SKR_MINT = new PublicKey(SKR_MINT_STR);
+/** The real SKR token on mainnet. SKR_MINT above belongs to Gali's own program, which is off on mainnet (a placeholder there). */
+const REAL_SKR = new PublicKey(TIP_SKR_MINT || SWAP_TOKENS.SKR.mint);
 export const SKR_DECIMALS = deployment.skrDecimals;
 export const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
@@ -401,9 +404,11 @@ async function trackAndConfirm(signature: string, owner: PublicKey, lastValidBlo
 
 async function broadcastSigned(tx: Transaction, owner: PublicKey, lastValidBlockHeight: number): Promise<string> {
   if (!tx.signature || !tx.feePayer?.equals(owner) || !tx.verifySignatures()) throw new Error('Wallet returned an invalid signature');
-  const signature = utils.bytes.bs58.encode(tx.signature);
+  return broadcastRaw(utils.bytes.bs58.encode(tx.signature), tx.serialize(), owner, lastValidBlockHeight);
+}
+
+async function broadcastRaw(signature: string, raw: Uint8Array | Buffer, owner: PublicKey, lastValidBlockHeight: number): Promise<string> {
   await AsyncStorage.setItem(pendingKey, JSON.stringify({ signature, owner: owner.toBase58(), lastValidBlockHeight } satisfies PendingTransaction));
-  const raw = tx.serialize();
   // Send and start watching at the same moment: the send can take a second or two, and the watch does not need to wait for it.
   let rejected: Error | null = null;
   void withTimeout(connection.sendRawTransaction(raw, { maxRetries: 0 })).catch((e) => {
@@ -559,12 +564,40 @@ export async function sendTokenOut(token: 'ORE' | 'SKR', to: string, amount: num
   if (!PublicKey.isOnCurve(dest.toBytes())) throw new Error('That is not a wallet address. Paste the wallet, not a token account.');
   if (dest.toBase58() === expectedOwner) throw new Error('That is this wallet. Paste the address you want to send to.');
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error('Enter an amount.');
-  return sendToken(token, dest, amount, token === 'SKR' ? SKR_MINT : ORE_MINT, new PublicKey(expectedOwner));
+  return sendToken(token, dest, amount, token === 'SKR' ? REAL_SKR : ORE_MINT, new PublicKey(expectedOwner));
 }
+/**
+ * Swap SOL, ORE and SKR in the phone app's email wallet (chain/swap.ts, through Jupiter). The plan is checked, the
+ * wallet signs exactly the message built here, and the chain refuses less than the minimum the player saw.
+ */
+export async function swapTokens(quote: SwapQuote, expectedOwner: string): Promise<string> {
+  if (CLUSTER !== 'mainnet') throw new Error('Swaps work on mainnet only.');
+  if (IS_WEB || !(await usingEmailWallet())) throw new Error('Swap in your wallet app.');
+  if (sending) throw new Error('A transaction is already pending');
+  sending = true;
+  try {
+    const owner = await nativeEmailOwner();
+    if (owner.toBase58() !== expectedOwner) throw new Error('Wallet changed; reconnect before signing');
+    await reconcilePendingTransaction();
+    const plan = await swapPlan(quote, expectedOwner);
+    checkSwap(plan, quote, expectedOwner, (mint) => ata(owner, new PublicKey(mint)).toBase58());
+    const [latest, ...tables] = await Promise.all([freshBlockhash(10_000), ...plan.tables.map((t) => withTimeout(connection.getAddressLookupTable(new PublicKey(t))))]);
+    const message = new TransactionMessage({
+      payerKey: owner,
+      recentBlockhash: latest.blockhash,
+      instructions: plan.ixs.map((i) => new TransactionInstruction({ programId: new PublicKey(i.programId), keys: i.accounts.map((k) => ({ ...k, pubkey: new PublicKey(k.pubkey) })), data: Buffer.from(i.data, 'base64') })),
+    }).compileToV0Message(tables.flatMap((t) => (t.value ? [t.value] : [])));
+    const signed = VersionedTransaction.deserialize(await nativeEmailSignRaw(new VersionedTransaction(message).serialize()));
+    if (!Buffer.from(signed.message.serialize()).equals(Buffer.from(message.serialize()))) throw new Error('Wallet changed the transaction');
+    if (signed.signatures.length !== 1 || signed.signatures[0].every((b) => b === 0)) throw new Error('Wallet returned an invalid signature');
+    return await broadcastRaw(utils.bytes.bs58.encode(signed.signatures[0]), signed.serialize(), owner, latest.lastValidBlockHeight);
+  } finally { sending = false; }
+}
+
 /** How much SKR a wallet holds (0 when it has no SKR account). */
 export async function skrBalance(owner: string): Promise<number> {
   try {
-    const r = await connection.getTokenAccountBalance(ata(new PublicKey(owner)));
+    const r = await connection.getTokenAccountBalance(ata(new PublicKey(owner), REAL_SKR));
     return r.value.uiAmount ?? 0;
   } catch {
     return 0;
@@ -690,6 +723,8 @@ export async function payCardSol(value: number, to: string, pay: number, feeTo: 
   const owner = new PublicKey(expectedOwner);
   return sendWithWallet(async (o) => {
     if (!o.equals(owner)) throw new Error('Wallet changed; reconnect before paying');
+    const have = await withTimeout(connection.getBalance(o)).catch(() => undefined);
+    if (have !== undefined && have < pay + fee + 10_000) throw new Error('Not enough SOL in your wallet. Nothing was sent.');
     const ixs = [SystemProgram.transfer({ fromPubkey: o, toPubkey: new PublicKey(CARD_WALLET), lamports: pay })];
     if (fee > 0) ixs.push(SystemProgram.transfer({ fromPubkey: o, toPubkey: new PublicKey(REVENUE_WALLET), lamports: fee }));
     return ixs;
@@ -711,7 +746,7 @@ export async function payToken(token: 'SKR' | 'ORE', to: string, amount: number,
   if (!(amount > 0)) throw new Error('Nothing to pay');
   // a NUGS pack is always paid to Gali's revenue wallet: never to an address the server names
   if (to !== REVENUE_WALLET) throw new Error('This payment is not going to Gali. Payment not sent.');
-  return sendToken(token, new PublicKey(to), amount, token === 'SKR' ? SKR_MINT : ORE_MINT, new PublicKey(expectedOwner));
+  return sendToken(token, new PublicKey(to), amount, token === 'SKR' ? REAL_SKR : ORE_MINT, new PublicKey(expectedOwner));
 }
 
 async function sendToken(token: TipToken, to: PublicKey, amount: number, mint: PublicKey, expectedOwner?: PublicKey) {
@@ -726,6 +761,9 @@ async function sendToken(token: TipToken, to: PublicKey, amount: number, mint: P
     const addr = (w: PublicKey) => PublicKey.findProgramAddressSync([w.toBuffer(), prog.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
     const src = addr(o);
     const dest = addr(to);
+    // say so before the wallet opens: no account means none of this token. A read that fails never blocks the payment
+    const from = await withTimeout(connection.getAccountInfo(src)).catch(() => undefined);
+    if (from !== undefined && (from === null || new DataView(from.data.buffer, from.data.byteOffset, from.data.length).getBigUint64(64, true) < BigInt(Math.round(amount * 10 ** decimals)))) throw new Error(`Not enough ${token} in your wallet. Nothing was sent.`);
     const make = new TransactionInstruction({
       programId: ASSOCIATED_TOKEN_PROGRAM_ID,
       keys: [

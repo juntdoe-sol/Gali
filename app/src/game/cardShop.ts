@@ -9,6 +9,7 @@
  * A payment that went through but has no code yet (app closed, no connection) is kept on this device and sent again
  * the next time the player signs in, so a paid card never gets lost.
  */
+import { txCard } from './txNotice';
 import { loadChain } from '../chain/lazy';
 import { needPass, onPlayPass, playAsk, playWallet } from './play';
 import { loadJson, saveJson } from './storage';
@@ -52,7 +53,16 @@ export async function payCard(q: Quote): Promise<Bought | string> {
   try {
     sig = await chain.payCardSol(q.value, q.to, q.pay_lamports, q.feeTo, q.fee_lamports, wallet);
   } catch (e) {
-    return e instanceof Error ? e.message : 'The payment did not go through.';
+    // sent, but not confirmed in time: keep the signature, so a payment that lands later still gives the card
+    const s = (e as { signature?: unknown })?.signature;
+    if (typeof s === 'string') {
+      const late: Pending = { wallet, id: q.id, sig: s, value: q.value };
+      saveJson(PENDING_KEY, { p: late }, 0);
+      const got = await issue(late);
+      if (typeof got !== 'string') return got;
+      return `${txCard('Buy card', e) ?? (e instanceof Error ? e.message : '')} If the payment goes through, your card shows in your Bag the next time you sign in.`;
+    }
+    return txCard('Buy card', e) ?? (e instanceof Error ? e.message : 'The payment did not go through.');
   }
   const p: Pending = { wallet, id: q.id, sig, value: q.value };
   saveJson(PENDING_KEY, { p }, 0);

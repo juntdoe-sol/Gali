@@ -17,6 +17,8 @@ const suites = [
   'tests/autopilot.cjs',
   'tests/fee-topup.cjs',
   'tests/card-pay.mjs',
+  'tests/swap.mjs',
+  'tests/tx-error.mjs',
   'tests/clan-odds.mjs',
   'tests/clan-solo.mjs',
   'tests/clan-worker.mjs',

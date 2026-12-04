@@ -2,6 +2,7 @@
  * The Clan Pool (docs/CLANS.md): members pool SOL, the server mines ORE's 10 solo spots with it, the ORE stays unclaimed
  * and earns refined ORE, and each member claims their own share any time.
  */
+import { txCard } from './txNotice';
 import { loadChain } from '../chain/lazy';
 import { clanAsk } from './clans';
 import { needPass, onPlayPass, playWallet } from './play';
@@ -83,7 +84,7 @@ export async function depositSol(p: PoolView, lamports: number): Promise<string 
   } catch (e) {
     // sent, but not confirmed in time: keep the signature, so it still counts
     const s = (e as { signature?: unknown })?.signature;
-    if (typeof s !== 'string') return e instanceof Error ? e.message : 'The payment did not go through.';
+    if (typeof s !== 'string') return txCard('Deposit', e) ?? (e instanceof Error ? e.message : 'The payment did not go through.');
     sig = s;
   }
   const one: Pending = { wallet, clan: p.clan, sig };

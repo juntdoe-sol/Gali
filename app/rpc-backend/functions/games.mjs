@@ -580,6 +580,8 @@ const suffix = (n) => n.toString(36);
 /** LEDGER_PREFIX keeps a second house's rounds and transfers apart in the shared ledger (the Cloudflare server
  *  uses 'cf.'; the old Bounded server used none). Payout labels start with the round key, so they follow it. */
 const prefixOf = (env) => (typeof env?.LEDGER_PREFIX === 'string' && /^[a-z0-9]{1,8}\.$/.test(env.LEDGER_PREFIX) ? env.LEDGER_PREFIX : '');
+/** Games the team has closed for now (CLOSED_GAMES, e.g. "crash"): no new stakes, and any stake that still lands is refunded. */
+export const closedGames = (env) => (typeof env?.CLOSED_GAMES === 'string' ? env.CLOSED_GAMES.split(',').map((x) => x.trim()).filter((x) => GAME_KEY[x]) : []);
 const roundKey = (g, t, round, env) => `${prefixOf(env)}${g}${t}${suffix(round)}`;
 
 /** Works out a round's result from finalized chain data and records it, or returns the result already recorded. */
@@ -617,7 +619,8 @@ async function recordRound(env, house, ledger, { g, t, round, now }) {
     const fee = played.outcome?.fee && !played.outcome.void ? BigInt(played.outcome.fee) : 0n;
     return { pays, items, sends, fee, outcome: played.outcome };
   };
-  let plan = build(playRound(g, bets, seed));
+  const closed = closedGames(env).some((x) => GAME_KEY[x] === g);
+  let plan = build(playRound(g, bets, seed, closed ? { refundAll: 'this game is closed for now' } : undefined));
   const result = async (p) => {
     const sends = [...p.sends];
     if (p.fee > 0n) {
@@ -806,7 +809,7 @@ export async function configFor(env, house) {
       tokens[info.id] = { ready: false, mint: info.mint, chips: info.chips, reason: String(e.message).slice(0, 120) };
     }
   }
-  return { ok: true, house: house.owner, tokens, roundMs: ROUND_MS, betMs: BET_MS, settleAfterMs: SETTLE_AFTER_MS, feeBps: Number(FEE_BPS), serverNow: Date.now() };
+  return { ok: true, house: house.owner, tokens, roundMs: ROUND_MS, betMs: BET_MS, settleAfterMs: SETTLE_AFTER_MS, feeBps: Number(FEE_BPS), closed: closedGames(env), serverNow: Date.now() };
 }
 
 // Browsers may call the house only from these sites (deployed with --cors passthrough, so this function answers
@@ -880,6 +883,7 @@ async function handle(req, ctx) {
       const now = Date.now();
       if (body.action === 'commit') {
         if (round < roundAt(now) - 1 || round > roundAt(now) + 2) return fail(400, 'round out of range');
+        if (closedGames(env).some((x) => GAME_KEY[x] === g)) return fail(503, 'This game is closed for now');
         const secret = await roundSecret(env, g, t, round);
         return reply(200, { ok: true, round, commit: hex(await sha256(secret)), startsAt: startOf(round), closesAt: startOf(round) + BET_MS, serverNow: now });
       }

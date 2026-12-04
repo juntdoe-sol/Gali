@@ -1,0 +1,8 @@
+// betatest.gali.lol: the closed beta is over. Every address there shows one page that sends players to play.gali.lol.
+// Run from this folder: npx wrangler deploy
+{
+  "name": "gali-beta",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "betatest.gali.lol", "custom_domain": true }],
+  "assets": { "directory": "./site", "not_found_handling": "single-page-application" }
+}

@@ -4,6 +4,7 @@
  * shows the round, takes a stake and shows the result.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { PAD_WINDOW } from '../game/gamepad';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../game/constants';
@@ -154,7 +155,7 @@ export function Arcade() {
   const pick = game === 'pot' ? 0 : choice[game];
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 90 }]}>
+    <View {...PAD_WINDOW} style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 90 }]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => useArcade.getState().open(null)} accessibilityLabel="Close game" />
       <Frame glow={meta.color} style={[styles.panel, { maxWidth: desktop ? 520 : 440 }]}>
         <View style={styles.head}>
@@ -197,6 +198,16 @@ export function Arcade() {
                 {cfgError ?? 'Opening the tables'}
               </T>
               {cfgError ? <Btn kind="ghost" label="TRY AGAIN" onPress={() => useArcade.getState().open(game)} /> : null}
+            </Box>
+          ) : cfg.closed?.includes(game) ? (
+            <Box>
+              <PixIcon name="lock" size={32} style={{ alignSelf: 'center' }} />
+              <T v="display" style={{ textAlign: 'center', fontSize: 20 }}>
+                {meta.name.toUpperCase()} IS CLOSED FOR NOW
+              </T>
+              <T v="muted" style={{ fontSize: 13, textAlign: 'center' }}>
+                The other arcade games are open.
+              </T>
             </Box>
           ) : !tb?.ready ? (
             <Box>

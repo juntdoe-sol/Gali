@@ -1,4 +1,6 @@
 import { addBonusXp, addCaveXp, reportRound } from './play';
+import { PHONE_APP } from '../ui/layout';
+import { txCard } from './txNotice';
 import { addPending, loadVerified, useVerified } from './verifiedXp';
 import { create } from 'zustand';
 import { FEATURE_GALI_PROGRAM } from '../config/features';
@@ -357,7 +359,7 @@ const errMsg = (e: unknown) => {
   if (/AutopilotOn/.test(m)) return 'Autopilot is running. Stop it first to pick by hand';
   if (/Paused/.test(m)) return 'Gali is paused for maintenance. Try again soon';
   if (/insufficient|0x1\b/i.test(m)) return 'Not enough balance';
-  if (/declined|cancel|rejected/i.test(m)) return 'Cancelled in wallet';
+  if (/declined|cancel|rejected/i.test(m) && !/Rejected before sending/.test(m)) return 'Cancelled in wallet';
   if (/found no installed|wallet/i.test(m) && /not found|no.*wallet/i.test(m)) return 'No Solana wallet app found';
   // a failed simulation: keep the part that says which instruction failed and why
   const ix = m.match(/Error processing Instruction (\d+): ([^\n]+?)(?:\.\s|\n|$)/);
@@ -669,9 +671,10 @@ export const useGame = create<GameState>((set, get) => {
     // Smart is random: the first round plays the spots on screen, autopilot rolls new ones each round
     else if (run.blocks === 'smart') idx = first && st.selected.length === run.smartN ? [...st.selected] : randomPick(run.smartN);
     else idx = idxOf(run.manualMask);
-    const stop = (msg: string) => {
+    const stop = (msg: string, err?: unknown) => {
       set({ run: null });
       setWallet({ busy: null });
+      if (err !== undefined && !run.automated && txCard('Deploy', err)) return;
       get().toast(run.automated ? `${msg}. Autopilot funds are still in ORE: stop autopilot in the wallet panel to take them back` : msg, 'bad');
       if (run.automated) void get().refreshWallet();
     };
@@ -728,13 +731,13 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       if (/RoundLocked|WrongRound/.test(msg) || isRateLimited(e)) {
-        if (live) return stop('That round closed before it landed. Tap MINE to try the next one');
+        if (live) return stop('That round closed before it landed. Tap MINE to try the next one', e);
         // this round got away: keep the run and try the next one
         setWallet({ busy: null });
         get().toast('Missed that round. Trying the next one', 'info');
         return;
       }
-      return stop(errMsg(e));
+      return stop(errMsg(e), e);
     }
     setWallet({ busy: null });
     play('dig');
@@ -976,7 +979,7 @@ export const useGame = create<GameState>((set, get) => {
     toast: (text, tone = 'info') => {
       const id = toastId++;
       set((st) => ({ toasts: [...st.toasts.slice(-2), { id, text, tone }] }));
-      setTimeout(() => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })), 3200);
+      setTimeout(() => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })), PHONE_APP && tone === 'bad' ? 7000 : 3200);
     },
 
     tick: () => {
@@ -1181,7 +1184,7 @@ export const useGame = create<GameState>((set, get) => {
         set({ gearReveal: key });
         get().equip(key);
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Buy', e)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1201,7 +1204,7 @@ export const useGame = create<GameState>((set, get) => {
         get().toast(`Staked ${amount} SKR`, 'gold');
         updateSave((s) => s);
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Stake', e)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1217,7 +1220,7 @@ export const useGame = create<GameState>((set, get) => {
         await get().refreshWallet();
         get().toast(`Unstaked ${amount} SKR`, 'good');
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Unstake', e)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1242,7 +1245,7 @@ export const useGame = create<GameState>((set, get) => {
         get().toast(`Connected ${short(owner.toBase58())}`, 'good');
       } catch (e) {
         if (isPickWalletError(e)) set({ walletPicker: e.wallets });
-        else get().toast(errMsg(e), 'bad');
+        else if (!txCard('Sign in', e, true)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1260,7 +1263,7 @@ export const useGame = create<GameState>((set, get) => {
         await get().refreshWallet();
         st.toast(`${back.toFixed(4)} SOL back in your wallet`, 'good');
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Return SOL', e)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1303,7 +1306,7 @@ export const useGame = create<GameState>((set, get) => {
         get().toast(`${unit} claim confirmed. See transaction for exact amount`, 'good');
         void get().refreshWallet();
       } catch (e) {
-        get().toast(`Claim failed: ${errMsg(e)}`, 'bad');
+        if (!txCard(`Claim ${unit}`, e)) get().toast(`Claim failed: ${errMsg(e)}`, 'bad');
       } finally {
         setWallet({ busy: null });
       }
@@ -1444,6 +1447,7 @@ export const useGame = create<GameState>((set, get) => {
           void get().refreshWallet();
         } catch (e) {
           setWallet({ busy: null });
+          if (txCard('Autopilot', e)) return;
           return get().toast(errMsg(e), 'bad');
         }
       } else if (isLive(st)) run = { ...r, total: 1 };
@@ -1486,7 +1490,7 @@ export const useGame = create<GameState>((set, get) => {
         get().toast('Your bot is on. It plays near the end of each round, the way you set it under HOW YOUR BOT PLAYS', 'good');
         return true;
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Start bot', e)) get().toast(errMsg(e), 'bad');
         return false;
       } finally {
         setWallet({ busy: null });
@@ -1503,7 +1507,7 @@ export const useGame = create<GameState>((set, get) => {
         setWallet({ busy: 'Approve in your wallet: 0.1 SOL for 7 days of the bot' });
         return await board.buyAiPass(owner);
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Bot pass', e)) get().toast(errMsg(e), 'bad');
         return null;
       } finally {
         setWallet({ busy: null });
@@ -1522,7 +1526,7 @@ export const useGame = create<GameState>((set, get) => {
         get().toast(rounds ? `Topped up: ${rounds} more rounds` : `Topped up ${sol} SOL. Your bot keeps running`, 'good');
         return true;
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Top up', e)) get().toast(errMsg(e), 'bad');
         return false;
       } finally {
         setWallet({ busy: null });
@@ -1542,7 +1546,7 @@ export const useGame = create<GameState>((set, get) => {
         set({ autopilot: null });
         get().toast('Autopilot closed. Your balance is back in your wallet', 'good');
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('Stop', e)) get().toast(errMsg(e), 'bad');
       } finally {
         setWallet({ busy: null });
         void get().refreshWallet();
@@ -1571,7 +1575,7 @@ export const useGame = create<GameState>((set, get) => {
         get().track('autopilot');
         return owner;
       } catch (e) {
-        get().toast(errMsg(e), 'bad');
+        if (!txCard('TV autopilot', e)) get().toast(errMsg(e), 'bad');
         return null;
       } finally {
         setWallet({ busy: null });

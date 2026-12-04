@@ -5,6 +5,7 @@
  * picks its spots at random here; ISLAND takes you there to pick spots by hand.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PAD_SIDE } from '../game/gamepad';
 import { useEffect, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -348,7 +349,7 @@ function Drawer({ onClose, deskTop, barH }: { onClose: () => void; deskTop: numb
   if (desktop) {
     // the same column as ORE Island, under this screen's own top bar
     return (
-      <View style={[styles.deskDrawer, { width: side, right: GUTTER, top: deskTop, bottom: GUTTER }]} pointerEvents="box-none">
+      <View {...PAD_SIDE} style={[styles.deskDrawer, { width: side, right: GUTTER, top: deskTop, bottom: GUTTER }]} pointerEvents="box-none">
         <MineColumn
           hint="LITE covers every spot"
           extra={

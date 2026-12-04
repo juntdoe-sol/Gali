@@ -24,6 +24,9 @@ import PixelMine from './pixel/PixelMine';
 import { useWorld } from './game/world';
 import { TabBar, type SheetTab } from './ui/TabBar';
 import { Dock } from './ui/Dock';
+import { fromPad, onPad, startGamepad } from './game/gamepad';
+import { txCard } from './game/txNotice';
+import { TxNotice } from './ui/TxNotice';
 import { RoundCard, Toasts, TopBar } from './ui/Hud';
 import { DmSheet } from './ui/Dm';
 import { Busy, GearReveal, LevelUp, LiveNotice, Onboarding, ResultPop, WalletGate, WalletPicker } from './ui/Modals';
@@ -66,7 +69,7 @@ import { EmailHost } from './chain/nativeEmail';
 // lets browser tests watch the game state
 // a ?fight=CODE link (a Fightclub callout) opened the game
 readFightLink();
-if (Platform.OS === 'web') Object.assign(globalThis, { __gali: useGame, __galiWorld: useWorld, __galiLobbyStore: useLobby, __galiCaveStore: useCave, __galiArcadeStore: useArcade, __galiBrawl: useBrawl, __galiBrawlTest: _test, __galiArenaStore: useArena, __galiMarket: useMarket, __galiNft: useNft, __galiName: useName, __galiTutorial: useTutorial, __galiCallout: useCallout });
+if (Platform.OS === 'web') Object.assign(globalThis, { __gali: useGame, __galiWorld: useWorld, __galiLobbyStore: useLobby, __galiCaveStore: useCave, __galiArcadeStore: useArcade, __galiBrawl: useBrawl, __galiBrawlTest: _test, __galiArenaStore: useArena, __galiMarket: useMarket, __galiNft: useNft, __galiName: useName, __galiTutorial: useTutorial, __galiCallout: useCallout, __galiTx: txCard });
 // pixel art in the interface (gear icons) stays crisp when the browser scales it
 if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('gali-pixel-css')) {
   const el = document.createElement('style');
@@ -240,7 +243,7 @@ function useHotkeys(sheet: SheetTab | null, setSheet: (t: SheetTab | null) => vo
     if (!on || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const byKey = Object.fromEntries(Object.entries(TAB_KEY).map(([t, k]) => [k.toLowerCase(), t])) as Record<string, SheetTab | 'chat'>;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || fromPad(e)) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       const k = e.key.toLowerCase();
@@ -314,6 +317,15 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
   const owner = useGame((s) => s.wallet.owner);
   const { desktop } = useLayout();
   useHotkeys(sheet, setSheet, desktop && !guest);
+  // a game controller in the computer browser (game/gamepad.ts)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || PHONE_APP) return;
+    startGamepad();
+    return onPad((name) => {
+      if (name) useGame.getState().toast(`${name} connected. Stick walks, A jumps, X hits, B goes back, Start opens mining.`, 'good');
+      else useGame.getState().toast('Controller disconnected', 'info');
+    });
+  }, []);
   // a page opens over the middle of a phone held sideways, where the mining pop-up is
   useEffect(() => {
     if (LANDSCAPE_APP && sheet) useMinePanel.getState().setOpen(false);
@@ -350,6 +362,7 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
         <CertClaimPopup />
       </>}
         <Toasts />
+        {PHONE_APP ? <TxNotice /> : null}
         <Busy />
         <TvLinkSheet />
         <WalletGate />

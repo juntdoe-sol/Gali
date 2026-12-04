@@ -2,12 +2,14 @@
  * The phone app's email wallet: what is in it, its address to add SOL, sending out, and how to get its key. Opened from
  * Profile. A player who signed in with a wallet app manages that wallet there, so the button does not show for them.
  */
+import { txCard } from '../game/txNotice';
 import * as Clipboard from 'expo-clipboard';
 import qrcode from 'qrcode-generator';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, TextInput, View } from 'react-native';
 import { short } from '../chain/light';
 import { loadChain } from '../chain/lazy';
+import { swapQuote, SWAP_TOKENS, toRaw, type SwapQuote } from '../chain/swap';
 import { COLORS } from '../game/constants';
 import { useGame } from '../game/store';
 import { Btn, Choice, INPUT, ModalCenter, Scrim, T, Window } from './kit';
@@ -15,10 +17,12 @@ import { LANDSCAPE_APP } from './layout';
 import { TabPage } from './phone';
 
 type Tok = 'SOL' | 'ORE' | 'SKR';
-type Page = 'add' | 'send' | 'key';
+type Page = 'add' | 'swap' | 'send' | 'key';
 /** what a Solana wallet must keep, plus the fee; a first token send also opens the other side's token account */
 const KEEP = 0.001;
 const TOKEN_KEEP = 0.0035;
+/** a swap also opens token accounts for a moment, and can keep one open */
+const SWAP_KEEP = 0.006;
 const floor6 = (n: number) => Math.floor(n * 1e6) / 1e6;
 
 /** Shows only for a wallet made with email. */
@@ -69,13 +73,14 @@ function MyWallet({ owner, onClose }: { owner: string; onClose: () => void }) {
             <TabPage
               tabs={[
                 { id: 'add', label: 'ADD SOL' },
+                { id: 'swap', label: 'SWAP' },
                 { id: 'send', label: 'SEND' },
                 { id: 'key', label: 'KEY' },
               ]}
               tab={page}
               onTab={setPage}
             >
-              {page === 'add' ? <Add owner={owner} /> : page === 'send' ? <Send owner={owner} have={have} onSent={() => setAt((n) => n + 1)} /> : <Key />}
+              {page === 'add' ? <Add owner={owner} /> : page === 'swap' ? <Swap owner={owner} have={have} onDone={() => setAt((n) => n + 1)} /> : page === 'send' ? <Send owner={owner} have={have} onSent={() => setAt((n) => n + 1)} /> : <Key />}
             </TabPage>
           </Window>
         </ModalCenter>
@@ -141,7 +146,7 @@ function Send({ owner, have, onSent }: { owner: string; have: Record<Tok, number
       setTo('');
       onSent();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not send. Check your balance before you try again.');
+      setErr(txCard('Send', e) ?? (e instanceof Error ? e.message : 'Could not send. Check your balance before you try again.'));
     } finally {
       setCheck(false);
       setBusy(false);
@@ -182,6 +187,121 @@ function Send({ owner, have, onSent }: { owner: string; have: Record<Tok, number
         {err || (addr && !addrOk ? (addr === owner ? 'That is this wallet.' : 'That is not a Solana address.') : noFee ? `Sending ${tok} needs about ${TOKEN_KEEP} SOL for fees.` : n > max ? `You can send up to ${max} ${tok}.` : '')}
       </T>
       <Btn kind="gold" label="REVIEW" disabled={!ok} onPress={() => setCheck(true)} />
+    </View>
+  );
+}
+
+/** SOL, ORE and SKR into each other, at Jupiter's live price. Gali takes nothing. */
+function Swap({ owner, have, onDone }: { owner: string; have: Record<Tok, number>; onDone: () => void }) {
+  const toast = useGame((s) => s.toast);
+  const [from, setFrom] = useState<Tok>('SOL');
+  const [to, setTo] = useState<Tok>('ORE');
+  const [amt, setAmt] = useState('');
+  const [quote, setQuote] = useState<SwapQuote | null>(null);
+  const [noPrice, setNoPrice] = useState('');
+  const [check, setCheck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const max = from === 'SOL' ? Math.max(0, floor6(have.SOL - SWAP_KEEP)) : floor6(have[from]);
+  const n = Number(amt);
+  const noFee = have.SOL < SWAP_KEEP;
+  const ok = n > 0 && n <= max && !noFee;
+  const raw = ok ? String(toRaw(amt, SWAP_TOKENS[from].dec)) : '0';
+  // the live price: half a second after typing stops, then every 12 seconds until the swap is sent
+  useEffect(() => {
+    if (raw === '0' || busy) return;
+    let live = true;
+    const ask = () =>
+      swapQuote(from, to, amt).then(
+        (q) => { if (live) { setQuote(q); setNoPrice(''); } },
+        (e: Error) => { if (live) { setQuote(null); setCheck(false); setNoPrice(e.message); } },
+      );
+    const first = setTimeout(() => void ask(), 500);
+    const again = setInterval(() => void ask(), 12_000);
+    return () => {
+      live = false;
+      clearTimeout(first);
+      clearInterval(again);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, raw, busy]);
+  const change = (f: () => void) => {
+    f();
+    setQuote(null);
+    setCheck(false);
+    setErr('');
+    setNoPrice('');
+  };
+  const pick = (side: 'from' | 'to', t: Tok) =>
+    change(() => {
+      if (side === 'from') { if (t === to) setTo(from); if (t !== from) setAmt(''); setFrom(t); }
+      else { if (t === from) { setFrom(to); setAmt(''); } setTo(t); }
+    });
+  const q = quote && quote.from === from && quote.to === to && quote.inRaw === raw ? quote : null;
+  const go = async () => {
+    if (busy || !q) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await (await loadChain()).swapTokens(q, owner);
+      toast(`Swapped ${amt} ${from} to ${to}`, 'good');
+      setAmt('');
+      onDone();
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      const card = txCard('Swap', e);
+      setErr(card ?? (/Rejected before sending|"Custom":\s*6001/.test(m) ? 'The price moved or the swap was refused. Check the new price and try again.' : m || 'Could not swap. Check your balance before you try again.'));
+    } finally {
+      setQuote(null);
+      setCheck(false);
+      setBusy(false);
+    }
+  };
+  if (check && (q || busy))
+    return (
+      <View style={{ gap: 8 }}>
+        <T v="display" style={{ fontSize: 24, lineHeight: 26, color: COLORS.gold }}>
+          {amt} {from} to {to}
+        </T>
+        {q ? (
+          <T style={{ fontSize: 13, lineHeight: 18 }}>
+            You get about {floor6(q.out)} {to}, never less than {floor6(q.min)} {to}. If the price falls under that, the swap does not go through.
+          </T>
+        ) : null}
+        {q && q.impact >= 2 ? (
+          <T v="bold" style={{ fontSize: 13, color: COLORS.red }}>
+            This swap is big for the market: you lose about {q.impact.toFixed(1)}% on price.
+          </T>
+        ) : null}
+        <T v="muted" style={{ fontSize: 12, lineHeight: 16 }}>Swapped by Jupiter. Gali takes no fee. The network fee comes from your SOL.</T>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Btn kind="ghost" label="Back" disabled={busy} onPress={() => setCheck(false)} style={{ flex: 1 }} />
+          <Btn kind="gold" label={busy ? 'SWAPPING' : 'YES, SWAP'} disabled={busy || !q} onPress={() => void go()} style={{ flex: 1 }} />
+        </View>
+      </View>
+    );
+  const row = (label: string, side: 'from' | 'to', on: Tok) => (
+    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+      <T v="label" style={{ width: 44 }}>{label}</T>
+      {(['SOL', 'ORE', 'SKR'] as Tok[]).map((t) => (
+        <View key={t} style={{ flex: 1 }}>
+          <Choice label={t} on={on === t} onPress={() => pick(side, t)} />
+        </View>
+      ))}
+    </View>
+  );
+  return (
+    <View style={{ gap: 6 }}>
+      {row('From', 'from', from)}
+      {row('To', 'to', to)}
+      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        <TextInput value={amt} onChangeText={(v) => change(() => setAmt(v.replace(',', '.').replace(/[^0-9.]/g, '')))} placeholder={`Amount (you have ${floor6(have[from])})`} placeholderTextColor={COLORS.muted} keyboardType="decimal-pad" style={[INPUT, { flex: 1, minWidth: 0 }]} />
+        <Btn small label="Max" disabled={!(max > 0)} onPress={() => change(() => setAmt(String(max)))} />
+      </View>
+      <T style={{ fontSize: 13, minHeight: 18, color: err || noPrice || noFee || (amt && !ok) ? COLORS.red : COLORS.teal }}>
+        {err || noPrice || (noFee ? `Swapping needs about ${SWAP_KEEP} SOL for fees.` : n > max ? `You can swap up to ${max} ${from}.` : q ? `You get about ${floor6(q.out)} ${to}` : ok ? 'Getting the price' : '')}
+      </T>
+      <Btn kind="gold" label="REVIEW" disabled={!q} onPress={() => setCheck(true)} />
     </View>
   );
 }

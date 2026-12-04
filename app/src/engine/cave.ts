@@ -403,7 +403,7 @@ export class CaveEngine {
         (e: KeyboardEvent) => {
           const t = e.target as HTMLElement | null;
           if (t && (/^(INPUT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)) return;
-          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.ctrlKey || e.metaKey || e.altKey || (e as KeyboardEvent & { galiPad?: boolean }).galiPad) return;
           const k = e.key.toLowerCase();
           if (!GAME.test(k)) return;
           e.preventDefault();

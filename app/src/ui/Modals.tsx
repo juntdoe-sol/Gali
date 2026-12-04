@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FEATURE_GALI_PROGRAM } from '../config/features';
-import { Animated, Easing, Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS, gearByKey, RARITY_COLOR } from '../game/constants';
 import { fmtOreAmt, fmtSol } from '../game/pot';
 import { GEAR_ICON as PIXEL_ICON } from './gearIcons';
@@ -398,6 +398,8 @@ const PILLARS: { icon: PixName; t: string; b: string }[] = [
   { icon: 'chat', t: 'MEET MINERS', b: 'Walk the lobby, chat, brawl and ride carts with other miners.' },
 ];
 
+const LEGAL = { color: COLORS.teal, textDecorationLine: 'underline' as const };
+
 /**
  * The phone app's only card before you play: what Gali is, that it is real SOL, and the two ways in. (The computer browser
  * keeps its welcome steps, title, notice and wallet list.)
@@ -433,7 +435,9 @@ function PhoneStart() {
   );
   const real = (
     <T v="muted" style={{ fontSize: 11, lineHeight: 14 }}>
-      Mining uses real SOL on Solana mainnet. ORE keeps 1% of every spot, plus 10% more of spots that miss. Gali adds {fee}%. Some rounds return less SOL than you put in. By signing in you accept this.
+      Mining uses real SOL on Solana mainnet. ORE keeps 1% of every spot, plus 10% more of spots that miss. Gali adds {fee}%. Some rounds return less SOL than you put in. By signing in you accept this and agree to the{' '}
+      <Text style={LEGAL} accessibilityRole="link" onPress={() => void Linking.openURL('https://docs.gali.lol/terms')}>Terms</Text> and{' '}
+      <Text style={LEGAL} accessibilityRole="link" onPress={() => void Linking.openURL('https://docs.gali.lol/privacy')}>Privacy Policy</Text>.
     </T>
   );
   const ways = (

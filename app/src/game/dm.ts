@@ -11,6 +11,7 @@
  * The inbox is checked every 25 seconds while the app is open and signed in, the open conversation every
  * 4 seconds. Nothing here is trusted from the other side: the server cleans every line.
  */
+import { CardShown, txCard } from './txNotice';
 import { create } from 'zustand';
 import { loadChain } from '../chain/lazy';
 import type { TipToken } from '../chain/light';
@@ -148,7 +149,10 @@ export async function signIn() {
   // the same text as supabase/functions/_shared/pass.ts; it names the site so a signature made elsewhere is useless here
   const text = `${signInDomain()} wants you to sign in to Gali.\nWallet: ${owner}\nTime: ${ts}\nThis costs nothing and sends no transaction.`;
   const chain = await loadChain();
-  const { owner: signer, sig } = await chain.signTextWithWallet(text);
+  const { owner: signer, sig } = await chain.signTextWithWallet(text).catch((e: unknown) => {
+    const card = txCard('Sign in', e, true);
+    throw card ? new CardShown(card) : e;
+  });
   if (signer !== owner) throw new Error('That is a different wallet from the one connected');
   const r = await call<{ pass: string; exp: number; wallet: string }>({ a: 'login', wallet: owner, ts, sig });
   await setSecret(PASS_KEY, JSON.stringify({ wallet: owner, pass: r.pass, exp: r.exp }));
@@ -281,7 +285,7 @@ export async function sendTokens(token: TipToken, amount: number): Promise<boole
   } catch (e) {
     const m = String((e as Error)?.message ?? e);
     const cancelled = /declined|cancel|rejected/i.test(m);
-    g.toast(cancelled ? 'Cancelled in wallet' : m.slice(0, 140), cancelled ? 'info' : 'bad');
+    if (!txCard('Send', e)) g.toast(cancelled ? 'Cancelled in wallet' : m.slice(0, 140), cancelled ? 'info' : 'bad');
     return false;
   } finally {
     useDm.setState({ busy: false });

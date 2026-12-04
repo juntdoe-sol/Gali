@@ -432,4 +432,25 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
   assert.ok(!text.includes(env.HOUSE_KEY) && !text.includes(env.GAMES_MASTER) && !text.includes('testkey'));
   console.log('PASS early and old rounds refused, empty rounds, http handler, no secrets in replies');
 }
+// 11. A closed game takes no commitment, says so in the config, and every stake that still lands comes back; others play on
+{
+  const shut = { ...env, CLOSED_GAMES: 'crash, nonsense' };
+  const req = (body) => new Request('https://x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.deepEqual((await (await games(req({ action: 'config' }), { env: shut })).json()).closed, ['crash']);
+  assert.deepEqual((await (await games(req({ action: 'config' }), { env })).json()).closed, []);
+  const at = (c) => ({ action: 'commit', game: c, token: 'ore', round: Math.floor(Date.now() / RM) });
+  assert.equal((await games(req(at('crash')), { env: shut })).status, 503);
+  assert.equal((await games(req(at('tunnel')), { env: shut })).status, 200);
+  assert.equal((await games(req(at('crash')), { env })).status, 200);
+  for (let i = 0; i < 12; i++) {
+    const round = ROUND + 700 + i;
+    const w = await newPlayer('ore', 1);
+    await playerBet(w, 'ore', 'c', round, 100, U(0.1, 'ore'), { blockTime: round * RM + 2000 });
+    clock = round * RM + G.SETTLE_AFTER_MS + 4000;
+    const r = await G.settleRound(shut, house, { game: 'crash', token: 'ore', round, now: clock });
+    assert.equal(r.outcome.void, 'this game is closed for now');
+    assert.equal(bal(await ata(w, 'ore')), U(1, 'ore'));
+  }
+  console.log('PASS closed game: no commitments, stakes refunded, other games open');
+}
 console.log('games arcade tests passed');

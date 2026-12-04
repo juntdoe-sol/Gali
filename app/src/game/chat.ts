@@ -1,4 +1,5 @@
 import type { PublicKey } from '@solana/web3.js';
+import { txCard } from './txNotice';
 import { create } from 'zustand';
 import { loadChain } from '../chain/lazy';
 import { short } from '../chain/light';
@@ -170,7 +171,7 @@ export const useChat = create<ChatState>((set, get) => ({
       }
       return true;
     } catch (e) {
-      g.toast(String((e as Error).message ?? e).slice(0, 90), 'bad');
+      if (!txCard('Send', e)) g.toast(String((e as Error).message ?? e).slice(0, 90), 'bad');
       return false;
     } finally {
       useGame.setState((s) => ({ wallet: { ...s.wallet, busy: null } }));

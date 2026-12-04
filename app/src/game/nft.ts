@@ -12,6 +12,7 @@
  *
  * The claim popup shows once per wallet per day while a Founding Miner has not claimed yet.
  */
+import { txCard } from './txNotice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { loadChain } from '../chain/lazy';
@@ -240,6 +241,8 @@ export const useNft = create<NftState>((set, get) => ({
       await get().refresh(wallet, true);
     } catch (e) {
       const m = (e as Error).message || 'Something went wrong';
+      const card = txCard('Claim', e);
+      if (card) return set({ claiming: null, error: card });
       set({ claiming: null, error: /reject|declin|cancel/i.test(m) ? 'You cancelled in your wallet. Nothing was spent.' : m });
     }
   },
