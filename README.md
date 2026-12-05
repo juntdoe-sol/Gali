@@ -77,7 +77,7 @@ This is real SOL on mainnet. There is no cap on how much you deploy, so only min
 | **Progress** | Quests, levels and ranks | Daily quests, achievements, one server-checked XP level across mining and fighting, boards for today, month, year and all time. | Reads ORE for ORE ranks |
 | | NUGS and the Market | NUGS is the in-game coin, earned from XP. Spend it on Fight Club skills in the Market, next to gear and Mining Cards; NUGS packs can be bought with SKR or ORE. | Packs are real transfers |
 | | Certificates | Milestone certificates (levels 3, 6, 10, 15, 20, 30) minted as NFTs you own, with the gear they unlock. | Yes, Metaplex Core |
-| | Invite friends | A personal invite link and card. A friend's first mining round gives both of you 1,000 points and 1,000 NUGS, and the inviter keeps 10% of the points from every round the friend mines. | No |
+| | Invite friends | A personal invite link and card. A friend's first mining round gives both of you 1,000 points and 100 NUGS, and the inviter keeps 10% of the points from every round the friend mines. | No |
 | **Live ops** | Seasons and events | Time-limited looks and events in town (Hollow Night ran 24 Oct to 5 Nov). Looks only, never odds. | No |
 | | Sound | 8-bit music for every place, a sound for every skill and an announcer, all made for Gali. | No |
 

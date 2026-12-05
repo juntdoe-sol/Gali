@@ -1,7 +1,7 @@
 -- Invite friends (Profile > INVITE FRIENDS, app/src/game/referrals.ts; play function actions refs and reflink).
 --   A player's invite code is the first 8 characters of their wallet; the link is betatest.gali.lol/?ref=CODE.
 --   A new player (no mining round counted yet) can be linked to one inviter, once, never to themselves.
---   Their first counted mining round "activates" the invite: both get 1,000 points and 1,000 NUGS.
+--   Their first counted mining round "activates" the invite: both get 1,000 points and 100 NUGS (1,000 NUGS until 2026-12-05).
 --   After that, every round the friend mines gives the inviter 10% of that round's points (the friend loses nothing).
 -- Invite points live in gali_miners.ref_points and count in the normal points total; NUGS go to nugs_bonus.
 -- gali_ref_ranks is the inviters' board, for rewards later.
@@ -83,7 +83,7 @@ begin
   if not found then return; end if;
   if r.activated_at is null then
     update gali_referrals set activated_at = now(), earned_pts = earned_pts + 1000 where invitee = p_wallet;
-    update gali_miners set ref_points = ref_points + 1000, nugs_bonus = nugs_bonus + 1000 where wallet in (p_wallet, r.referrer);
+    update gali_miners set ref_points = ref_points + 1000, nugs_bonus = nugs_bonus + 100 where wallet in (p_wallet, r.referrer);
     perform gali_recompute(p_wallet);
   end if;
   v_cut := greatest(floor(coalesce(p_points, 0) * 0.10)::bigint, 0);

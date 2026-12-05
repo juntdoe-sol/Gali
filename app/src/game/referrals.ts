@@ -3,7 +3,7 @@
  *
  * A player's code is the first 8 characters of their wallet; the link is play.gali.lol/?ref=CODE. Opening the
  * link keeps the code on this device until the new player signs in, then links them to the inviter (new miners only).
- * Their first mining round gives both 1,000 points and 1,000 NUGS; after that the inviter gets 10% of the points of
+ * Their first mining round gives both 1,000 points and 100 NUGS; after that the inviter gets 10% of the points of
  * every round the friend mines.
  */
 import { Platform } from 'react-native';
@@ -12,7 +12,8 @@ import { onPlayPass, playAsk, playCall, playWallet } from './play';
 import { useSkills } from './skills';
 import { loadJson, saveJson } from './storage';
 
-export const INVITE_BONUS = 1000;
+export const INVITE_BONUS = 1000; // points each
+export const INVITE_NUGS = 100; // NUGS each (was 1,000 until 2026-12-05; cut so fake invites cannot farm NUGS)
 export const INVITE_CUT = 10; // percent
 const KEY = 'gali-ref-code-v1';
 const CODE = /^[1-9A-HJ-NP-Za-km-z]{8}$/;

@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, TextInput, View } from 'react-native';
 import { COLORS } from '../game/constants';
-import { INVITE_BONUS, INVITE_CUT, inviteLink, useRefs } from '../game/referrals';
+import { INVITE_BONUS, INVITE_CUT, INVITE_NUGS, inviteLink, useRefs } from '../game/referrals';
 import { useGame } from '../game/store';
 import { useName } from '../game/username';
 import { INPUT, T } from './kit';
@@ -61,7 +61,7 @@ export function InviteFriends() {
   const mining = friends.filter((f) => f.mining).length;
   const earned = friends.reduce((a, f) => a + f.pts, 0);
   const link = code ? inviteLink(code) : '';
-  const text = `Mine ORE with me on Gali. Use my link and we both get ${INVITE_BONUS.toLocaleString()} points and ${INVITE_BONUS.toLocaleString()} NUGS when you mine your first round. @Gali_Game`;
+  const text = `Mine ORE with me on Gali. Use my link and we both get ${INVITE_BONUS.toLocaleString()} points and ${INVITE_NUGS.toLocaleString()} NUGS when you mine your first round. @Gali_Game`;
   const copy = () => {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(link).then(() => toast('Invite link copied', 'good'), () => toast(link, 'info'));
@@ -77,7 +77,7 @@ export function InviteFriends() {
       if (e) setErr(e);
       else {
         setTyped('');
-        toast(`Linked. Mine your first round for +${INVITE_BONUS.toLocaleString()} points and NUGS`, 'good');
+        toast(`Linked. Mine your first round for +${INVITE_BONUS.toLocaleString()} points and +${INVITE_NUGS.toLocaleString()} NUGS`, 'good');
       }
     } finally {
       setBusy(false);
@@ -94,7 +94,7 @@ export function InviteFriends() {
   return (
     <TechPanel title="INVITE FRIENDS" color={COLORS.green}>
       <T style={{ fontSize: 13, lineHeight: 18 }}>
-        When a friend you invite mines their first round, you both get <T style={{ color: COLORS.gold, fontSize: 13 }}>{INVITE_BONUS.toLocaleString()} points + {INVITE_BONUS.toLocaleString()} NUGS</T>. After that you get {INVITE_CUT}% of the points from every round they mine. Top inviters get rewards later.
+        When a friend you invite mines their first round, you both get <T style={{ color: COLORS.gold, fontSize: 13 }}>{INVITE_BONUS.toLocaleString()} points + {INVITE_NUGS.toLocaleString()} NUGS</T>. After that you get {INVITE_CUT}% of the points from every round they mine. Top inviters get rewards later.
       </T>
       {!loaded ? (
         <T v="muted">Sign in to get your invite link.</T>

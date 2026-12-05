@@ -6,7 +6,7 @@
 import { Asset } from 'expo-asset';
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 import { F } from '../ui/kit';
-import { INVITE_BONUS } from './referrals';
+import { INVITE_BONUS, INVITE_NUGS } from './referrals';
 
 const W = 600;
 const H = 338;
@@ -204,7 +204,7 @@ export async function makeInviteGif(name: string, code: string): Promise<Blob> {
     g.drawImage(nugs, 12 - (ns - 34) / 2, 10 - (ns - 34) / 2, ns, ns);
     g.fillStyle = GOLD;
     g.font = `30px ${F.display}`;
-    g.fillText(`${bonus} PTS + ${bonus} NUGS`, 56, 37);
+    g.fillText(`${bonus} PTS + ${INVITE_NUGS} NUGS`, 56, 37);
     g.restore();
     g.fillStyle = '#8ea2cc';
     g.font = `15px ${F.body}`;
