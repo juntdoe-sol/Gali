@@ -1,0 +1,9 @@
+// Deploys ORE Wrapped (wrapped.gali.lol): a static page; the data comes from the Supabase function ore-wrapped.
+// Build the films first:  node build.mjs
+// Then here:              npx wrangler deploy
+{
+  "name": "gali-wrapped",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "wrapped.gali.lol", "custom_domain": true }],
+  "assets": { "directory": "./site", "not_found_handling": "404-page" }
+}

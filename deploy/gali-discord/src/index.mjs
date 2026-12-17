@@ -7,7 +7,7 @@ const API = 'https://discord.com/api/v10';
 const NO_PINGS = { parse: [] };
 const GOLD = 0xf2c14e, RED = 0xe5484d, GREEN = 0x46c97b;
 
-const STATUS = { new: 'New', confirmed: 'Seen by the team', fixing: 'Being fixed', fixed: 'Fixed', wontfix: "Won't fix", duplicate: 'Duplicate', cantrepro: "Can't reproduce" };
+const STATUS = { new: 'New', confirmed: 'Seen by the team', fixing: 'Being fixed', fixed: 'Fixed', wontfix: "Won't fix", duplicate: 'Duplicate', cantrepro: "Can't reproduce", notabug: 'Not a bug' };
 const SEV = { blocker: "Can't play", major: 'Big', minor: 'Small', cosmetic: 'Looks wrong' };
 const PLAT = { android: 'Android', desktop: 'Desktop / web', both: 'Both' };
 

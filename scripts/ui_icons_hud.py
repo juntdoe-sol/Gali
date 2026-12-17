@@ -648,6 +648,21 @@ yylyyyyyyYYYYy
 ..YYYYYYYYYY..
 ...YYYY..YY...
 """,
+    # Christmas 2026: the lobby's snowball throw (XMAS_END)
+    'snowball': """
+..............
+.....wwww.....
+...wwwwwwcc...
+..wwlwwwwwcc..
+..wwwwwwwwcc..
+.wwwwwwwwwccg.
+.wwwwwwwwcccg.
+.wwwwwwwcccgg.
+..wwwwwcccgg..
+..cwcccccggg..
+...ccccgggg...
+.....gggg.....
+""",
 }
 
 ORDER = list(ART)

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[
+  {"id":"wallet_short","type":"string","label":"Wallet (short)","default":"PNX9…oKYa"},
+  {"id":"first_date","type":"string","label":"First ORE deploy (UTC)","default":"1 OCT 2026"},
+  {"id":"rounds","type":"string","label":"2026 rounds","default":"2,050"},
+  {"id":"sol","type":"string","label":"2026 SOL deployed","default":"11.73"},
+  {"id":"fav_square","type":"string","label":"Favourite square","default":"13"},
+  {"id":"fav_rounds","type":"string","label":"Rounds on favourite","default":"1,964"},
+  {"id":"heat","type":"string","label":"Square heat (25 numbers 0..1)","default":"[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]"},
+  {"id":"ore","type":"string","label":"ORE earned 2026","default":"1.244"},
+  {"id":"big_ore","type":"string","label":"Biggest round ORE","default":"1.000"},
+  {"id":"big_round","type":"string","label":"Biggest round id","default":"#457,258"},
+  {"id":"month","type":"string","label":"Busiest month","default":"NOVEMBER"},
+  {"id":"months","type":"string","label":"Rounds per month (12 numbers 0..1)","default":"[0,0,0,0,0,0,0,0,0,0.4,1,0.6]"},
+  {"id":"hour","type":"string","label":"Peak hour (UTC)","default":"14:00 UTC"},
+  {"id":"streak","type":"string","label":"Longest streak","default":"38 DAYS"},
+  {"id":"gali_joined","type":"string","label":"Joined Gali","default":"15 OCT 2026"},
+  {"id":"gali_ore","type":"string","label":"ORE mined in Gali (empty hides)","default":"1.339"},
+  {"id":"gali_sol","type":"string","label":"SOL deployed in Gali","default":"10.77"},
+  {"id":"founder_no","type":"string","label":"Founding Miner no. (empty = not a founder)","default":"#0001"},
+  {"id":"xp_rank","type":"string","label":"All-time XP rank","default":"#3"},
+  {"id":"players","type":"string","label":"Gali players","default":"125"},
+  {"id":"personality","type":"string","label":"Miner personality (Claude)","default":"The Autopilot Monk: twenty-three squares, every single round."},
+  {"id":"rank","type":"string","label":"Lifetime ORE rank","default":"9,285"},
+  {"id":"rank_of","type":"string","label":"All ORE miners","default":"35,960"},
+  {"id":"top_pct","type":"string","label":"Top percent","default":"TOP 26%"}
+]'>
+  <head>
+    <script>try{var m=location.hash.match(/[#&]v=([^&]*)/);if(m)window.__hfVariables=JSON.parse(decodeURIComponent(m[1]))}catch(e){}</script>
+    <script src="../../vendor/hyperframe.runtime.iife.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: 'Jersey 15'; src: url('assets/fonts/jersey15.woff2') format('woff2'); font-display: block; }
+      :root {
+        --navy: #070d20; --line: #13224a; --cell: #0c1834; --ink: #eef2ff; --dim: #8b97c9;
+        --gold: #ffcf4a; --green: #14f195; --teal: #3ee6ff;
+        --W: 1080px; --H: 1920px;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--navy); }
+      #root { position: relative; width: 100%; height: 100%; font-family: 'Jersey 15', sans-serif; color: var(--ink);
+              -webkit-font-smoothing: none; font-variant-numeric: tabular-nums; }
+      img, .px { image-rendering: pixelated; }
+
+      /* the world: the ORE board at frame scale */
+      #world { position: absolute; inset: 0; background: var(--navy); }
+      #world .g { position: absolute; inset: 0;
+        background-image: linear-gradient(var(--line) 4px, transparent 4px), linear-gradient(90deg, var(--line) 4px, transparent 4px);
+        background-size: calc(var(--W) / 5) calc(var(--H) / 5); background-position: -2px -2px; }
+      .L #world .g { background-size: 216px 216px; }
+      .P #world .g { background-size: 216px 216px; }
+
+      .scene { position: absolute; inset: 0; }
+      .lbl { color: var(--teal); font-size: 64px; line-height: 1; letter-spacing: 2px; }
+      .hero { color: var(--gold); font-size: 400px; line-height: .82; white-space: nowrap; }
+      .line { font-size: 56px; line-height: 1.1; }
+      .sol { color: var(--green); }
+      .gold { color: var(--gold); }
+      .P .lbl { font-size: 60px; } .P .hero { font-size: 300px; white-space: normal; } .P .line { font-size: 54px; }
+      .stamp { display: inline-block; }
+
+      /* landscape: a left column of type; portrait: one stacked column inside the safe band (y 168..1330) */
+      .col { position: absolute; display: flex; flex-direction: column; gap: 34px; }
+      .L .col { left: 150px; top: 170px; width: 900px; }
+      .P .col { left: 96px; top: 200px; width: 888px; }
+
+      /* S1 title */
+      #t-ore { font-size: 230px; line-height: .8; white-space: nowrap; }
+      .P #t-ore { font-size: 200px; }
+      #t-ore span { display: inline-block; }
+      #t-year { font-size: 420px; line-height: .75; color: var(--gold); }
+      .P #t-year { font-size: 380px; }
+      .P #f-date { font-size: 270px !important; white-space: normal; }
+      .P #m-name { font-size: 190px !important; }
+      #t-by { display: flex; align-items: center; gap: 36px; }
+      #t-by img { height: 132px; }
+      #t-orebig { position: absolute; image-rendering: pixelated; }
+      .L #t-orebig { left: 1280px; top: 250px; width: 512px; height: 512px; }
+      .P #t-orebig { left: 280px; top: 1120px; width: 520px; height: 520px; }
+      #t-for { color: var(--dim); font-size: 48px; }
+      .L #s1 .col { top: 170px; }
+
+      /* S4 board */
+      .board { position: absolute; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+      .L .board { left: 1060px; top: 150px; width: 780px; height: 780px; }
+      .P .board { left: 240px; top: 730px; width: 600px; height: 600px; }
+      .board .c { background: var(--cell); border: 4px solid var(--line); position: relative; }
+      .board .c .h { position: absolute; inset: 0; background: var(--green); opacity: 0; }
+      .board .c.fav .h { background: var(--gold); }
+      .board .c b { position: absolute; left: 10px; top: 4px; font-weight: 400; font-size: 34px; color: #9aa6d8; }
+      .board .c.fav b { color: var(--navy); font-size: 64px; }
+
+      /* S5 ORE */
+      #ore-icon { width: 256px; height: 256px; }
+      .L #ore-icon { position: absolute; left: 1350px; top: 330px; width: 384px; height: 384px; }
+      .P #ore-icon { position: absolute; left: 348px; top: 950px; width: 384px; height: 384px; }
+
+      /* S6 months */
+      .bars { position: absolute; display: flex; align-items: flex-end; gap: 14px; }
+      .L .bars { left: 1060px; top: 240px; width: 720px; height: 560px; }
+      .P .bars { left: 96px; top: 900px; width: 888px; height: 400px; }
+      .bars .b { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 10px; }
+      .bars .b i { display: block; width: 100%; background: var(--line); transform-origin: bottom; }
+      .bars .b.top i { background: var(--gold); }
+      .bars .b u { text-decoration: none; font-size: 34px; color: var(--dim); }
+      .bars .b.top u { color: var(--gold); }
+
+      /* S7 Gali year */
+      .rows { display: flex; flex-direction: column; gap: 26px; margin-top: 18px; }
+      .row { display: flex; align-items: baseline; gap: 28px; border-top: 4px solid var(--line); padding-top: 18px; }
+      .row .k { color: var(--dim); font-size: 52px; width: 520px; }
+      .row .v { font-size: 120px; line-height: .8; }
+      .P .row { flex-direction: column; gap: 6px; }
+      .P .row .k { width: auto; font-size: 48px; }
+      .P .row .v { font-size: 110px; }
+      .L #s7 .col { width: 1500px; }
+
+      /* S8 founder */
+      #f-art { position: absolute; }
+      .L #f-art { left: 1180px; top: 150px; width: 580px; height: 690px; }
+      .P #f-art { left: 290px; top: 640px; width: 500px; height: 594px; }
+      #f-art img { width: 100%; height: 100%; border: 8px solid var(--gold); }
+      #f-title { font-size: 180px; line-height: .85; color: var(--gold); }
+      .P #f-title { font-size: 128px; }
+      .fx { position: absolute; background-repeat: no-repeat; }
+
+      /* S9 type */
+      #p-line { font-size: 140px; line-height: 1.0; }
+      .P #p-line { font-size: 112px; }
+      #p-line span { display: inline-block; margin-right: .22em; }
+      .L #s9 .col { width: 1560px; top: 230px; }
+
+      /* S10 rank */
+      .L #s10 .col { width: 1600px; }
+
+      /* S11 end */
+      #e-join { position: absolute; width: 100%; text-align: center; font-size: 120px; line-height: 1; }
+      .L #e-join { top: 140px; } .P #e-join { top: 260px; font-size: 104px; padding: 0 60px; }
+      #e-logo { position: absolute; left: 50%; }
+      .L #e-logo { top: 330px; width: 990px; margin-left: -495px; }
+      .P #e-logo { top: 620px; width: 900px; margin-left: -450px; }
+      #e-url { position: absolute; width: 100%; text-align: center; font-size: 110px; color: var(--ink); letter-spacing: 6px; }
+      .L #e-url { top: 820px; } .P #e-url { top: 1080px; }
+
+      /* the board wipe between scenes */
+      #wipe { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); z-index: 50; pointer-events: none; }
+      #wipe i { display: block; background: var(--cell); border: 4px solid var(--gold); transform: scaleY(0); }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="P" data-composition-id="main" data-start="0" data-duration="59.143" data-width="1080" data-height="1920">
+      <div id="world" class="clip" data-start="0" data-duration="59.143" data-track-index="0" data-layout-ignore><div class="g"></div></div>
+
+      <div id="s1" class="scene clip" data-start="0.0" data-duration="3.429" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div id="t-ore"><span>O</span><span>R</span><span>E</span><span>&nbsp;</span><span>W</span><span>R</span><span>A</span><span>P</span><span>P</span><span>E</span><span>D</span></div>
+          <div id="t-year">2026</div>
+          <div id="t-by"><span class="lbl">presented by</span><img id="t-logo" src="assets/img/wordmark.png" alt="GALI" /></div>
+          <div id="t-for">for <span data-var-text="wallet_short">PNX9…oKYa</span></div>
+        </div>
+        <img id="t-orebig" class="px" src="assets/img/ore-logo.png" alt="ORE" />
+      </div>
+
+      <div id="s2" class="scene clip" data-start="3.429" data-duration="5.143" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl" id="f-lbl">YOU FIRST MINED ORE ON</div>
+          <div class="hero" id="f-date" style="font-size:330px" data-var-text="first_date">1 OCT 2026</div>
+          <div class="line" id="f-sub">your first ORE deploy</div>
+        </div>
+      </div>
+
+      <div id="s3" class="scene clip" data-start="8.571" data-duration="5.143" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">IN 2026 YOU PLAYED</div>
+          <div class="hero" id="r-num" data-var-text="rounds">2,050</div>
+          <div class="lbl" style="color:var(--ink)">ROUNDS</div>
+          <div class="line" id="r-sol"><img src="assets/img/sol.png" style="width:64px;height:64px;vertical-align:-10px" /> <span class="sol" data-var-text="sol">11.73</span> <span class="sol">SOL</span> deployed</div>
+        </div>
+      </div>
+
+      <div id="s4" class="scene clip" data-start="13.714" data-duration="6.0" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">YOUR FAVOURITE SQUARE</div>
+          <div class="hero" id="q-num">#<span data-var-text="fav_square">13</span></div>
+          <div class="line" id="q-sub">on it in <span class="gold" data-var-text="fav_rounds">1,964</span> rounds</div>
+        </div>
+        <div class="board" id="q-board"></div>
+      </div>
+
+      <div id="s5" class="scene clip" data-start="19.714" data-duration="5.143" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">ORE EARNED IN 2026</div>
+          <div class="hero" id="o-num" data-var-text="ore">1.244</div>
+          <div class="lbl" style="color:var(--ink)">ORE</div>
+          <div class="line" id="o-big">biggest round: <span class="gold">+<span data-var-text="big_ore">1.000</span> ORE</span> in <span data-var-text="big_round">#457,258</span></div>
+        </div>
+        <img id="ore-icon" class="px" src="assets/img/ore.png" alt="" />
+      </div>
+
+      <div id="s6" class="scene clip" data-start="24.857" data-duration="6.0" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">BUSIEST MONTH</div>
+          <div class="hero" id="m-name" style="font-size:230px" data-var-text="month">NOVEMBER</div>
+          <div class="line" id="m-hour">peak hour <span class="gold" data-var-text="hour">14:00 UTC</span></div>
+          <div class="line" id="m-streak">longest streak <span class="gold" data-var-text="streak">38 DAYS</span></div>
+        </div>
+        <div class="bars" id="m-bars"></div>
+      </div>
+
+      <div id="s7" class="scene clip" data-start="30.857" data-duration="6.0" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">YOUR GALI YEAR</div>
+          <div class="rows">
+            <div class="row" id="g-r1"><span class="k">joined Gali</span><span class="v" data-var-text="gali_joined">15 OCT 2026</span></div>
+            <div class="row" id="g-r2"><span class="k">ORE mined in Gali</span><span class="v gold"><span data-var-text="gali_ore">1.339</span> ORE</span></div>
+            <div class="row" id="g-r3"><span class="k">SOL deployed in Gali</span><span class="v sol"><span data-var-text="gali_sol">10.77</span> SOL</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="s8" class="scene clip" data-start="36.857" data-duration="5.143" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl" id="f-cap">CLOSED BETA</div>
+          <div id="f-title">FOUNDING<br />MINER <span data-var-text="founder_no">#0001</span></div>
+          <div class="line" id="f-xp">XP rank <span class="gold" data-var-text="xp_rank">#3</span> of <span data-var-text="players">125</span> players</div>
+        </div>
+        <div id="f-art"><img src="assets/img/founder-art.png" alt="" /></div>
+        <div class="fx" id="f-confetti"></div>
+      </div>
+
+      <div id="s9" class="scene clip" data-start="42.0" data-duration="6.0" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">YOUR MINER TYPE</div>
+          <div id="p-line"></div>
+        </div>
+      </div>
+
+      <div id="s10" class="scene clip" data-start="48.0" data-duration="5.143" data-track-index="1" data-track-kind="graphics">
+        <div class="col">
+          <div class="lbl">ALL-TIME, AMONG EVERY ORE MINER</div>
+          <div class="hero" id="k-num">#<span id="k-val" data-var-text="rank">9,285</span></div>
+          <div class="line">of <span data-var-text="rank_of">35,960</span> miners &middot; <span class="gold" data-var-text="top_pct">TOP 26%</span></div>
+        </div>
+      </div>
+
+      <div id="s11" class="scene clip" data-start="53.143" data-duration="6.0" data-track-index="1" data-track-kind="graphics">
+        <div class="fx" id="e-fw"></div>
+        <div id="e-join">JOIN GALI TO GENERATE YOURS</div>
+        <img id="e-logo" src="assets/img/wordmark.png" alt="GALI" />
+        <div id="e-url">GALI.LOL</div>
+      </div>
+
+      <div id="wipe" class="clip" data-start="0" data-duration="59.143" data-track-index="2" data-layout-ignore></div>
+
+      <audio id="bed" class="clip" src="assets/audio/bed.mp3" data-start="0" data-media-start="0.225" data-duration="32.571" data-volume="1" data-track-index="3"></audio>
+      <audio id="bed2" class="clip" src="assets/audio/bed.mp3" data-start="32.571" data-media-start="13.939" data-duration="18.857" data-volume="1" data-track-index="3"></audio>
+      <audio id="bed3" class="clip" src="assets/audio/bed.mp3" data-start="51.429" data-media-start="13.939" data-duration="7.714" data-volume="1" data-fade-out="1.2" data-track-index="3"></audio>
+      <audio id="sx-pop1" class="clip" src="assets/audio/pop.wav" data-start="10.429" data-duration="0.06" data-volume="0.9" data-track-index="4"></audio>
+      <audio id="sx-pop2" class="clip" src="assets/audio/pop.wav" data-start="15.433" data-duration="0.06" data-volume="0.9" data-track-index="4"></audio>
+      <audio id="sx-pop3" class="clip" src="assets/audio/pop.wav" data-start="21.554" data-duration="0.06" data-volume="0.9" data-track-index="4"></audio>
+      <audio id="sx-claim" class="clip" src="assets/audio/claim.wav" data-start="37.291" data-duration="0.31" data-volume="0.9" data-track-index="4"></audio>
+      <audio id="sx-pop4" class="clip" src="assets/audio/pop.wav" data-start="49.334" data-duration="0.06" data-volume="0.9" data-track-index="4"></audio>
+      <audio id="sx-lvl" class="clip" src="assets/audio/levelup.wav" data-start="54.426" data-duration="0.92" data-volume="0.8" data-track-index="4"></audio>
+    </div>
+
+    <script>
+      const B = 60 / 140;                      // one beat
+      const V = (window.__hyperframes && window.__hyperframes.getVariables) ? window.__hyperframes.getVariables() : {};
+      const $ = (s) => document.querySelector(s);
+      const parse = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
+      // text the data-var-text binding may not have filled yet (and the script-built parts)
+      document.querySelectorAll('[data-var-text]').forEach((el) => { const v = V[el.dataset.varText]; if (v !== undefined) el.textContent = v; });
+
+      // board (S4) and the wipe: 25 cells each
+      const heat = parse(V.heat, []);
+      const fav = Number(V.fav_square || 0);
+      const board = $('#q-board'), wipe = $('#wipe');
+      for (let i = 0; i < 25; i++) {
+        const c = document.createElement('div'); c.className = 'c' + (i + 1 === fav ? ' fav' : '');
+        c.innerHTML = '<div class="h"></div><b>' + (i + 1) + '</b>'; board.appendChild(c);
+        wipe.appendChild(document.createElement('i'));
+      }
+      // month bars (S6)
+      const months = parse(V.months, []);
+      const MN = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+      const topM = months.indexOf(Math.max(...months));
+      MN.forEach((m, i) => { const b = document.createElement('div'); b.className = 'b' + (i === topM ? ' top' : ''); b.innerHTML = '<i style="height:' + Math.max(2, (months[i] || 0) * 100) + '%"></i><u>' + m + '</u>'; $('#m-bars').appendChild(b); });
+      // personality words (S9)
+      // no line from Claude (no key, or it refused): a plain line from the player's own facts, never an invented one
+      const pline = V.personality || (V.rounds && V.fav_square ? V.rounds + ' rounds, and square #' + V.fav_square + ' got your most SOL.' : '');
+      pline.split(/\s+/).filter(Boolean).forEach((w) => { const s = document.createElement('span'); s.textContent = w; $('#p-line').appendChild(s); });
+      // honest empties: no Gali ORE -> hide that row; not a founder -> XP rank only
+      if (!V.gali_ore || Number(V.gali_ore) === 0) $('#g-r2').style.display = 'none';
+      const founder = !!V.founder_no;
+      if (!founder) { $('#f-cap').textContent = 'YOUR GALI RANK'; $('#f-title').innerHTML = 'XP RANK<br/>' + (V.xp_rank || ''); $('#f-art').style.display = 'none'; $('#f-xp').textContent = 'of ' + (V.players || '') + ' players, all time'; }
+
+      const tl = gsap.timeline({ paused: true });
+      // scene starts in beats: each slide holds 12-14 beats (5-6 s) so it can be read
+      const OLD = [0, 6, 12, 20, 28, 36, 44, 52, 58, 66, 72], NEW = [0, 8, 20, 32, 46, 58, 72, 86, 98, 112, 124];
+      const at = (beat) => { let i = 0; while (i + 1 < OLD.length && OLD[i + 1] <= beat + 1e-9) i++; return (NEW[i] + beat - OLD[i]) * B; };
+      const snap = (n) => 'steps(' + n + ')';
+      // a number counting to its final text, keeping its own commas and decimals
+      const count = (sel, start, dur, from) => {
+        const el = $(sel); const fin = el.textContent; const dec = (fin.split('.')[1] || '').length; const target = Number(fin.replace(/,/g, ''));
+        if (!isFinite(target)) return;
+        const o = { v: from ?? 0 };
+        const fmt = (x) => x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        tl.fromTo(o, { v: from ?? 0 }, { v: target, duration: dur, ease: 'power3.out', onUpdate: () => { el.textContent = fmt(o.v); } }, start);
+        tl.call(() => { el.textContent = fin; }, null, start + dur);
+      };
+      const stampIn = (sel, t, n = 4) => tl.fromTo(sel, { scale: 1.35, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.18, ease: snap(n) }, t);
+      const dropIn = (sel, t) => tl.fromTo(sel, { y: -60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.14, ease: snap(3) }, t);
+      // a sprite sheet played frame by frame (pixelfx export: grid of frames)
+      const sprite = (sel, file, fw, fh, cols, frames, fps, scale, t) => {
+        const el = $(sel); el.style.width = fw * scale + 'px'; el.style.height = fh * scale + 'px';
+        el.style.backgroundImage = 'url(' + file + ')'; el.style.backgroundSize = (cols * fw * scale) + 'px auto'; el.style.imageRendering = 'pixelated';
+        const o = { f: 0 };
+        const show = () => { const f = Math.min(frames - 1, Math.floor(o.f)); el.style.backgroundPosition = (-(f % cols) * fw * scale) + 'px ' + (-Math.floor(f / cols) * fh * scale) + 'px'; };
+        show();
+        tl.fromTo(o, { f: 0 }, { f: frames - 1, duration: frames / fps, ease: 'none', onUpdate: show }, t);
+      };
+
+      // board wipe at each cut: squares flip shut on a diagonal, then open on the next scene
+      const cuts = [6, 12, 20, 28, 36, 44, 52, 58, 66, 72].map(at);
+      const cells = Array.from(wipe.children);
+      const order = cells.map((c, i) => (i % 5) + Math.floor(i / 5));
+      cuts.forEach((t) => {
+        cells.forEach((c, i) => {
+          tl.fromTo(c, { scaleY: 0 }, { scaleY: 1, duration: 0.09, ease: snap(3) }, t - 0.2 + order[i] * 0.012);
+          tl.fromTo(c, { scaleY: 1 }, { scaleY: 0, duration: 0.09, ease: snap(3), immediateRender: false }, t + 0.03 + order[i] * 0.012);
+        });
+      });
+
+      // S1 title
+      // frame 0 is the thumbnail: the title is already there, then punches on the beat
+      tl.fromTo('#t-year', { scale: 1 }, { scale: 1.08, duration: 0.1, ease: snap(2), yoyo: true, repeat: 1 }, at(2));
+      stampIn('#t-by', at(1), 4);
+      tl.fromTo('#t-orebig', { scale: 1 }, { scale: 1.1, duration: 0.1, ease: snap(2), yoyo: true, repeat: 1 }, at(2));
+      dropIn('#t-for', at(1.5));
+      // S2 first date, typed in
+      dropIn('#f-lbl', at(6) + 0.08);
+      (() => { const el = $('#f-date'); const fin = el.textContent; const o = { n: 0 };
+        tl.fromTo(o, { n: 0 }, { n: fin.length, duration: 0.6, ease: snap(fin.length), onUpdate: () => { el.textContent = fin.slice(0, Math.round(o.n)); } }, at(7));
+        tl.call(() => { el.textContent = fin; }, null, at(7) + 0.61); })();
+      dropIn('#f-sub', at(7.4));
+      // S3 rounds
+      count('#r-num', at(12) + 0.1, 1.3);
+      stampIn('#r-sol', at(15), 4);
+      // S4 board by heat
+      Array.from(board.children).forEach((c, i) => {
+        tl.fromTo(c.firstChild, { opacity: 0 }, { opacity: 0.18 + 0.62 * (heat[i] || 0), duration: 0.12, ease: snap(3) }, at(20) + 0.1 + order[i] * 0.05);
+      });
+      if (fav) { const fc = board.children[fav - 1]; tl.fromTo(fc.firstChild, { opacity: 0.6 }, { opacity: 1, duration: 0.1, ease: snap(2) }, at(22));
+        tl.fromTo(fc, { scale: 1 }, { scale: 1.18, duration: 0.12, ease: snap(3), yoyo: true, repeat: 3 }, at(22)); }
+      stampIn('#q-num', at(22), 4);
+      dropIn('#q-sub', at(23));
+      // S5 ORE
+      tl.fromTo('#ore-icon', { scale: 0.25, rotation: -20 }, { scale: 1, rotation: 0, duration: 0.3, ease: snap(6) }, at(28) + 0.1);
+      count('#o-num', at(28) + 0.15, 1.3);
+      stampIn('#o-big', at(30.5), 4);
+      // S6 months
+      gsap.utils.toArray('#m-bars .b i').forEach((b, i) => tl.fromTo(b, { scaleY: 0 }, { scaleY: 1, duration: 0.3, ease: snap(6) }, at(36) + 0.08 + i * 0.04));
+      stampIn('#m-name', at(37), 4);
+      dropIn('#m-hour', at(38));
+      dropIn('#m-streak', at(39.2));
+      // S7 Gali year, row by row on the beat
+      stampIn('#g-r1', at(45), 3); stampIn('#g-r2', at(46.5), 3); stampIn('#g-r3', at(48), 3);
+      // S8 founder
+      stampIn('#f-title', at(53), 5);
+      if (founder) tl.fromTo('#f-art', { scale: 0.6, rotation: 6 }, { scale: 1, rotation: 0, duration: 0.24, ease: snap(5) }, at(52) + 0.1);
+      dropIn('#f-xp', at(53.6));
+      { const el = $('#f-confetti'); const L = document.getElementById('root').classList.contains('L');
+        el.style.left = (L ? 1080 : 140) + 'px'; el.style.top = (L ? 180 : 560) + 'px';
+        sprite('#f-confetti', 'assets/fx/confetti.png', 200, 140, 9, 103, 30, 4, at(53)); }
+      // S9 personality, word by word
+      gsap.utils.toArray('#p-line span').forEach((s, i) => dropIn(s, at(59) + i * 0.17));
+      // S10 rank counts down to the real rank
+      count('#k-val', at(66) + 0.1, 1.2, Number((V.rank_of || '0').replace(/,/g, '')));
+      // S11 end card
+      dropIn('#e-join', at(72) + 0.05);
+      tl.fromTo('#e-logo', { scale: 2.2, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: snap(4) }, at(75));
+      { const el = $('#e-fw'); const L = document.getElementById('root').classList.contains('L');
+        el.style.left = (L ? 960 - 480 : 540 - 480) + 'px'; el.style.top = (L ? 40 : 330) + 'px';
+        sprite('#e-fw', 'assets/fx/firework-burst.png', 240, 248, 11, 109, 30, 4, at(74.2)); }
+      stampIn('#e-url', at(77), 4);
+
+      window.__timelines['main'] = tl;
+    </script>
+  </body>
+</html>

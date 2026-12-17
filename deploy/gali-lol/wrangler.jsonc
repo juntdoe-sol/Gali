@@ -1,0 +1,7 @@
+// Deploys gali.lol (the gali-lol Worker, static files only) from ./site next to this file.
+// Run from this folder:  npx wrangler deploy
+{
+  "name": "gali-lol",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./site" }
+}

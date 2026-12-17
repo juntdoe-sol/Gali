@@ -241,6 +241,48 @@ def astro(color, glow):
     return h, [8, 1]
 
 
+def santa(color='#d8283a', fur='#f6f2ea'):
+    """Christmas 2026: a red Santa hat, the floppy tip falling behind with a white pom-pom, a fur band, and a
+    little clip-on lamp on the band so night mining still has light."""
+    h = Hat()
+    R = ramp5(color, dark=(50, 8, 24))
+    W = ramp5(fur, dark=(120, 110, 140))
+    # the cone: rows (y, x0, x1), leaning back over the head
+    rows = [(-5, -3, 1), (-4, -5, 2), (-3, -6, 3), (-2, -6, 4), (-1, -6, 4), (0, -6, 5)]
+    for (y, x0, x1) in rows:
+        for x in range(x0, x1 + 1):
+            k = 2
+            if x >= x1 - 1:
+                k = 1
+            if x <= x0 + 1 and y > -5:
+                k = 3
+            h.set(x, y, R[k])
+    # a soft fold running down the cone
+    for (x, y) in ((-2, -4), (-1, -3), (0, -2), (1, -1)):
+        h.set(x, y, R[1])
+    h.set(-4, -3, R[4])
+    h.set(-5, -2, R[3])
+    # the floppy tip falls back behind the head
+    for (x, y, k) in ((-4, -6, 2), (-5, -6, 3), (-6, -6, 2), (-7, -5, 2), (-8, -5, 1), (-8, -4, 2), (-9, -4, 1),
+                      (-9, -3, 1)):
+        h.set(x, y, R[k])
+    # the pom-pom
+    for (x, y, k) in ((-11, -3, 3), (-10, -3, 4), (-11, -2, 2), (-10, -2, 3), (-9, -2, 2), (-10, -1, 2),
+                      (-11, -1, 1)):
+        h.set(x, y, W[k])
+    # the fur band, puffy along the bottom
+    for x in range(-7, 7):
+        h.set(x, 1, W[3] if x < 0 else W[2])
+        h.set(x, 2, W[2] if x < 2 else W[1])
+        h.set(x, 3, W[1] if x % 2 else W[2])
+    h.set(-7, 1, W[4])
+    h.set(-6, 1, W[4])
+    h.set(6, 3, W[0])
+    brim_shadow(h, x0=-6, x1=5, y=4, a=60)
+    lp = lamp(h, 4, 0, lens=(255, 240, 190), house=(200, 160, 60))
+    return h, lp
+
+
 HATS = {
     'hat-yellow': lambda: hardhat('#ffc83d', '#fff6c9'),
     'hat-red': lambda: hardhat('#ff5a4f', '#fff0c0', stripe='#f4f1ea'),
@@ -248,6 +290,7 @@ HATS = {
     'hat-songkok': lambda: songkok('#1d1b2e', '#ffd84d'),
     'hat-crown': lambda: crown('#ffd84d', '#ff4fd8'),
     'hat-astro': lambda: astro('#dfe7ff', '#7ad7ff'),
+    'hat-santa': lambda: santa(),
 }
 
 

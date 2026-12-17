@@ -1,0 +1,27 @@
+gm {{{FIRST_NAME|miner}}},
+
+You joined the Gali waitlist early, so you're hearing it first: GaliTV is on air. Three channels, all free, right in your browser.
+
+CH 01 - Matt the Miner
+The Gali pixel cartoon. Start at episode one.
+
+CH 02 - Team Updates
+What we built this week, straight from the team.
+
+CH 03 - Memes & Fan Art
+Made by you. Upload your fan art right on tv.gali.lol.
+
+Mine ORE in Gali. Win ORE and SOL when your spot hits, and chase the motherlode with your clan.
+
+Tune in: https://tv.gali.lol
+
+Want to play Gali early? The beta is open: https://gali.lol/beta
+
+--
+gali.lol: https://gali.lol
+Docs: https://docs.gali.lol
+X: https://x.com/Gali_Game
+TikTok: https://www.tiktok.com/@gali_world
+
+You're getting this because you joined the Gali waitlist.
+Unsubscribe: {{{RESEND_UNSUBSCRIBE_URL}}}

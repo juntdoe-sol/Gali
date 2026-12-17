@@ -63,6 +63,11 @@ for p in PETS:
     im = crop(f'{p}-0')
     c.alpha_composite(im, ((C - im.width) // 2, C - 2 - im.height if p == 'pet-mole' else (C - im.height) // 2))
     cells.append(c)
+# NFT hats, added after the pets so the older cells keep their places (Christmas 2026: the Santa Hat)
+for h in ['hat-santa']:
+    c = cell()
+    c.alpha_composite(crop(h), (PX + HEAD[0] - H[h]['ax'], PT - 8 + HEAD[1] - H[h]['ay']))
+    cells.append(c)
 
 # row 2: the same items as icons, cropped and scaled up to fill the cell, for slots and item cards
 out = Image.new('RGBA', (C * len(cells), C * 2), (0, 0, 0, 0))

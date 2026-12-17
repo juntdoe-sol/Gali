@@ -1,0 +1,1768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gali for everyone</title>
+<meta name="description" content="Gali is open to everyone. Get the Android APK, read what changed, report bugs and review the game.">
+<meta name="theme-color" content="#1b1020">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Gali for everyone">
+<meta property="og:description" content="Get the Android APK now. Launching on the Solana dApp Store on 5 December.">
+<meta property="og:image" content="https://gali.lol/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="a/icon-192.png">
+<link rel="apple-touch-icon" href="a/icon-180.png">
+<link rel="preload" href="a/fonts/Jersey15_400Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="a/fonts/Silkscreen_400Regular.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Jersey;src:url(a/fonts/Jersey15_400Regular.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Pix';src:url(a/fonts/Jersey15_400Regular.woff2) format('woff2');font-weight:400 700;font-display:swap;size-adjust:116%}
+
+
+@font-face{font-family:Silk;src:url(a/fonts/Silkscreen_400Regular.woff2) format('woff2');font-display:swap}
+
+:root{
+  --bg:#1b1020; --bg2:#22142c; --panel:#2b1a3d; --panel2:#352250; --panel3:#41295f;
+  --ink:#0d0614; --line:#4d3470; --line2:#61448a;
+  --text:#f4eeff; --mute:#b9a8d6; --dim:#8a78a8;
+  --gold:#ffcf4a; --gold2:#ffb42e; --orange:#ff8f2e; --green:#5ee27a; --teal:#3de0c8;
+  --red:#ff5d6c; --blue:#6b9bff; --pink:#ff7ac8; --purple:#a77bff;
+  --r:6px; --dock:0px;
+  --fh:'Jersey',ui-monospace,monospace; --fl:'Silk',ui-monospace,monospace; --fb:'Pix',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;font-variant-ligatures:none;background:var(--bg);color:var(--text);font-family:var(--fb);font-size:17px;line-height:1.45;overflow-x:hidden;
+  background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.035) 1px,transparent 1.5px);background-size:12px 12px}
+img{image-rendering:pixelated}
+a{color:var(--gold)}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+
+/* ---------- chunky pixel UI ---------- */
+.panel{background:var(--panel);border-radius:var(--r);position:relative;
+  box-shadow:0 0 0 3px var(--ink),0 7px 0 3px var(--ink),inset 0 0 0 2px var(--line),inset 0 3px 0 2px rgba(255,255,255,.05)}
+.btn{--c:var(--gold);--c2:var(--gold2);--t:#2a1606;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  font-family:var(--fl);font-size:15px;letter-spacing:.5px;text-transform:uppercase;color:var(--t);text-decoration:none;
+  background:linear-gradient(var(--c) 0 55%,var(--c2) 55%);border:0;border-radius:5px;padding:13px 20px 15px;cursor:pointer;
+  box-shadow:0 0 0 3px var(--ink),0 5px 0 3px var(--ink),inset 0 2px 0 rgba(255,255,255,.45),inset 0 -3px 0 rgba(0,0,0,.18);
+  transition:transform .06s,box-shadow .06s;user-select:none;white-space:nowrap;position:relative;top:0}
+.btn:hover{filter:brightness(1.07)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 3px var(--ink),0 1px 0 3px var(--ink),inset 0 2px 0 rgba(255,255,255,.35)}
+.btn img{width:22px;height:22px}
+.btn.purple{--c:#8a5cff;--c2:#7346e6;--t:#fff}
+.btn.green{--c:#6ef08a;--c2:#3fcf63;--t:#08250f}
+.btn.ghost{--c:var(--panel3);--c2:var(--panel2);--t:var(--text)}
+.btn.sm{font-size:12px;padding:8px 12px 10px;gap:6px}
+.btn.sm img{width:16px;height:16px}
+.btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--fl);font-size:11px;letter-spacing:.4px;text-transform:uppercase;
+  padding:4px 8px 5px;border-radius:4px;background:var(--panel3);color:var(--mute);box-shadow:0 0 0 2px var(--ink);white-space:nowrap}
+.chip img{width:14px;height:14px}
+.label{font-family:var(--fl);font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mute)}
+.mono{font-family:var(--fl)}
+
+/* ---------- top bar ---------- */
+.top{position:sticky;top:0;z-index:40;background:rgba(20,11,28,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border-bottom:3px solid var(--ink);box-shadow:0 3px 0 rgba(77,52,112,.6)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:62px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);flex:none}
+.brand img{width:38px;height:38px;image-rendering:auto}
+.brand b{font-family:var(--fh);font-size:27px;font-weight:400;letter-spacing:1px;line-height:1}
+.brand b span{color:var(--gold)}
+.nav{display:flex;gap:4px;margin-left:12px}
+.nav a{font-family:var(--fl);font-size:12px;text-transform:uppercase;color:var(--mute);text-decoration:none;padding:8px 10px;border-radius:4px}
+.nav a:hover{color:var(--text);background:var(--panel)}
+.nav a.on{color:var(--gold);background:var(--panel);box-shadow:inset 0 -3px 0 var(--gold)}
+.top .sp{flex:1}
+.iconbtn{width:40px;height:40px;border-radius:5px;border:0;background:var(--panel);display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+.iconbtn img{width:22px;height:22px}
+.docsbtn{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:5px;background:var(--panel);text-decoration:none;color:var(--text);font-family:var(--fl);font-size:12px;text-transform:uppercase;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+.docsbtn img{width:20px;height:20px}
+.docsbtn:hover{color:var(--gold)}
+@media (max-width:520px){.docsbtn{width:40px;padding:0;justify-content:center}.docsbtn span{display:none}.brand b{font-size:22px}.me{max-width:130px}.top .wrap{gap:10px}}
+.xgroup{margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;padding:18px 20px}
+.xgroup .xt{width:58px;height:58px;display:grid;place-items:center;background:#000;border-radius:6px;box-shadow:0 0 0 2px var(--ink),0 4px 0 var(--ink)}
+.xgroup .xt svg{width:28px;height:28px;fill:#fff}
+.xgroup h3{margin:0;font-family:var(--fh);font-weight:400;font-size:30px;line-height:1;color:var(--text);letter-spacing:.5px}
+.xgroup p{margin:6px 0 0;font-size:15px;color:var(--mute)}
+.xgroup .live{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-family:var(--fl);font-size:10px;color:var(--green);vertical-align:middle}
+.xgroup .live i{width:7px;height:7px;background:var(--green);box-shadow:0 0 6px var(--green);animation:blink 1.4s steps(2) infinite}
+@media (max-width:640px){.xgroup{grid-template-columns:auto minmax(0,1fr)}.xgroup .btn{grid-column:1/-1;justify-self:stretch}}
+.morebox{margin-top:14px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#21142f;border-radius:6px;padding:12px 14px;box-shadow:0 0 0 2px var(--ink)}
+.morebox p{margin:0;font-size:15px;color:var(--mute)}
+.morebox b{color:var(--text)}
+.me{display:flex;align-items:center;gap:8px;border:0;cursor:pointer;background:var(--panel);border-radius:5px;padding:3px 12px 3px 4px;height:40px;
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line);max-width:200px}
+.me .av{width:34px;height:34px;flex:none}
+.me span{font-family:var(--fl);font-size:12px;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me.anon span{color:var(--gold)}
+
+/* ---------- mobile dock ---------- */
+.dock{display:none}
+@media (max-width:860px){
+  :root{--dock:74px}
+  .nav{display:none}
+  .dock{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:45;justify-content:space-around;
+    background:#24152f;border-radius:8px;padding:6px 4px;box-shadow:0 0 0 3px var(--ink),0 6px 0 3px var(--ink),inset 0 0 0 2px var(--line)}
+  .dock a{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--mute);font-family:var(--fl);font-size:10px;
+    text-transform:uppercase;padding:4px 6px;border-radius:5px;min-width:56px}
+  .dock a img{width:26px;height:26px}
+  .dock a.on{color:var(--gold);background:var(--panel2)}
+  body{padding-bottom:calc(var(--dock) + 16px + env(safe-area-inset-bottom))}
+}
+
+/* ---------- hero ---------- */
+.hero{position:relative;height:min(70vh,560px);min-height:460px;overflow:hidden;border-bottom:4px solid var(--ink)}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
+.hero .copy{position:relative;z-index:2;text-align:center;padding:38px 16px 0;pointer-events:none}
+.hero .copy > *{pointer-events:auto}
+.tagline{display:inline-flex;gap:8px;align-items:center;font-family:var(--fl);font-size:12px;color:var(--gold);letter-spacing:1px;text-transform:uppercase;
+  background:rgba(13,6,20,.6);padding:6px 12px;border-radius:4px;box-shadow:0 0 0 2px var(--ink)}
+.tagline i{width:8px;height:8px;background:var(--green);display:inline-block;box-shadow:0 0 8px var(--green);animation:blink 1.4s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.hero h1{margin:14px 0 0;display:flex;flex-direction:column;align-items:center;gap:0;line-height:.9}
+.hero h1 img{width:min(270px,62vw);height:auto;image-rendering:auto;filter:drop-shadow(0 5px 0 var(--ink)) drop-shadow(0 0 22px rgba(255,190,60,.25))}
+.hero h1 span{font-family:var(--fh);font-weight:400;font-size:clamp(46px,9vw,84px);letter-spacing:3px;color:var(--text);
+  text-shadow:0 4px 0 var(--ink),4px 0 0 var(--ink),-4px 0 0 var(--ink),0 -3px 0 var(--ink),0 8px 0 rgba(13,6,20,.5);margin-top:-6px}
+.hero .herocta{margin-top:16px;display:flex;justify-content:center}.hero p.lead.reward{margin-top:8px;color:var(--gold)}
+.hero p.lead{max-width:540px;margin:12px auto 0;font-size:18px;color:#efe8ff;text-shadow:0 2px 0 var(--ink);background:rgba(18,10,28,.62);padding:8px 14px;border-radius:6px;box-shadow:0 0 0 2px rgba(13,6,20,.6)}
+.hero .builds{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.hero .builds .chip{background:rgba(13,6,20,.75);color:var(--text)}
+.hero .builds .chip b{color:var(--green);font-weight:400}
+.hero .builds .chip b.y{color:var(--gold)}
+.hero .ctas{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.hero .hint{position:absolute;z-index:2;right:16px;bottom:14px;font-family:var(--fl);font-size:11px;color:rgba(244,238,255,.55);text-transform:uppercase;pointer-events:none}
+.hero .hint b{color:var(--gold);font-weight:400}
+@media (max-width:560px){.hero{min-height:500px}.hero .copy{padding-top:26px}.hero p.lead{font-size:16px}.hero .hint{left:16px;right:auto}}
+
+/* ---------- sections ---------- */
+section.s{padding:64px 0 10px;scroll-margin-top:66px}
+.sh{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+.sh .tile{width:62px;height:62px;flex:none;display:grid;place-items:center;border-radius:6px;background:var(--panel2);
+  box-shadow:0 0 0 3px var(--ink),0 5px 0 3px var(--ink),inset 0 0 0 2px var(--line2)}
+.sh .tile img{width:38px;height:38px}
+.sh .stop{font-family:var(--fl);font-size:11px;color:var(--dim);letter-spacing:1px;text-transform:uppercase}
+.sh h2{margin:0;font-family:var(--fh);font-weight:400;font-size:clamp(36px,5vw,50px);line-height:.95;color:var(--gold);letter-spacing:1px;text-shadow:0 3px 0 var(--ink)}
+.sh p{margin:4px 0 0;color:var(--mute);font-size:16px}
+.sh .grow{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;align-items:start}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+
+/* ---------- tester pass ---------- */
+.pass{padding:22px;overflow:hidden}
+.pass h3,.card h3{margin:0 0 4px;font-family:var(--fh);font-weight:400;font-size:32px;letter-spacing:1px;line-height:1}
+.pass .sub{color:var(--mute);font-size:15px;margin:0 0 16px}
+.field{display:block;margin-bottom:14px}
+.field .label{display:flex;justify-content:space-between;margin-bottom:6px}
+.field .label em{font-style:normal;color:var(--dim);text-transform:none;letter-spacing:0}
+.in{width:100%;background:#1a0f24;border:0;border-radius:5px;padding:13px 14px;font-size:17px;color:var(--text);
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line),inset 0 4px 0 rgba(0,0,0,.25)}
+.in::placeholder{color:#7d6c99}
+.in:focus{outline:0;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--gold),inset 0 4px 0 rgba(0,0,0,.25)}
+textarea.in{min-height:120px;resize:vertical;line-height:1.4}
+.note{font-size:14px;color:var(--dim);margin:12px 0 0;display:flex;gap:8px;align-items:flex-start}
+.note img{width:16px;height:16px;margin-top:2px;flex:none}
+.err{color:var(--red);font-size:14px;min-height:18px;margin:2px 0 8px}
+
+.idcard{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.idcard .photo{width:132px;height:156px;border-radius:6px;position:relative;overflow:hidden;
+  background:linear-gradient(#3b2560 0 60%,#2a6b48 60% 64%,#24563a 64%);box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px var(--line2)}
+.idcard .photo .st{position:absolute;left:50%;bottom:6px;transform:translateX(-50%)}
+.idcard .photo .moon{position:absolute;right:12px;top:12px;width:16px;height:16px;background:#ffe7a8;box-shadow:0 0 12px #ffe7a8;border-radius:2px}
+.idcard .who{min-width:0}
+.idcard .name{font-family:var(--fh);font-size:40px;line-height:.95;letter-spacing:1px;overflow-wrap:anywhere}
+.idcard .lvl{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap}
+.lvl .chip.g{background:#173a24;color:var(--green)}
+.lvl .chip.y{background:#3d2c0c;color:var(--gold)}
+.statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
+.stat{background:#1f1230;border-radius:5px;padding:10px;text-align:center;box-shadow:0 0 0 2px var(--ink)}
+.stat b{display:block;font-family:var(--fh);font-weight:400;font-size:32px;line-height:1;color:var(--gold)}
+.stat span{font-family:var(--fl);font-size:10px;color:var(--mute);text-transform:uppercase}
+.passfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.passfoot .mono{font-size:11px;color:var(--dim)}
+.linkbtn{background:none;border:0;padding:0;color:var(--mute);font-family:var(--fl);font-size:11px;text-transform:uppercase;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:var(--gold)}
+@media (max-width:460px){.idcard{grid-template-columns:1fr;justify-items:center;text-align:center}.idcard .lvl{justify-content:center}.idcard .name{font-size:36px}}
+
+/* sprites */
+.st{--w:40px;--h:40px;--n:6;--dur:.8s;width:var(--w);height:var(--h);background-repeat:no-repeat;background-size:calc(var(--w) * var(--n)) var(--h);
+  image-rendering:pixelated;animation:spr var(--dur) steps(var(--n)) infinite}
+@keyframes spr{to{background-position:calc(var(--w) * var(--n) * -1) 0}}
+.sticker{--w:96px;--h:96px;--n:8;--dur:1s}
+@media (prefers-reduced-motion:reduce){.st{animation:none}}
+
+/* ---------- guide ---------- */
+.card{padding:22px}
+.seg{display:inline-flex;background:#1a0f24;border-radius:6px;padding:4px;gap:4px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+.seg button{border:0;background:none;padding:9px 14px 10px;border-radius:4px;font-family:var(--fl);font-size:12px;text-transform:uppercase;color:var(--mute);cursor:pointer;
+  display:flex;align-items:center;gap:8px}
+.seg button img{width:18px;height:18px}
+.seg button[aria-pressed=true]{background:var(--gold);color:#2a1606;box-shadow:0 0 0 2px var(--ink),inset 0 2px 0 rgba(255,255,255,.4)}
+.cardhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:st}
+.steps li{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start;background:#21142f;border-radius:6px;padding:12px 14px;box-shadow:0 0 0 2px var(--ink)}
+.steps li::before{counter-increment:st;content:counter(st);width:44px;height:44px;display:grid;place-items:center;font-family:var(--fh);font-size:30px;
+  background:var(--panel3);color:var(--gold);border-radius:5px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line2)}
+.steps b{display:block;font-weight:700;font-size:17px}
+.steps span{color:var(--mute);font-size:15px}
+.steps a{color:var(--gold)}
+.warnbox{margin-top:14px;display:flex;gap:12px;align-items:flex-start;background:#3a1626;border-radius:6px;padding:12px 14px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px #6b2440}
+.warnbox img{width:24px;height:24px;flex:none}
+.warnbox p{margin:0;font-size:15px;color:#ffd4dc}
+
+.leftcol{display:grid;gap:28px;align-content:start;min-width:0}
+.quest{padding:22px}
+.qhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.qhead h3{margin:0;font-family:var(--fh);font-weight:400;font-size:32px;line-height:1}
+.qbar{flex:1;min-width:180px;height:22px;background:#1a0f24;border-radius:4px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line);overflow:hidden;position:relative}
+.qbar i{position:absolute;left:3px;top:3px;bottom:3px;width:0;background:repeating-linear-gradient(90deg,var(--green) 0 10px,#43c862 10px 12px);border-radius:2px;transition:width .4s steps(8)}
+.qbar span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--fl);font-size:11px;color:#fff;text-shadow:0 2px 0 var(--ink)}
+.qlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.qlist label{display:flex;gap:12px;align-items:flex-start;background:#21142f;border-radius:6px;padding:12px;cursor:pointer;box-shadow:0 0 0 2px var(--ink);transition:background .15s}
+.qlist label:hover{background:#2a1a3c}
+.qlist input{appearance:none;-webkit-appearance:none;width:24px;height:24px;flex:none;margin:0;border-radius:4px;background:#1a0f24;
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line2);cursor:pointer;display:grid;place-items:center}
+.qlist input:checked{background:var(--green) url(a/ic/check.png) center/18px no-repeat;box-shadow:0 0 0 2px var(--ink)}
+.qlist input:checked + span{color:var(--dim);text-decoration:line-through;text-decoration-thickness:2px}
+.qdone{display:none;align-items:center;gap:14px;margin-top:14px;background:#173a24;border-radius:6px;padding:12px;box-shadow:0 0 0 2px var(--ink)}
+.qdone.show{display:flex}
+.qdone .sticker{--w:64px;--h:64px;flex:none}
+
+/* ---------- download ---------- */
+.dl{display:grid;grid-template-columns:1.2fr 1fr;gap:28px}
+@media (max-width:900px){.dl{grid-template-columns:1fr}}
+.apk{padding:24px;display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;
+  background:linear-gradient(135deg,#3a2458,#2b1a3d 60%)}
+.apk .ver{font-family:var(--fh);font-size:80px;line-height:.85;color:var(--text);text-shadow:0 4px 0 var(--ink)}
+.apk .ver small{font-size:28px;color:var(--gold);display:block;letter-spacing:1px}
+.apk .meta{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+.apk .meta .chip.live{background:#173a24;color:var(--green)}
+.apk .acts{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.qr{width:150px;text-align:center}
+.qr .box{width:150px;height:150px;background:#fff;border-radius:6px;padding:9px;box-shadow:0 0 0 3px var(--ink),0 5px 0 3px var(--ink)}
+.qr .box img,.qr .box canvas{width:100%!important;height:100%!important;image-rendering:pixelated}
+.qr span{display:block;margin-top:12px;font-family:var(--fl);font-size:10px;color:var(--mute);text-transform:uppercase}
+@media (max-width:560px){.apk{grid-template-columns:1fr}.qr{display:none}.apk .ver{font-size:68px}}
+.oven{margin-top:22px;padding:16px 18px;display:flex;gap:16px;align-items:center;background:#2a1a12;box-shadow:0 0 0 3px var(--ink),0 6px 0 3px var(--ink),inset 0 0 0 2px #6b3d1f}
+.oven .flame{width:46px;height:46px;flex:none;display:grid;place-items:center;background:#3d2414;border-radius:5px;box-shadow:0 0 0 2px var(--ink)}
+.oven .flame img{width:30px;height:30px;animation:flick .5s steps(2) infinite}
+@keyframes flick{50%{transform:scale(1.12,.92) translateY(2px)}}
+.oven b{font-family:var(--fh);font-weight:400;font-size:26px;color:var(--orange);line-height:1}
+.oven p{margin:3px 0 0;color:#e8c9a8;font-size:15px}
+.desk{padding:24px;display:flex;flex-direction:column;gap:14px}
+.desk .url{font-family:var(--fh);font-size:38px;line-height:1;overflow-wrap:anywhere}
+.desk .url span{color:var(--gold)}
+.desk p{margin:0;color:var(--mute);font-size:15px}
+.screen{border-radius:6px;overflow:hidden;box-shadow:0 0 0 3px var(--ink);position:relative;aspect-ratio:16/8.5;background:#120a1a}
+.screen img{width:100%;height:100%;object-fit:cover;image-rendering:auto;display:block}
+.screen .bar{position:absolute;left:0;right:0;top:0;height:18px;background:#0d0614;display:flex;gap:5px;align-items:center;padding:0 8px}
+.screen .bar i{width:7px;height:7px;border-radius:1px;background:#4d3470}
+details.help{margin-top:22px}
+details.help summary{cursor:pointer;font-family:var(--fl);font-size:13px;text-transform:uppercase;color:var(--gold);list-style:none;display:flex;gap:10px;align-items:center}
+details.help summary::-webkit-details-marker{display:none}
+details.help summary::before{content:'+';display:grid;place-items:center;width:22px;height:22px;background:var(--panel3);border-radius:4px;box-shadow:0 0 0 2px var(--ink);color:var(--text)}
+details.help[open] summary::before{content:'-'}
+details.help ol{margin:12px 0 0;padding-left:22px;color:var(--mute);font-size:15px}
+details.help li{margin:4px 0}
+
+/* ---------- patch notes ---------- */
+.timeline{position:relative;padding-left:46px}
+.timeline::before{content:'';position:absolute;left:17px;top:10px;bottom:10px;width:6px;background:repeating-linear-gradient(#4d3470 0 10px,#3a2556 10px 16px);border-radius:2px;box-shadow:0 0 0 2px var(--ink)}
+.build{position:relative;margin-bottom:26px}
+.build .node{position:absolute;left:-46px;top:16px;width:40px;height:40px;border-radius:6px;display:grid;place-items:center;background:var(--panel2);box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px var(--line2)}
+.build .node img{width:24px;height:24px}
+.build.live .node{background:#1f4a2c;box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px var(--green),0 0 18px rgba(94,226,122,.35)}
+.build.next .node{background:#4a2a12;box-shadow:0 0 0 3px var(--ink),inset 0 0 0 2px var(--orange),0 0 18px rgba(255,143,46,.4)}
+.build .bh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 18px;cursor:pointer;border:0;background:none;width:100%;text-align:left}
+.build .bh .v{font-family:var(--fh);font-size:40px;line-height:.9}
+.build .bh .hl{flex:1;min-width:200px;font-weight:600;font-size:17px}
+.build .bh .when{font-family:var(--fl);font-size:11px;color:var(--dim);text-transform:uppercase}
+.build .bh .caret{font-family:var(--fl);color:var(--mute);font-size:14px;width:20px;text-align:center}
+.pill{font-family:var(--fl);font-size:11px;text-transform:uppercase;padding:4px 8px 5px;border-radius:4px;box-shadow:0 0 0 2px var(--ink)}
+.pill.live{background:var(--green);color:#08250f}
+.pill.next{background:var(--orange);color:#2a1206;animation:pulse 1.6s steps(2) infinite}
+.pill.old{background:var(--panel3);color:var(--mute)}
+@keyframes pulse{50%{box-shadow:0 0 0 2px var(--ink),0 0 14px rgba(255,143,46,.8)}}
+.build .bb{padding:0 18px 18px;display:none}
+.build.open .bb{display:block}
+.notes{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.notes li{display:grid;grid-template-columns:78px 1fr;gap:10px;align-items:start;font-size:16px}
+.tag{font-family:var(--fl);font-size:10px;text-transform:uppercase;text-align:center;padding:4px 0 5px;border-radius:3px;box-shadow:0 0 0 2px var(--ink);margin-top:1px}
+.tag.new{background:var(--teal);color:#062520}
+.tag.fix{background:var(--green);color:#08250f}
+.tag.change{background:var(--purple);color:#1a0b33}
+.squashed{margin-top:16px;padding-top:14px;border-top:2px dashed var(--line)}
+.squashed .label{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.squashed .label img{width:18px;height:18px}
+.squashed a{display:inline-flex;margin:0 8px 8px 0;text-decoration:none}
+.squashed a .chip{background:#173a24;color:var(--green)}
+
+/* ---------- bug board ---------- */
+.bugtop{display:grid;grid-template-columns:1fr auto;gap:22px;align-items:center;padding:20px 22px;margin-bottom:24px}
+.meter .nums{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:12px}
+.meter .nums div{font-family:var(--fl);font-size:11px;color:var(--mute);text-transform:uppercase}
+.meter .nums b{display:block;font-family:var(--fh);font-weight:400;font-size:40px;line-height:.9;color:var(--text)}
+.meter .nums .f b{color:var(--green)}
+.meter .nums .fx2 b{color:var(--orange)}
+.meter .track{height:26px;border-radius:4px;background:#1a0f24;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line);position:relative;overflow:hidden}
+.meter .track i{position:absolute;left:3px;top:3px;bottom:3px;background:repeating-linear-gradient(90deg,var(--green) 0 12px,#43c862 12px 14px);border-radius:2px;width:0;transition:width .6s steps(10)}
+.meter .track span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--fl);font-size:11px;text-shadow:0 2px 0 var(--ink)}
+@media (max-width:640px){.bugtop{grid-template-columns:1fr}.bugtop .btn{width:100%}}
+.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.filters .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.filters .seg::-webkit-scrollbar{display:none}
+.filters .seg button{padding:8px 10px 9px;font-size:11px;flex:none}
+@media (max-width:560px){.filters .seg{width:100%}.filters .sel{flex:1}.filters .search{flex-basis:100%}}
+.filters .seg button .n{opacity:.7;margin-left:4px}
+.filters .search{flex:1;min-width:200px;position:relative}
+.filters .search img{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;opacity:.7}
+.filters .search .in{padding:10px 12px 10px 38px;font-size:15px}
+.sel{appearance:none;-webkit-appearance:none;background:#1a0f24 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0h12L6 8z' fill='%23b9a8d6'/%3E%3C/svg%3E") right 12px center no-repeat;
+  border:0;border-radius:5px;padding:10px 32px 10px 12px;font-family:var(--fl);font-size:11px;text-transform:uppercase;color:var(--text);cursor:pointer;
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+.buglist{display:grid;gap:18px}
+.bug{padding:16px 18px 16px 24px;overflow:hidden;transition:transform .15s}
+.bug::before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--sev);border-radius:6px 0 0 6px;box-shadow:inset -2px 0 0 rgba(0,0,0,.25)}
+.bug.flash{animation:flash 1.2s steps(4) 2}
+@keyframes flash{50%{box-shadow:0 0 0 3px var(--gold),0 7px 0 3px var(--ink),0 0 26px rgba(255,207,74,.5),inset 0 0 0 2px var(--line)}}
+.bug .row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-right:110px}
+.bug .id{font-family:var(--fl);font-size:13px;color:var(--dim);text-decoration:none}
+.bug .id:hover{color:var(--gold)}
+.sev{font-family:var(--fl);font-size:10px;text-transform:uppercase;padding:3px 7px 4px;border-radius:3px;background:var(--sev);color:#1a0b14;box-shadow:0 0 0 2px var(--ink)}
+.bug h3{margin:10px 0 6px;font-size:20px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;padding-right:96px}
+.bug .det{margin:0;color:#d9cdf0;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bug .det.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bug .more{margin-top:4px}
+.bug .lnk{display:inline-flex;gap:6px;align-items:center;margin-top:8px;font-size:14px}
+.bug .lnk img{width:16px;height:16px}
+.bug .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.bug .by{font-size:14px;color:var(--dim)}
+.bug .by b{color:var(--mute);font-weight:600}
+.bug .acts{display:flex;gap:10px;align-items:center}
+.metoo{display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;background:#1a0f24;border-radius:5px;padding:6px 12px 6px 6px;
+  font-family:var(--fl);font-size:11px;text-transform:uppercase;color:var(--text);box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line);transition:transform .08s}
+.metoo img{width:26px;height:24px}
+.metoo b{font-weight:400;color:var(--gold);font-size:13px}
+.metoo:hover{box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--gold)}
+.metoo:active{transform:scale(.94)}
+.metoo.on{background:#3d2c0c;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--gold);cursor:default}
+.metoo[disabled]{cursor:default;opacity:.75}
+.share{width:34px;height:34px;border-radius:5px;border:0;background:#1a0f24;cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+.share img{width:18px;height:18px}
+.stamp{position:absolute;right:14px;top:14px;transform:rotate(7deg);font-family:var(--fl);font-size:13px;text-transform:uppercase;letter-spacing:1px;
+  padding:6px 10px 7px;border:3px solid currentColor;border-radius:4px;color:var(--mute);background:rgba(13,6,20,.4);line-height:1}
+.stamp.new{color:#cbbfe3}.stamp.confirmed{color:var(--blue)}.stamp.fixing{color:var(--orange)}.stamp.fixed{color:var(--green);transform:rotate(-8deg) scale(1.08)}
+.stamp.wontfix,.stamp.duplicate,.stamp.cantrepro{color:var(--dim)}
+.bug.isfixed{background:#22202f}
+.bug.isfixed h3{text-decoration:line-through;text-decoration-color:rgba(94,226,122,.6);text-decoration-thickness:3px}
+.team{margin-top:14px;display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:start;background:#1d2a3f;border-radius:6px;padding:10px 12px;
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px #2f4d7a}
+.team img{width:36px;height:36px;image-rendering:auto}
+.team .t{font-family:var(--fl);font-size:10px;color:var(--blue);text-transform:uppercase;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.team .t .fx{background:var(--green);color:#08250f;padding:2px 6px 3px;border-radius:3px}
+.team p{margin:3px 0 0;font-size:15px;color:#dbe7ff;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{text-align:center;padding:36px 16px;color:var(--mute)}
+.empty .sticker{margin:0 auto 12px}
+.more-wrap{text-align:center;margin-top:22px}
+@media (max-width:560px){
+  .bug{padding:14px 14px 14px 20px}
+  .bug .row1{padding-right:0}
+  .bug h3{padding-right:0;font-size:18px}
+  .stamp{position:static;display:inline-block;margin-top:10px;transform:rotate(-3deg)}
+  .bug .stampwrap{order:3}
+}
+
+/* ---------- reviews ---------- */
+.revgrid{display:grid;grid-template-columns:330px 1fr;gap:28px;align-items:start}
+@media (max-width:900px){.revgrid{grid-template-columns:1fr}}
+.score{padding:22px;position:sticky;top:84px}
+@media (max-width:900px){.score{position:static}}
+.score .big{display:flex;align-items:flex-end;gap:12px}
+.score .big b{font-family:var(--fh);font-weight:400;font-size:96px;line-height:.8;color:var(--gold);text-shadow:0 4px 0 var(--ink)}
+.score .big span{color:var(--mute);font-size:15px;padding-bottom:6px}
+.stars{display:inline-flex;gap:3px}
+.stars img{width:22px;height:22px}
+.stars img.off{filter:grayscale(1) brightness(.45)}
+.dist{display:grid;gap:7px;margin:18px 0}
+.dist div{display:grid;grid-template-columns:22px 1fr 30px;gap:10px;align-items:center;font-family:var(--fl);font-size:11px;color:var(--mute)}
+.dist i{height:14px;background:#1a0f24;border-radius:3px;box-shadow:0 0 0 2px var(--ink);position:relative;overflow:hidden}
+.dist i u{position:absolute;left:0;top:0;bottom:0;background:var(--gold);width:0;transition:width .5s steps(8)}
+.loves{margin:0 0 18px;display:flex;gap:6px;flex-wrap:wrap}
+.wall{columns:2 300px;column-gap:20px}
+.rev{break-inside:avoid;margin:0 0 22px;padding:16px 18px;border-radius:6px;position:relative;color:#2a1a10;
+  box-shadow:0 0 0 3px var(--ink),0 6px 0 3px var(--ink);transform:rotate(var(--rot,0deg))}
+.rev:nth-child(4n+1){background:#ffe9a8;--rot:-.8deg}
+.rev:nth-child(4n+2){background:#c9f5d4;--rot:.7deg}
+.rev:nth-child(4n+3){background:#ffd2e8;--rot:-.4deg}
+.rev:nth-child(4n+4){background:#cfe0ff;--rot:.9deg}
+.rev::before{content:'';position:absolute;top:-10px;left:50%;width:56px;height:18px;transform:translateX(-50%) rotate(-3deg);background:rgba(255,255,255,.55);box-shadow:0 0 0 2px rgba(13,6,20,.25)}
+.rev .rt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rev .stars img{width:18px;height:18px}
+.rev .stars img.off{filter:grayscale(1) brightness(.6) opacity(.5)}
+.rev .k{font-family:var(--fl);font-size:10px;text-transform:uppercase;color:rgba(42,26,16,.65);margin-top:12px}
+.rev p{margin:2px 0 0;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.rev .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
+.rev .tags span{font-family:var(--fl);font-size:9px;text-transform:uppercase;background:rgba(42,26,16,.12);padding:3px 6px;border-radius:3px}
+.rev .by{margin-top:12px;font-size:13px;color:rgba(42,26,16,.7)}
+.rev .by b{color:#2a1a10}
+.rev .reply{margin-top:12px;background:rgba(255,255,255,.55);border-radius:5px;padding:8px 10px;font-size:14px;box-shadow:0 0 0 2px rgba(13,6,20,.2)}
+.rev .reply b{font-family:var(--fl);font-size:10px;text-transform:uppercase}
+
+/* ---------- dialogs ---------- */
+dialog{border:0;padding:0;background:transparent;color:var(--text);max-width:640px;width:calc(100% - 32px);max-height:calc(100dvh - 40px);overflow:visible}
+dialog::backdrop{background:rgba(10,4,16,.72);backdrop-filter:blur(3px)}
+dialog[open]{animation:pop .22s steps(4)}
+@keyframes pop{from{transform:translateY(24px) scale(.96);opacity:0}}
+.sheet{background:var(--panel);border-radius:8px;box-shadow:0 0 0 3px var(--ink),0 8px 0 3px var(--ink),inset 0 0 0 2px var(--line);
+  max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain}
+.sheet .hd{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:16px 18px;background:var(--panel2);border-bottom:3px solid var(--ink)}
+.sheet .hd img.i{width:34px;height:34px}
+.sheet .hd h3{margin:0;font-family:var(--fh);font-weight:400;font-size:32px;line-height:1;flex:1}
+.sheet .bd{padding:18px}
+.sheet .ft{position:sticky;bottom:0;padding:14px 18px;background:var(--panel2);border-top:3px solid var(--ink);display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.x{width:38px;height:38px;border:0;border-radius:5px;background:var(--panel3);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 2px var(--ink)}
+.x img{width:18px;height:18px}
+.opts{display:flex;gap:8px;flex-wrap:wrap}
+.opt{border:0;cursor:pointer;background:#1a0f24;border-radius:5px;padding:9px 12px 10px;font-family:var(--fl);font-size:11px;text-transform:uppercase;color:var(--mute);
+  box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line);display:inline-flex;gap:7px;align-items:center}
+.opt img{width:18px;height:18px}
+.opt[aria-pressed=true]{background:var(--gold);color:#2a1606;box-shadow:0 0 0 2px var(--ink),inset 0 2px 0 rgba(255,255,255,.4)}
+.sevs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.sevs .opt{flex-direction:column;align-items:flex-start;gap:3px;padding:12px;text-transform:none;font-family:var(--fb);font-size:14px;text-align:left}
+.sevs .opt b{font-family:var(--fl);font-size:12px;font-weight:400;text-transform:uppercase;color:var(--text);display:flex;gap:8px;align-items:center}
+.sevs .opt b i{width:12px;height:12px;border-radius:2px;background:var(--c);box-shadow:0 0 0 2px var(--ink)}
+.sevs .opt[aria-pressed=true]{background:var(--panel3);box-shadow:0 0 0 2px var(--ink),inset 0 0 0 3px var(--c);color:var(--text)}
+@media (max-width:460px){.sevs{grid-template-columns:1fr}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.two{grid-template-columns:1fr}}
+.similar{margin:-4px 0 14px;background:#1d2a3f;border-radius:6px;padding:10px 12px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px #2f4d7a;display:none}
+.similar.show{display:block}
+.similar .label{color:var(--blue);margin-bottom:6px;display:block}
+.similar div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-top:1px dashed #2f4d7a;font-size:15px}
+.similar div:first-of-type{border-top:0}
+.counter{font-family:var(--fl);font-size:10px;color:var(--dim)}
+.starpick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.starpick button{border:0;background:none;padding:2px;cursor:pointer;transition:transform .08s}
+.starpick button img{width:42px;height:42px;filter:grayscale(1) brightness(.45)}
+.starpick button.on img{filter:none}
+.starpick button:hover{transform:translateY(-3px) rotate(-6deg)}
+.starpick .word{font-family:var(--fh);font-size:30px;color:var(--gold);margin-left:8px;min-width:120px}
+@media (max-width:420px){.starpick button img{width:36px;height:36px}}
+
+/* certificate */
+.qdone .acts{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px}
+#dlgCert{max-width:1000px}
+.certwrap{background:#120a1a;border-radius:6px;padding:10px;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--line)}
+#certCv{display:block;width:100%;height:auto;aspect-ratio:16/9;image-rendering:pixelated;border-radius:3px}
+.certacts{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+#certNote{margin:12px 0 0;font-size:14px;color:var(--mute)}
+.chip.cert{background:#3d2c0c;color:var(--gold)}
+/* toast */
+.toasts{position:fixed;left:50%;bottom:calc(var(--dock) + 24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;display:grid;gap:10px;width:min(440px,calc(100% - 32px));pointer-events:none}
+.toast{display:flex;gap:14px;align-items:center;background:var(--panel2);border-radius:8px;padding:10px 16px 10px 10px;pointer-events:auto;
+  box-shadow:0 0 0 3px var(--ink),0 6px 0 3px var(--ink),inset 0 0 0 2px var(--line2);animation:tin .3s steps(5)}
+.toast .sticker{--w:64px;--h:64px;flex:none}
+.toast img.ti{width:28px;height:28px;flex:none;margin:0 4px}
+.toast b{display:block;font-family:var(--fh);font-weight:400;font-size:26px;line-height:1;color:var(--gold)}
+.toast span{font-size:15px;color:var(--mute)}
+.toast.bad b{color:var(--red)}
+@keyframes tin{from{transform:translateY(30px);opacity:0}}
+
+footer{margin-top:80px;border-top:4px solid var(--ink);background:#150b1d;padding:34px 0 40px}
+footer .wrap{display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+footer .links{display:flex;gap:16px;flex-wrap:wrap}
+footer .links a{font-family:var(--fl);font-size:12px;text-transform:uppercase;color:var(--mute);text-decoration:none}
+footer .links a:hover{color:var(--gold)}
+footer small{display:block;color:var(--dim);font-size:13px;margin-top:6px}
+.loading{opacity:.55;pointer-events:none}
+.skel{height:120px;border-radius:6px;background:linear-gradient(90deg,#2b1a3d,#352250,#2b1a3d);background-size:200% 100%;animation:sk 1.2s steps(6) infinite;box-shadow:0 0 0 3px var(--ink)}
+@keyframes sk{to{background-position:-200% 0}}
+/* one screen, no scrolling (6 Dec 2026): review, download, desktop, Discord. The old sections stay in the page, hidden, so the scripts still run */
+body.one{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body.one .nav,body.one .dock,body.one footer,body.one main>section:not(.hero),body.one .hero .hint{display:none!important}
+body.one main{flex:1;min-height:0;display:flex}
+body.one .hero{flex:1;height:auto;min-height:0;border-bottom:0;display:flex;align-items:center;justify-content:center}
+body.one .hero .copy{padding:0 16px;width:100%;max-width:1100px}
+body.one .hero h1{margin:0}
+body.one .hero h1 img{width:min(220px,46vw)}
+body.one .hero h1 span{font-size:clamp(40px,7vw,72px)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:22px;text-align:left}
+.tile4{padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px;background:rgba(43,26,61,.92)}
+.tile4 .ti{width:32px;height:32px;image-rendering:pixelated}
+.tile4 h2{margin:0;font-family:var(--fh);font-weight:400;font-size:30px;line-height:1;color:var(--gold)}
+.tile4 p{margin:0;flex:1;font-size:16px;line-height:1.3;color:var(--text)}
+.tile4 p b{color:var(--gold);font-weight:400}
+.tile4 .btn{margin-top:6px;align-self:stretch}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}}
+@media (max-width:560px){
+  body.one .hero h1 img{width:min(150px,40vw)}
+  body.one .hero h1 span{font-size:34px}
+  body.one .hero p.lead{font-size:14px;margin-top:6px;padding:5px 10px}
+  .tiles{gap:10px;margin-top:10px}
+  .tile4{padding:10px 10px 12px;gap:5px}.tile4 .ti{width:22px;height:22px}
+  .tile4 h2{font-size:22px}.tile4 p{font-size:13px}
+  .tile4 .btn{font-size:13px;padding:8px 6px;gap:6px}
+}
+body.one{padding-bottom:0!important}
+@media (max-width:560px) and (max-height:760px){
+  body.one .hero h1 img{width:110px}
+  body.one .hero h1 span{font-size:28px}
+  body.one .hero p.lead{font-size:13px;margin-top:4px}
+  .tiles{gap:8px;margin-top:8px}
+  .tile4{padding:9px 9px 10px;gap:4px}.tile4 .ti{display:none}
+  .tile4 h2{font-size:20px}.tile4 p{font-size:12px;line-height:1.25}
+  .tile4 .btn{margin-top:4px;padding:7px 4px}
+}
+@media (max-height:700px) and (min-width:561px){body.one .hero h1 img{width:150px}body.one .hero h1 span{font-size:44px}.tiles{margin-top:12px}.tile4 p{font-size:15px}}
+</style>
+</head>
+<body class="one">
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Gali, back to top"><img src="a/logo-192.png" alt=""><b>GALI</b></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#start" data-sec="start">Start</a>
+      <a href="#download" data-sec="download">Download</a>
+      <a href="#notes" data-sec="notes">What's new</a>
+      <a href="#bugs" data-sec="bugs">Bug board</a>
+      <a href="#reviews" data-sec="reviews">Reviews</a>
+    </nav>
+    <div class="sp"></div>
+    <a class="docsbtn" href="https://docs.gali.lol" aria-label="Gali docs" target="_blank" rel="noopener"><img src="a/ic/note.png" alt=""><span>Docs</span></a>
+    <button class="iconbtn" id="sfxBtn" aria-label="Sound effects" title="Sound effects"><img src="a/ic/sound.png" alt=""></button>
+    <button class="me anon" id="meBtn"><span class="av st" id="meAv" style="--w:34px;--h:34px;display:none"></span><span id="meName">Check in</span></button>
+  </div>
+</header>
+
+<nav class="dock" aria-label="Sections">
+  <a href="#start" data-sec="start"><img src="a/ic/map.png" alt="">Start</a>
+  <a href="#download" data-sec="download"><img src="a/ic/gift.png" alt="">APK</a>
+  <a href="#notes" data-sec="notes"><img src="a/ic/note.png" alt="">New</a>
+  <a href="#bugs" data-sec="bugs"><img src="a/ic/mole.png" alt="">Bugs</a>
+  <a href="#reviews" data-sec="reviews"><img src="a/ic/star.png" alt="">Reviews</a>
+</nav>
+
+<main id="top">
+<section class="hero" aria-label="Gali for everyone">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="copy">
+    <h1><img src="a/wordmark.png" alt="Gali" width="440" height="194"><span>THANK YOU</span></h1>
+    <p class="lead">The beta is over. Gali is out now on the Solana dApp Store.</p>
+    <div class="tiles">
+      <div class="tile4 panel">
+        <img class="ti" src="a/ic/star.png" alt="">
+        <h2>Review</h2>
+        <p>Founding miners get <b>2,000 NUGS</b> for a review. Until 13 Dec.</p>
+        <button type="button" class="btn" data-act="review">Review Gali</button>
+      </div>
+      <div class="tile4 panel">
+        <img class="ti" src="a/ic/gift.png" alt="">
+        <h2>Seeker</h2>
+        <p>Gali is out now on Seeker. Open the Solana dApp Store and search Gali.</p>
+      </div>
+      <div class="tile4 panel">
+        <img class="ti" src="a/ic/map.png" alt="">
+        <h2>Desktop</h2>
+        <p>Play in your browser. Beta testers only for now.</p>
+        <a class="btn" href="https://play.gali.lol" target="_blank" rel="noopener">Play now</a>
+      </div>
+      <div class="tile4 panel">
+        <img class="ti" src="a/ic/note.png" alt="">
+        <h2>Discord</h2>
+        <p>Hang out with the miners and the team.</p>
+        <a class="btn" href="https://discord.gg/gQpQTVKyE" target="_blank" rel="noopener">Join Discord</a>
+      </div>
+    </div>
+  </div>
+  <div class="hint">Psst. <b>Bonk the mole.</b></div>
+</section>
+
+<!-- 1. START -->
+<section class="s" id="start">
+  <div class="wrap">
+    <div class="sh">
+      <div class="tile"><img src="a/ic/map.png" alt=""></div>
+      <div class="grow"><h2>Check in and start playing</h2><p>No login. Your Gali name tells us who found what.</p></div>
+    </div>
+    <div class="grid2">
+      <div class="leftcol">
+        <div class="panel pass" id="pass"></div>
+        <div class="panel quest" id="quest">
+          <div class="qhead">
+            <img src="a/ic/quest.png" alt="" width="34" height="34">
+            <h3 id="questTitle">Test quest</h3>
+            <div class="qbar"><i id="qfill"></i><span id="qtext">0 / 0</span></div>
+          </div>
+          <ul class="qlist" id="qlist"></ul>
+          <div class="qdone" id="qdone"><div class="st sticker" style="background-image:url(a/st/s-gg.png)"></div><div><b style="font-family:var(--fh);font-size:26px;font-weight:400;color:var(--green)">Quest done. Legend.</b><div style="color:var(--mute);font-size:15px">Grab your tester certificate and show it off.</div><div class="acts"><button class="btn sm" type="button" id="certOpen"><img src="a/ic/trophy.png" alt="">Claim certificate</button><button class="linkbtn" data-act="review">Leave a review</button></div></div></div>
+        </div>
+      </div>
+      <div class="panel card">
+        <div class="cardhead">
+          <h3>How to start</h3>
+          <div class="seg" role="group" aria-label="Your platform">
+            <button data-plat="android" aria-pressed="true"><img src="a/ic/keys.png" alt="">Android</button>
+            <button data-plat="desktop" aria-pressed="false"><img src="a/ic/eye.png" alt="">Desktop</button>
+          </div>
+        </div>
+        <ol class="steps" id="guide"></ol>
+        <div class="warnbox"><img src="a/ic/warn.png" alt=""><p><b>Real SOL, start small.</b> Gali plays ORE's live board on Solana mainnet. Some rounds return less than you put in. Never share your seed phrase. Nobody from Gali will ask for it.</p></div>
+        <div class="morebox"><p><b>New to Gali?</b> The docs explain mining, the arcade and Brawl.</p><a class="btn sm ghost" href="https://docs.gali.lol" target="_blank" rel="noopener"><img src="a/ic/note.png" alt="">Read the docs</a></div>
+      </div>
+    </div>
+
+    <div class="panel xgroup" id="xgroup">
+      <div class="xt" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.3 22H3.2l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2Zm-1.1 18h1.7L8.3 3.9H6.5L17.8 20Z"/></svg></div>
+      <div>
+        <h3>Tester group on X</h3>
+        <p>Chat with the team and other testers, hear first when a new APK drops, and share clips of what you find.</p>
+      </div>
+      <a class="btn" href="https://x.com/i/chat/group_join/g2106329104970924264/keRNMfmNp8" target="_blank" rel="noopener"><img src="a/ic/users.png" alt="">Join the group</a>
+    </div>
+
+  </div>
+</section>
+
+<!-- 2. DOWNLOAD -->
+<section class="s" id="download">
+  <div class="wrap">
+    <div class="sh">
+      <div class="tile"><img src="a/ic/gift.png" alt=""></div>
+      <div class="grow"><h2>Get the latest build</h2><p>Android plays the APK. Computers play in the browser.</p></div>
+    </div>
+    <div class="dl">
+      <div>
+        <div class="panel apk" id="apkCard">
+          <div>
+            <div class="label">Android APK</div>
+            <div class="ver" id="apkVer"><small>VERSION</small>...</div>
+            <div class="meta" id="apkMeta"></div>
+            <div class="acts">
+              <a class="btn green" id="apkBtn" href="#" target="_blank" rel="noopener"><img src="a/ic/gift.png" alt="">Download APK</a>
+              <a class="linkbtn" href="#notes" id="apkNotes">What's in it</a>
+            </div>
+          </div>
+          <div class="qr" id="qrWrap"><div class="box" id="qr"></div><span>Scan with your phone</span></div>
+        </div>
+        <details class="help">
+          <summary>Android blocked the install?</summary>
+          <ol>
+            <li>Tap the downloaded APK. If Android says installs are blocked, tap <b>Settings</b>.</li>
+            <li>Turn on <b>Allow from this source</b> for the browser you used, then go back.</li>
+            <li>Tap <b>Install</b>. Have a Gali beta older than 1.10.1? This one installs as a new app, so delete the old one after. Sign in with the same wallet or email.</li>
+            <li>Play Protect may warn about an unknown app. Tap <b>More details</b>, then <b>Install anyway</b>.</li>
+          </ol>
+        </details>
+      </div>
+      <div class="panel desk">
+        <div class="label">Desktop browser</div>
+        <div class="url">play.<span>gali.lol</span></div>
+        <p>Play in a desktop browser. Nothing to install.</p>
+        <div><a class="btn purple" href="https://play.gali.lol" target="_blank" rel="noopener"><img src="a/ic/pick.png" alt="">Play on desktop</a></div>
+        <p style="font-size:13px;color:var(--dim)">Phone browsers are blocked on purpose. On a phone, grab the APK.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. NOTES -->
+<section class="s" id="notes">
+  <div class="wrap">
+    <div class="sh">
+      <div class="tile"><img src="a/ic/note.png" alt=""></div>
+      <div class="grow"><h2>What's new</h2><p>Every build, newest first, with the bugs you helped squash.</p></div>
+    </div>
+    <div class="timeline" id="timeline"><div class="skel"></div></div>
+  </div>
+</section>
+
+<!-- 4. BUGS -->
+<section class="s" id="bugs">
+  <div class="wrap">
+    <div class="sh">
+      <div class="tile"><img src="a/ic/mole.png" alt=""></div>
+      <div class="grow"><h2>Bug board</h2><p>Every report, in the open. The team marks each one and tells you which build fixes it.</p></div>
+    </div>
+    <div class="panel bugtop">
+      <div class="meter">
+        <div class="nums">
+          <div><b id="nAll">0</b>Reported</div>
+          <div class="fx2"><b id="nFixing">0</b>Fixing</div>
+          <div class="f"><b id="nFixed">0</b>Squashed</div>
+        </div>
+        <div class="track"><i id="mFill"></i><span id="mText">Squash meter 0%</span></div>
+      </div>
+      <button class="btn purple" data-act="report"><img src="a/ic/mole.png" alt="">Report a bug</button>
+    </div>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Status" id="fStatus">
+        <button data-f="all" aria-pressed="true">All<span class="n"></span></button>
+        <button data-f="open" aria-pressed="false">Open<span class="n"></span></button>
+        <button data-f="fixing" aria-pressed="false">Fixing<span class="n"></span></button>
+        <button data-f="fixed" aria-pressed="false">Fixed<span class="n"></span></button>
+        <button data-f="closed" aria-pressed="false">Closed<span class="n"></span></button>
+      </div>
+      <label class="search"><span class="sr">Search bugs</span><img src="a/ic/eye.png" alt=""><input class="in" id="fQ" type="search" placeholder="Search bugs"></label>
+    </div>
+    <div class="buglist" id="buglist"><div class="skel"></div><div class="skel"></div></div>
+    <div class="more-wrap"><button class="btn ghost" id="moreBugs" hidden>Show more</button></div>
+  </div>
+</section>
+
+<!-- 5. REVIEWS -->
+<section class="s" id="reviews">
+  <div class="wrap">
+    <div class="sh">
+      <div class="tile"><img src="a/ic/star.png" alt=""></div>
+      <div class="grow"><h2>Tester reviews</h2><p>Be honest. Every beta tester who posts a review gets 2,000 NUGS, once.</p></div>
+    </div>
+    <div class="revgrid">
+      <div class="panel score" id="score"></div>
+      <div class="wall" id="wall"><div class="skel"></div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div style="display:flex;gap:14px;align-items:center">
+      <img src="a/logo-192.png" alt="" width="46" height="46" style="image-rendering:auto">
+      <div><b style="font-family:var(--fh);font-size:28px;font-weight:400">Gali</b><small>Thank you to every beta miner.</small></div>
+    </div>
+    <div class="links">
+      <a href="https://gali.lol">gali.lol</a>
+      <a href="https://play.gali.lol" target="_blank" rel="noopener">Play on desktop</a>
+      <a href="https://docs.gali.lol" target="_blank" rel="noopener">Docs</a>
+      <a href="https://x.com/Gali_Game" target="_blank" rel="noopener">X @Gali_Game</a>
+      <a href="mailto:hello@gali.lol">Contact</a>
+    </div>
+  </div>
+</footer>
+
+<!-- check-in -->
+<dialog id="dlgIn" aria-labelledby="dlgInT">
+  <form class="sheet" method="dialog" id="inForm">
+    <div class="hd"><img class="i" src="a/ic/user.png" alt=""><h3 id="dlgInT">Check in</h3><button class="x" value="cancel" formnovalidate aria-label="Close"><img src="a/ic/close.png" alt="" onerror="this.replaceWith(document.createTextNode('X'))"></button></div>
+    <div class="bd" id="inBody"></div>
+  </form>
+</dialog>
+
+<!-- bug report -->
+<dialog id="dlgBug" aria-labelledby="dlgBugT">
+  <form class="sheet" id="bugForm" novalidate>
+    <div class="hd"><img class="i" src="a/ic/mole.png" alt=""><h3 id="dlgBugT">Report a bug</h3><button type="button" class="x" data-close aria-label="Close">X</button></div>
+    <div class="bd">
+      <div class="field"><div class="label">Where did it happen?</div>
+        <div class="opts" id="bPlat">
+          <button type="button" class="opt" data-v="android" aria-pressed="false"><img src="a/ic/keys.png" alt="">Android APK</button>
+          <button type="button" class="opt" data-v="desktop" aria-pressed="false"><img src="a/ic/eye.png" alt="">Desktop web</button>
+          <button type="button" class="opt" data-v="both" aria-pressed="false">Both</button>
+        </div>
+      </div>
+      <div class="two">
+        <label class="field"><div class="label">Build</div><select class="sel in" id="bBuild" style="font-size:12px;padding:13px 32px 13px 14px"></select></label>
+        <label class="field"><div class="label">Device <em>optional</em></div><input class="in" id="bDevice" maxlength="60" placeholder="Seeker, Pixel 8, Chrome on Mac"></label>
+      </div>
+      <div class="field"><div class="label">Which part of the game?</div><div class="opts" id="bArea"></div></div>
+      <div class="field"><div class="label">How bad is it?</div>
+        <div class="sevs" id="bSev">
+          <button type="button" class="opt" data-v="blocker" style="--c:var(--red)" aria-pressed="false"><b><i></i>Blocker</b>I can't play or lost funds</button>
+          <button type="button" class="opt" data-v="major" style="--c:var(--orange)" aria-pressed="false"><b><i></i>Major</b>Something is broken</button>
+          <button type="button" class="opt" data-v="minor" style="--c:var(--gold)" aria-pressed="false"><b><i></i>Minor</b>Annoying, I can work around it</button>
+          <button type="button" class="opt" data-v="cosmetic" style="--c:var(--teal)" aria-pressed="false"><b><i></i>Cosmetic</b>Looks or sounds off</button>
+        </div>
+      </div>
+      <label class="field"><div class="label">Short title <span class="counter" id="tCount">0/90</span></div><input class="in" id="bTitle" maxlength="90" placeholder="Mine cart sinks into the lake"></label>
+      <div class="similar" id="similar"><span class="label">Same bug? Tap me too instead</span></div>
+      <label class="field"><div class="label">What happened? <span class="counter" id="dCount">0/2000</span></div>
+        <textarea class="in" id="bDetails" maxlength="2000" placeholder="What I did:&#10;What happened:&#10;What I expected:&#10;Does it happen every time?"></textarea></label>
+      <label class="field"><div class="label">Screenshot or video link <em>optional</em></div><input class="in" id="bLink" maxlength="300" inputmode="url" placeholder="https:// (X post, Drive, Imgur)"></label>
+      <div class="err" id="bErr" role="alert"></div>
+    </div>
+    <div class="ft"><span class="mono" style="font-size:11px;color:var(--dim)" id="bAs"></span><button class="btn purple" type="submit" id="bSend"><img src="a/ic/mole.png" alt="">Send report</button></div>
+  </form>
+</dialog>
+
+<!-- review -->
+<dialog id="dlgRev" aria-labelledby="dlgRevT">
+  <form class="sheet" id="revForm" novalidate>
+    <div class="hd"><img class="i" src="a/ic/star.png" alt=""><h3 id="dlgRevT">Review Gali</h3><button type="button" class="x" data-close aria-label="Close">X</button></div>
+    <div class="bd">
+      <div class="field"><div class="label">Your rating</div><div class="starpick" id="rStars"></div></div>
+      <div class="two">
+        <div class="field"><div class="label">Played on</div>
+          <div class="opts" id="rPlat">
+            <button type="button" class="opt" data-v="android" aria-pressed="false">Android</button>
+            <button type="button" class="opt" data-v="desktop" aria-pressed="false">Desktop</button>
+            <button type="button" class="opt" data-v="both" aria-pressed="false">Both</button>
+          </div></div>
+        <label class="field"><div class="label">Build</div><select class="sel in" id="rBuild" style="font-size:12px;padding:13px 32px 13px 14px"></select></label>
+      </div>
+      <div class="field"><div class="label">Best parts <em>pick any</em></div><div class="opts" id="rTags"></div></div>
+      <label class="field"><div class="label">What did you love? <span class="counter" id="lCount">0/800</span></div><textarea class="in" id="rLoved" maxlength="800" style="min-height:90px" placeholder="The lobby at night, riding carts with friends..."></textarea></label>
+      <label class="field"><div class="label">What should we fix or add? <span class="counter" id="wCount">0/800</span></div><textarea class="in" id="rWish" maxlength="800" style="min-height:90px" placeholder="More arcade games, faster claims..."></textarea></label>
+      <div class="err" id="rErr" role="alert"></div>
+    </div>
+    <div class="ft"><span class="mono" style="font-size:11px;color:var(--dim)" id="rAs"></span><button class="btn" type="submit" id="rSend"><img src="a/ic/star.png" alt="">Post review</button></div>
+  </form>
+</dialog>
+
+<!-- certificate -->
+<dialog id="dlgCert" aria-labelledby="dlgCertT">
+  <div class="sheet">
+    <div class="hd"><img class="i" src="a/ic/trophy.png" alt=""><h3 id="dlgCertT">Your tester certificate</h3><button type="button" class="x" data-close aria-label="Close">X</button></div>
+    <div class="bd">
+      <div class="certwrap"><canvas id="certCv" width="960" height="540" role="img" aria-label="Your Gali beta tester certificate with your name, date and a dancing miner"></canvas></div>
+      <div class="certacts">
+        <a class="btn" id="certX" href="https://x.com/Gali_Game" target="_blank" rel="noopener"><img src="a/ic/sparkle.png" alt="">Post on X</a>
+        <button class="btn ghost" type="button" id="certGif"><img src="a/ic/gift.png" alt="">Save GIF</button>
+        <button class="btn ghost" type="button" id="certPng"><img src="a/ic/check.png" alt="">Save PNG</button>
+      </div>
+      <p id="certNote"></p>
+    </div>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+<script>
+(() => {
+'use strict';
+/* ================= config ================= */
+const SB = 'https://rckvfpwtdyvvvjqqlffn.supabase.co';
+const KEY = 'sb_publishable_Kyd6aSVrdTjDRkUK3bw5bA_GIM_5PFh';
+const DESKTOP_URL = 'https://play.gali.lol';
+const HOLLOW_END = new Date('2026-11-06T00:00:00+08:00');
+const AREAS = ['Lobby','ORE Island','Autopilot','Claims','Brawl / Arena','Cave Run','Arcade','Rides','Chat / DMs','Wallet','Audio','Controls','Other'];
+const RTAGS = ['Lobby','ORE Island','Autopilot','Brawl','Cave Run','Arcade','Rides','Music','Pixel art','Controls','Chat'];
+const STAR_WORDS = ['', 'Meh', 'Okay', 'Good', 'Great', 'Hooked'];
+const SEV = {blocker:{l:'Blocker',c:'var(--red)',r:0},major:{l:'Major',c:'var(--orange)',r:1},minor:{l:'Minor',c:'var(--gold)',r:2},cosmetic:{l:'Cosmetic',c:'var(--teal)',r:3}};
+const STATUS = {new:'New',confirmed:'Seen',fixing:'Fixing',fixed:'Fixed',wontfix:"Won't fix",duplicate:'Dupe',cantrepro:"Can't repro"};
+const GROUP = {new:'open',confirmed:'open',fixing:'fixing',fixed:'fixed',wontfix:'closed',duplicate:'closed',cantrepro:'closed'};
+const LOOKS = ['blue','purple','orange','green'];
+// Shown until the beta tables answer (and if they ever fail to load).
+const SEED_BUILDS = [
+  {version:'1.10.2',version_code:39,status:'live',released_on:'2026-12-04',apk_url:null,headline:'Clearer messages when a transaction fails',
+   notes:[{tag:'fix',text:'Clearer messages when a transaction fails or is cancelled'}],focus:[]}
+];
+
+/* ================= helpers ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('galibeta:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('galibeta:' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('galibeta:' + k); } catch {} }
+};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isAndroid = /Android/i.test(navigator.userAgent);
+const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const hash = s => { let h = 2166136261; for (const c of String(s).toLowerCase()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const lookOf = name => LOOKS[hash(name) % LOOKS.length];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtDay(d) { if (!d) return ''; const [y, m, dd] = String(d).slice(0, 10).split('-').map(Number); return `${dd} ${MONTHS[m - 1]} ${y}`; }
+function ago(ts) {
+  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
+  if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago'; if (s < 86400 * 7) return Math.floor(s / 86400) + 'd ago';
+  const d = new Date(ts); return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+const shortW = w => w ? w.slice(0, 4) + '...' + w.slice(-4) : '';
+const validWallet = w => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w);
+function deviceGuess() {
+  const u = navigator.userAgent;
+  if (/Android/i.test(u)) { const m = u.match(/Android [\d.]+; ([^;)]+)/); return m && m[1] && m[1] !== 'K' ? m[1].trim().slice(0, 40) : 'Android phone'; }
+  const b = /Edg\//.test(u) ? 'Edge' : /Brave/.test(u) ? 'Brave' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
+  const o = /Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : '';
+  return o ? `${b} on ${o}` : b;
+}
+function minerSprite(name, pose = 'dance1', size = 40) {
+  const n = {walk:6, dance1:6, cheer:4, swing:6}[pose];
+  const el = document.createElement('div');
+  el.className = 'st';
+  el.style.cssText = `--w:${size}px;--h:${size}px;--n:${n};--dur:${n * 0.13}s;background-image:url(a/st/m-${lookOf(name)}-${pose}.png)`;
+  return el;
+}
+const stickerHTML = (n, size) => `<div class="st sticker" style="${size ? `--w:${size}px;--h:${size}px;` : ''}background-image:url(a/st/s-${n}.png)"></div>`;
+
+/* ================= api ================= */
+async function api(path, opts = {}) {
+  const r = await fetch(SB + '/rest/v1/' + path, { ...opts, headers: { apikey: KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch {}
+  if (!r.ok) { const e = new Error((j && (j.message || j.hint)) || 'Network error ' + r.status); e.status = r.status; e.code = j && j.code; throw e; }
+  return j;
+}
+const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: JSON.stringify(args) });
+const BUG_COLS = 'id,username,platform,device,area,severity,title,details,link,build,status,fixed_in,team_note,me_too,created_at,updated_at';
+const REV_COLS = 'id,username,platform,build,stars,tags,loved,wish,team_reply,created_at,updated_at';
+
+/* ================= sound ================= */
+let sfxOn = store.get('sfx', true), ac = null;
+function tone(seq) {
+  if (!sfxOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    let t = ac.currentTime;
+    for (const [f, d, type = 'square', v = .06] of seq) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .02); t += d * .85;
+    }
+  } catch {}
+}
+const SFX = {
+  blip: () => tone([[660, .05], [990, .06]]),
+  tick: () => tone([[1200, .03, 'square', .04]]),
+  bonk: () => tone([[220, .06, 'square', .09], [110, .12, 'triangle', .12]]),
+  good: () => tone([[523, .08], [659, .08], [784, .08], [1047, .16]]),
+  bad: () => tone([[300, .1, 'sawtooth', .05], [200, .18, 'sawtooth', .05]]),
+  star: n => tone([[440 + n * 110, .07], [660 + n * 110, .09]])
+};
+function paintSfx() { $('#sfxBtn img').src = sfxOn ? 'a/ic/sound.png' : 'a/ic/mute.png'; $('#sfxBtn').setAttribute('aria-pressed', sfxOn); }
+$('#sfxBtn').addEventListener('click', () => { sfxOn = !sfxOn; store.set('sfx', sfxOn); paintSfx(); SFX.blip(); });
+paintSfx();
+
+/* ================= toasts ================= */
+function toast(title, text, { sticker, icon, bad } = {}) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.innerHTML = (sticker ? stickerHTML(sticker, 64) : icon ? `<img class="ti" src="a/ic/${icon}.png" alt="">` : '') + `<div><b>${esc(title)}</b><span>${esc(text || '')}</span></div>`;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, sticker ? 4200 : 3000);
+}
+
+/* ================= state ================= */
+const S = {
+  tester: store.get('tester', null),           // {name, wallet, level, found, since}
+  builds: SEED_BUILDS, buildsLive: false,
+  bugs: [], bugsOk: null, reviews: [], revOk: null,
+  metoo: new Set(store.get('metoo', [])),
+  plat: store.get('plat', isAndroid ? 'android' : (isPhone ? 'android' : 'desktop')),
+  f: { status: 'all', plat: 'all', sort: 'new', q: '' }, shown: 12
+};
+const liveBuild = () => S.builds.find(b => b.status === 'live') || S.builds.find(b => b.apk_url);
+const nextBuild = () => S.builds.find(b => b.status === 'next');
+const questBuild = () => nextBuild() || liveBuild();
+
+/* ================= tester pass ================= */
+function rankOf(n, fixed) {
+  if (fixed >= 3) return ['Patch hero', 'g'];
+  if (n >= 5) return ['Exterminator', 'y'];
+  if (n >= 1) return ['Bug hunter', 'y'];
+  return ['Rookie tester', ''];
+}
+function renderPass() {
+  const p = $('#pass'); const t = S.tester;
+  if (!t) {
+    p.innerHTML = `<h3>Who's testing?</h3><p class="sub">Use the name you play with in Gali. We match it to the island to show your level.</p>${checkinFields('p')}
+      <button class="btn" type="button" id="pGo"><img src="a/ic/user.png" alt="">Check in</button>
+      <p class="note"><img src="a/ic/lock.png" alt="">Saved on this device only. We never ask for a seed phrase or a signature on this page.</p>`;
+    bindCheckin('p', () => {});
+  } else {
+    p.innerHTML = `<div class="label">Testing as</div>
+      <div class="idcard" style="margin-top:12px">
+        <div class="photo"><div class="moon"></div></div>
+        <div class="who"><div class="name">${esc(t.name)}</div>
+          <div class="lvl">${t.found ? `<span class="chip g">Lv ${esc(t.level)} on the island</span>` : `<span class="chip">Not on the island yet</span>`}</div>
+          <div class="mono" style="font-size:11px;color:var(--dim);margin-top:10px">${t.wallet ? 'Wallet ' + esc(shortW(t.wallet)) : 'No wallet added'}</div>
+          <div style="margin-top:14px"><button class="btn sm" type="button" id="pCert"><img src="a/ic/trophy.png" alt="">Get my certificate</button></div>
+          <div style="display:flex;gap:14px;margin-top:14px"><button class="linkbtn" id="pEdit">Edit</button><button class="linkbtn" id="pOut">Not you?</button></div>
+        </div>
+      </div>`;
+    $('.photo', p).appendChild(minerSprite(t.name, 'dance1', 104));
+    $('#pEdit').onclick = () => openCheckin();
+    $('#pCert').onclick = () => openCert();
+    $('#pOut').onclick = () => { S.tester = null; store.del('tester'); paintMe(); renderPass(); renderBugs(); SFX.tick(); };
+  }
+}
+function checkinFields(px, t = {}) {
+  return `<label class="field"><div class="label">Gali name</div><input class="in" id="${px}Name" maxlength="24" autocomplete="nickname" placeholder="Your in-game name" value="${esc(t.name || '')}"></label>
+    <label class="field"><div class="label">Wallet <em>optional</em></div><input class="in" id="${px}Wallet" maxlength="44" autocomplete="off" spellcheck="false" placeholder="The wallet you play Gali with" value="${esc(t.wallet || '')}"></label>
+    <div class="err" id="${px}Err" role="alert"></div>`;
+}
+function bindCheckin(px, done) {
+  const go = async () => {
+    const name = $('#' + px + 'Name').value.trim(), wallet = $('#' + px + 'Wallet').value.trim(), err = $('#' + px + 'Err');
+    err.textContent = '';
+    if (name.length < 2) { err.textContent = 'Your Gali name needs at least 2 characters.'; SFX.bad(); return; }
+    if (wallet && !validWallet(wallet)) { err.textContent = 'That does not look like a Solana address. Leave it empty if unsure.'; SFX.bad(); return; }
+    const btn = $('#' + px + 'Go'); btn.disabled = true;
+    let info = null;
+    try { const r = await rpc('beta_name_info', { p_name: name }); info = r && r[0]; }
+    catch { btn.disabled = false; err.textContent = 'Could not check your name right now. Try again.'; SFX.bad(); return; }
+    btn.disabled = false;
+    if (!info || !info.players) { err.textContent = `We can't find "${name}" in Gali. Type your name exactly as it shows on your Profile in the game.`; SFX.bad(); return; }
+    if (info.players > 1 && !wallet) { err.textContent = 'More than one player uses this name. Add the wallet you play Gali with too.'; SFX.bad(); return; }
+    const found = true, level = info.level, canon = info.name, founding = info.founding;
+    S.tester = { name: canon, wallet: wallet || '', level, found, since: (S.tester && S.tester.since) || new Date().toISOString().slice(0, 10) };
+    store.set('tester', S.tester);
+    paintMe(); renderPass(); renderBugs(); SFX.good();
+    toast(`Welcome back, ${canon}`, founding ? `Found you on the island. Lv ${level}. Founding miner.` : `Found you. Lv ${level}. The 2,000 NUGS are for founding miners who joined before 5 Dec.`, { sticker: 'gm' });
+    done();
+  };
+  $('#' + px + 'Go').addEventListener('click', go);
+  [$('#' + px + 'Name'), $('#' + px + 'Wallet')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } }));
+}
+let afterCheckin = null;
+function openCheckin(next) {
+  afterCheckin = next || null;
+  $('#inBody').innerHTML = `<p style="margin:0 0 14px;color:var(--mute)">${next ? 'Use your Gali name exactly as it shows in the game, so your NUGS land on the right account.' : 'Change your Gali name or wallet.'}</p>${checkinFields('d', S.tester || {})}
+    <button class="btn" type="button" id="dGo"><img src="a/ic/user.png" alt="">Check in</button>
+    <p class="note"><img src="a/ic/lock.png" alt="">Saved on this device only. No seed phrase, no signature.</p>`;
+  bindCheckin('d', () => { $('#dlgIn').close(); const f = afterCheckin; afterCheckin = null; if (f) setTimeout(f, 60); });
+  $('#dlgIn').showModal(); setTimeout(() => $('#dName').focus(), 50);
+}
+function needTester(fn) { if (S.tester) fn(); else openCheckin(fn); }
+function paintMe() {
+  const b = $('#meBtn'), av = $('#meAv');
+  if (S.tester) {
+    b.classList.remove('anon'); $('#meName').textContent = S.tester.name;
+    av.style.display = ''; av.style.setProperty('--n', 6); av.style.setProperty('--dur', '.8s'); av.style.backgroundImage = `url(a/st/m-${lookOf(S.tester.name)}-walk.png)`;
+  } else { b.classList.add('anon'); $('#meName').textContent = 'Check in'; av.style.display = 'none'; }
+}
+$('#meBtn').addEventListener('click', () => { SFX.blip(); openCheckin(); });
+
+/* ================= guide + quest ================= */
+function renderGuide() {
+  $$('[data-plat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.plat === S.plat));
+  const lb = liveBuild();
+  const A = [
+    ['Get the APK', `Tap <a href="#download">Download APK</a>${lb ? ` (${esc(lb.version)})` : ''}. If Android asks, allow installs from your browser.`],
+    ['Hold your phone either way', 'Play upright or sideways. Switch in your Profile.'],
+    ['Sign in', 'Use a wallet app or your email. Add a little SOL for mining.'],
+    ['Play', 'Walk the lobby, mine ORE Island, fight, run the cave.'],
+    ['Report what breaks', 'Take a screenshot, then post it on the <a href="#bugs">Bug board</a>. Check for a me too first.']
+  ];
+  const D = [
+    ['Open play.gali.lol', `On a computer: <a href="${DESKTOP_URL}" target="_blank" rel="noopener">play.gali.lol</a>. Phone browsers are blocked, phones use the APK.`],
+    ['Connect your wallet', 'Use your Solana wallet extension or your email. The wallet pop-up names play.gali.lol. If it names another site, stop and report it.'],
+    ['Walk to a door', 'The lobby doors take you to ORE Island, Cave Run, the Arena and the arcade.'],
+    ['Try the new stuff', 'Tick things off in the quest on this page.'],
+    ['Report what breaks', 'Screenshot, then the <a href="#bugs">Bug board</a>. Add your browser in the device field.']
+  ];
+  $('#guide').innerHTML = (S.plat === 'android' ? A : D).map(([b, s]) => `<li><div><b>${b}</b><span>${s}</span></div></li>`).join('');
+}
+$$('[data-plat]').forEach(b => b.addEventListener('click', () => { S.plat = b.dataset.plat; store.set('plat', S.plat); renderGuide(); SFX.tick(); }));
+
+
+function renderQuest() {
+  const b = questBuild(); const items = (b && b.focus) || [];
+  $('#quest').hidden = !items.length;
+  if (!items.length) return;
+  $('#questTitle').textContent = `Quest · ${b.version}`;
+  const key = 'quest:' + b.version; const done = store.get(key, []);
+  $('#qlist').innerHTML = items.map((t, i) => `<li><label><input type="checkbox" data-i="${i}" ${done.includes(i) ? 'checked' : ''}><span>${esc(t)}</span></label></li>`).join('');
+  const paint = () => {
+    const d = store.get(key, []).filter(i => i < items.length);
+    $('#qfill').style.width = `calc(${(d.length / items.length) * 100}% - 6px)`;
+    $('#qtext').textContent = `${d.length} / ${items.length} done`;
+    $('#qdone').classList.toggle('show', d.length === items.length);
+  };
+  $$('#qlist input').forEach(c => c.addEventListener('change', () => {
+    const i = +c.dataset.i; let d = store.get(key, []);
+    d = c.checked ? [...new Set([...d, i])] : d.filter(x => x !== i); store.set(key, d);
+    c.checked ? SFX.blip() : SFX.tick();
+    if (d.length === items.length) { if (!store.get('questdone:' + b.version, null)) store.set('questdone:' + b.version, Date.now()); SFX.good(); toast('Quest complete', 'Nice digging. Your certificate is waiting.', { sticker: 'gg' }); setTimeout(openCert, 900); }
+    paint();
+  }));
+  paint();
+}
+
+/* ================= download ================= */
+let qrMade = '';
+function renderDownload() {
+  const lb = liveBuild(), nb = nextBuild();
+  if (lb) {
+    $('#apkVer').innerHTML = `<small>VERSION</small>${esc(lb.version)}`;
+    $('#apkMeta').innerHTML = `<span class="chip live">Live</span>${lb.released_on ? `<span class="chip">Out ${esc(fmtDay(lb.released_on))}</span>` : ''}${lb.version_code ? `<span class="chip">Build ${esc(lb.version_code)}</span>` : ''}`;
+    const ok = lb.apk_url && /^https:\/\//.test(lb.apk_url);
+    const a = $('#apkBtn'); a.href = ok ? lb.apk_url : '#'; a.toggleAttribute('aria-disabled', !ok); a.style.opacity = ok ? '' : '.5';
+    if (ok && window.QRCode && qrMade !== lb.apk_url) {
+      $('#qr').innerHTML = '';
+      try { new QRCode($('#qr'), { text: lb.apk_url, width: 132, height: 132, colorDark: '#1b1020', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M }); qrMade = lb.apk_url; } catch {}
+    }
+    $('#qrWrap').hidden = !ok || isPhone;
+  } else {
+    $('#apkVer').innerHTML = '<small>VERSION</small>Soon';
+    $('#apkMeta').innerHTML = '<span class="chip">No APK out yet</span>';
+  }
+}
+window.addEventListener('load', () => renderDownload());
+$('#apkBtn').addEventListener('click', e => {
+  const lb = liveBuild();
+  if (!lb || !lb.apk_url) { e.preventDefault(); toast('No APK yet', 'The next build drops soon. Desktop is open now.', { icon: 'clock' }); return; }
+  SFX.good(); toast('Downloading', `Gali ${lb.version}. Open it from your downloads to install.`, { sticker: 'letsmine' });
+});
+
+/* ================= patch notes ================= */
+const openBuilds = new Set();
+function renderNotes() {
+  const tl = $('#timeline');
+  const list = [...S.builds].sort((a, b) => ({next:0,live:1,old:2}[a.status] - {next:0,live:1,old:2}[b.status]) || String(b.released_on || '').localeCompare(String(a.released_on || '')) || cmpVer(b.version, a.version));
+  if (!openBuilds.size) list.filter(b => b.status !== 'old').forEach(b => openBuilds.add(b.version));
+  tl.innerHTML = list.map(b => {
+    const fixed = S.bugs.filter(x => x.fixed_in === b.version && x.status === 'fixed');
+    const icon = b.status === 'next' ? 'fire' : b.status === 'live' ? 'check' : 'clock';
+    const pill = b.status === 'next' ? 'In testing' : b.status === 'live' ? 'Live APK' : 'Older';
+    const when = b.released_on ? fmtDay(b.released_on) : (b.status === 'next' ? 'On desktop now' : '');
+    const order = {new:0, change:1, fix:2};
+    const notes = [...(b.notes || [])].sort((x, y) => (order[x.tag] ?? 3) - (order[y.tag] ?? 3));
+    return `<article class="build panel ${b.status} ${openBuilds.has(b.version) ? 'open' : ''}" data-v="${esc(b.version)}">
+      <div class="node"><img src="a/ic/${icon}.png" alt=""></div>
+      <button class="bh" aria-expanded="${openBuilds.has(b.version)}"><span class="v">${esc(b.version)}</span><span class="pill ${esc(b.status)}">${pill}</span>
+        <span class="hl">${esc(b.headline || '')}</span><span class="when">${esc(when)}</span><span class="caret">${openBuilds.has(b.version) ? '-' : '+'}</span></button>
+      <div class="bb"><ul class="notes">${notes.map(n => `<li><span class="tag ${esc(n.tag)}">${n.tag === 'change' ? 'Changed' : n.tag === 'fix' ? 'Fixed' : 'New'}</span><span>${esc(n.text)}</span></li>`).join('')}</ul>
+        ${fixed.length ? `<div class="squashed"><div class="label"><img src="a/ic/mole.png" alt="">Tester bugs squashed in ${esc(b.version)}</div>${fixed.map(x => `<a href="#bug-${x.id}" data-jump="${x.id}"><span class="chip">#${x.id} ${esc(x.title.slice(0, 42))}${x.title.length > 42 ? '...' : ''}</span></a>`).join('')}</div>` : ''}
+      </div></article>`;
+  }).join('');
+  $$('.build .bh', tl).forEach(h => h.addEventListener('click', () => {
+    const v = h.closest('.build').dataset.v; openBuilds.has(v) ? openBuilds.delete(v) : openBuilds.add(v); SFX.tick(); renderNotes();
+  }));
+}
+function cmpVer(a, b) { const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); } return 0; }
+
+/* ================= bug board ================= */
+function bugMatches(b) {
+  const f = S.f;
+  if (f.status !== 'all' && GROUP[b.status] !== f.status) return false;
+  if (f.plat !== 'all' && b.platform !== f.plat && b.platform !== 'both') return false;
+  if (f.q) { const q = f.q.toLowerCase(); if (!(`#${b.id} ${b.title} ${b.details} ${b.area} ${b.username}`).toLowerCase().includes(q)) return false; }
+  return true;
+}
+function renderBugs() {
+  const list = $('#buglist');
+  if (S.bugsOk === false) {
+    list.innerHTML = `<div class="panel empty">${stickerHTML('gn')}<b style="font-family:var(--fh);font-size:30px;font-weight:400;color:var(--text)">The board is asleep</b><p>We could not reach the bug board. Refresh in a bit, or tell us in the tester chat.</p></div>`;
+    $('#moreBugs').hidden = true; return;
+  }
+  if (S.bugsOk === null) return;
+  const all = S.bugs;
+  const g = { all: all.length, open: 0, fixing: 0, fixed: 0, closed: 0 };
+  all.forEach(b => g[GROUP[b.status]]++);
+  $$('#fStatus button').forEach(b => { b.querySelector('.n').textContent = g[b.dataset.f] ? ' ' + g[b.dataset.f] : ''; b.setAttribute('aria-pressed', b.dataset.f === S.f.status); });
+  $('#nAll').textContent = all.length; $('#nFixing').textContent = g.fixing; $('#nFixed').textContent = g.fixed;
+  const pct = all.length ? Math.round(g.fixed / all.length * 100) : 0;
+  $('#mFill').style.width = `calc(${pct}% - ${pct ? 6 : 0}px)`; $('#mText').textContent = `Squash meter ${pct}%`;
+
+  const me = S.tester && S.tester.name.toLowerCase();
+  let rows = all.filter(bugMatches);
+  const sorts = {
+    new: (a, b) => b.id - a.id,
+    hot: (a, b) => b.me_too - a.me_too || b.id - a.id,
+    sev: (a, b) => SEV[a.severity].r - SEV[b.severity].r || b.id - a.id,
+    mine: (a, b) => ((b.username.toLowerCase() === me) - (a.username.toLowerCase() === me)) || b.id - a.id
+  };
+  rows.sort(sorts[S.f.sort]);
+  if (!rows.length) {
+    const none = !all.length;
+    list.innerHTML = `<div class="panel empty">${stickerHTML(none ? 'rekt' : 'gn')}<b style="font-family:var(--fh);font-size:30px;font-weight:400;color:var(--text)">${none ? 'No bugs yet. Suspicious.' : 'Nothing here'}</b><p>${none ? 'Be the first tester on the board.' : 'Try another filter or search.'}</p>${none ? '<button class="btn purple" data-act="report"><img src="a/ic/mole.png" alt="">Report a bug</button>' : ''}</div>`;
+    $('#moreBugs').hidden = true; bindActs(list); return;
+  }
+  const vis = rows.slice(0, S.shown);
+  list.innerHTML = vis.map(bugCard).join('');
+  $('#moreBugs').hidden = rows.length <= S.shown;
+  $('#moreBugs').textContent = `Show more (${rows.length - S.shown})`;
+  bindBugCards(list);
+}
+function buildState(v) { const b = S.builds.find(x => x.version === v); return b ? b.status : null; }
+function bugCard(b) {
+  const sev = SEV[b.severity] || SEV.minor;
+  const mine = S.tester && b.username.toLowerCase() === S.tester.name.toLowerCase();
+  const voted = S.metoo.has(b.id);
+  const plat = b.platform === 'both' ? 'Android + Desktop' : b.platform === 'android' ? 'Android' : 'Desktop';
+  const long = b.details.length > 220 || b.details.split('\n').length > 3;
+  let fixLine = '';
+  if (b.fixed_in) {
+    const st = buildState(b.fixed_in);
+    fixLine = `<span class="fx">Fixed in ${esc(b.fixed_in)}</span>${st === 'next' ? '<span>Ships in the next update</span>' : st ? '<span>Out now</span>' : ''}`;
+  }
+  const team = (b.team_note || b.fixed_in) ? `<div class="team"><img src="a/logo-192.png" alt=""><div><div class="t">Gali team ${fixLine}</div>${b.team_note ? `<p>${esc(b.team_note)}</p>` : ''}</div></div>` : '';
+  const link = b.link && /^https?:\/\//i.test(b.link) ? `<a class="lnk" href="${esc(b.link)}" target="_blank" rel="noopener nofollow ugc"><img src="a/ic/eye.png" alt="">Screenshot or video</a>` : '';
+  return `<article class="bug panel ${b.status === 'fixed' ? 'isfixed' : ''}" id="bug-${b.id}" style="--sev:${sev.c}">
+    <div class="stamp ${esc(b.status)}">${STATUS[b.status] || b.status}</div>
+    <div class="row1"><a class="id" href="#bug-${b.id}">#${String(b.id).padStart(3, '0')}</a><span class="sev">${sev.l}</span><span class="chip">${plat}</span><span class="chip">${esc(b.area)}</span></div>
+    <h3>${esc(b.title)}</h3>
+    <p class="det ${long ? 'clamp' : ''}">${esc(b.details)}</p>${long ? '<button class="linkbtn more" data-more>Read more</button>' : ''}
+    ${link}${team}
+    <div class="foot"><div class="by">by <b>${esc(b.username)}</b> · ${ago(b.created_at)}${b.build ? ' · on ' + esc(b.build) : ''}${b.device ? ' · ' + esc(b.device) : ''}</div>
+      <div class="acts"><button class="metoo ${voted ? 'on' : ''}" data-metoo="${b.id}" ${mine || voted ? 'disabled' : ''} title="${mine ? 'Your report' : 'I hit this too'}"><img src="a/ic/mole.png" alt="">${mine ? 'Yours' : voted ? 'Me too' : 'Me too'} <b>${b.me_too}</b></button></div></div>
+  </article>`;
+}
+function bindBugCards(root) {
+  $$('[data-more]', root).forEach(m => m.onclick = () => { const p = m.previousElementSibling; p.classList.toggle('clamp'); m.textContent = p.classList.contains('clamp') ? 'Read more' : 'Show less'; SFX.tick(); });
+  $$('[data-metoo]', root).forEach(m => m.onclick = () => meToo(+m.dataset.metoo, m));
+  $$('[data-share]', root).forEach(m => m.onclick = () => {
+    const url = location.origin + location.pathname + '#bug-' + m.dataset.share;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied', `Bug #${m.dataset.share} is on your clipboard.`, { icon: 'check' }), () => { location.hash = 'bug-' + m.dataset.share; });
+    SFX.tick();
+  });
+}
+async function meToo(id, btn) {
+  needTester(async () => {
+    if (S.metoo.has(id)) return;
+    const b = S.bugs.find(x => x.id === id); if (!b) return;
+    if (b.username.toLowerCase() === S.tester.name.toLowerCase()) return;
+    btn && (btn.disabled = true);
+    try {
+      const n = await rpc('beta_me_too', { p_bug: id, p_username: S.tester.name });
+      b.me_too = typeof n === 'number' ? n : b.me_too + 1;
+      S.metoo.add(id); store.set('metoo', [...S.metoo]);
+      SFX.bonk(); toast('Me too', `Bug #${id} bumped. The team sees what hurts the most.`, { sticker: 'bonk' });
+      renderBugs();
+    } catch (e) { btn && (btn.disabled = false); SFX.bad(); toast('Did not count', e.message, { icon: 'warn', bad: true }); }
+  });
+}
+$$('#fStatus button').forEach(b => b.addEventListener('click', () => { S.f.status = b.dataset.f; S.shown = 12; SFX.tick(); renderBugs(); }));
+let qT; $('#fQ').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value.trim(); S.shown = 12; renderBugs(); }, 150); });
+$('#moreBugs').addEventListener('click', () => { S.shown += 12; renderBugs(); SFX.tick(); });
+
+/* ----- report dialog ----- */
+const bf = { plat: null, area: null, sev: null };
+$('#bArea').innerHTML = AREAS.map(a => `<button type="button" class="opt" data-v="${esc(a)}" aria-pressed="false">${esc(a)}</button>`).join('');
+function pickIn(groupSel, key, obj, after) {
+  $$(groupSel + ' .opt').forEach(o => o.addEventListener('click', () => {
+    obj[key] = o.dataset.v; $$(groupSel + ' .opt').forEach(x => x.setAttribute('aria-pressed', x === o)); SFX.tick(); after && after(); saveDraft();
+  }));
+}
+pickIn('#bPlat', 'plat', bf, () => fillBuildSel('#bBuild', bf.plat));
+pickIn('#bArea', 'area', bf); pickIn('#bSev', 'sev', bf);
+function setPressed(groupSel, v) { $$(groupSel + ' .opt').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); }
+function fillBuildSel(sel, plat, keep) {
+  const lb = liveBuild(), nb = nextBuild(); const opts = [];
+  if (plat === 'desktop') { opts.push(['web', 'Desktop web (latest)']); }
+  else {
+    if (lb) opts.push([lb.version, `APK ${lb.version} (live)`]);
+    if (nb) opts.push([nb.version, `APK ${nb.version} (preview)`]);
+    if (plat === 'both') opts.push(['web', 'Desktop web (latest)']);
+  }
+  opts.push(['unsure', 'Not sure']);
+  const cur = keep || $(sel).value;
+  $(sel).innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  if (opts.some(o => o[0] === cur)) $(sel).value = cur;
+}
+const draftKey = 'bugdraft';
+function saveDraft() { store.set(draftKey, { ...bf, title: $('#bTitle').value, details: $('#bDetails').value, link: $('#bLink').value, device: $('#bDevice').value }); }
+['#bTitle', '#bDetails', '#bLink', '#bDevice'].forEach(s => $(s).addEventListener('input', () => { saveDraft(); counts(); }));
+function counts() { $('#tCount').textContent = $('#bTitle').value.length + '/90'; $('#dCount').textContent = $('#bDetails').value.length + '/2000'; }
+const STOP = new Set('the and for with when not but you your can cant does doesnt dont its into from that this then have has was are after on in at of to a an is it my me i'.split(' '));
+const words = s => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+let simT;
+$('#bTitle').addEventListener('input', () => { clearTimeout(simT); simT = setTimeout(showSimilar, 220); });
+function showSimilar() {
+  const w = new Set(words($('#bTitle').value)); const box = $('#similar');
+  if (w.size < 1) { box.classList.remove('show'); return; }
+  const hits = S.bugs.filter(b => GROUP[b.status] === 'open' || GROUP[b.status] === 'fixing').map(b => [b, words(b.title + ' ' + b.area).filter(x => w.has(x)).length]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (!hits.length) { box.classList.remove('show'); return; }
+  box.innerHTML = `<span class="label">Same bug? Tap me too instead</span>` + hits.map(([b]) => `<div><span>#${b.id} ${esc(b.title)} <span style="color:var(--dim)">(${STATUS[b.status]})</span></span><button type="button" class="btn sm ghost" data-sim="${b.id}">Me too ${b.me_too}</button></div>`).join('');
+  box.classList.add('show');
+  $$('[data-sim]', box).forEach(x => x.onclick = () => { const id = +x.dataset.sim; $('#dlgBug').close(); meToo(id); setTimeout(() => jumpTo(id), 300); });
+}
+function openReport() {
+  needTester(() => {
+    const d = store.get(draftKey, null);
+    bf.plat = (d && d.plat) || S.plat; bf.area = (d && d.area) || null; bf.sev = (d && d.sev) || null;
+    setPressed('#bPlat', bf.plat); setPressed('#bArea', bf.area); setPressed('#bSev', bf.sev);
+    fillBuildSel('#bBuild', bf.plat, (d && d.build) || null);
+    $('#bTitle').value = (d && d.title) || ''; $('#bDetails').value = (d && d.details) || ''; $('#bLink').value = (d && d.link) || '';
+    $('#bDevice').value = (d && d.device) || deviceGuess();
+    $('#bErr').textContent = ''; $('#similar').classList.remove('show'); counts();
+    $('#bAs').textContent = 'Sending as ' + S.tester.name;
+    $('#dlgBug').showModal(); SFX.blip();
+    if ($('#bTitle').value) showSimilar();
+  });
+}
+$('#bugForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('#bErr'); err.textContent = '';
+  const title = $('#bTitle').value.trim(), details = $('#bDetails').value.trim(), link = $('#bLink').value.trim();
+  if (!bf.plat) return fail(err, 'Pick where it happened.');
+  if (!bf.area) return fail(err, 'Pick which part of the game.');
+  if (!bf.sev) return fail(err, 'Pick how bad it is.');
+  if (title.length < 4) return fail(err, 'Give it a short title, 4 characters or more.');
+  if (details.length < 10) return fail(err, 'Tell us a bit more about what happened.');
+  if (link && !/^https?:\/\/\S+$/i.test(link)) return fail(err, 'The link should start with https://');
+  const btn = $('#bSend'); btn.disabled = true; btn.lastChild.textContent = 'Sending...';
+  try {
+    const id = await rpc('beta_report_bug', { p_username: S.tester.name, p_wallet: S.tester.wallet || null, p_platform: bf.plat, p_device: $('#bDevice').value.trim(),
+      p_area: bf.area, p_severity: bf.sev, p_title: title, p_details: details, p_link: link || null, p_build: $('#bBuild').value });
+    store.del(draftKey); $('#dlgBug').close();
+    SFX.bonk(); setTimeout(SFX.good, 220);
+    toast(`Bug #${id} logged`, `Thanks, ${S.tester.name}. The team will mark it on the board.`, { sticker: 'bonk' });
+    S.f = { status: 'all', plat: 'all', sort: 'new', q: '' }; $('#fQ').value = '';
+    await loadBugs(); jumpTo(id);
+  } catch (ex) { fail(err, ex.message || 'Could not send. Try again.'); }
+  finally { btn.disabled = false; btn.lastChild.textContent = 'Send report'; }
+});
+function fail(el, msg) { el.textContent = msg; SFX.bad(); return false; }
+
+/* ================= reviews ================= */
+const rf = { stars: 0, plat: null, tags: new Set() };
+$('#rStars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" aria-label="${n} star${n > 1 ? 's' : ''}"><img src="a/ic/star.png" alt=""></button>`).join('') + '<span class="word" id="rWord"></span>';
+function paintStars(n) { $$('#rStars button').forEach(b => b.classList.toggle('on', +b.dataset.s <= n)); $('#rWord').textContent = STAR_WORDS[n] || ''; }
+$$('#rStars button').forEach(b => {
+  b.addEventListener('click', () => { rf.stars = +b.dataset.s; paintStars(rf.stars); SFX.star(rf.stars); });
+  b.addEventListener('mouseenter', () => paintStars(+b.dataset.s));
+  b.addEventListener('mouseleave', () => paintStars(rf.stars));
+});
+$('#rTags').innerHTML = RTAGS.map(t => `<button type="button" class="opt" data-v="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('');
+$$('#rTags .opt').forEach(o => o.addEventListener('click', () => { const v = o.dataset.v; rf.tags.has(v) ? rf.tags.delete(v) : rf.tags.add(v); o.setAttribute('aria-pressed', rf.tags.has(v)); SFX.tick(); }));
+pickIn('#rPlat', 'plat', rf, () => fillBuildSel('#rBuild', rf.plat));
+['#rLoved', '#rWish'].forEach(s => $(s).addEventListener('input', () => { $('#lCount').textContent = $('#rLoved').value.length + '/800'; $('#wCount').textContent = $('#rWish').value.length + '/800'; }));
+function openReview() {
+  if (S.tester && !S.tester.found) { openCheckin(openReview); return; }
+  needTester(() => {
+    rf.plat = S.plat; setPressed('#rPlat', rf.plat); fillBuildSel('#rBuild', rf.plat);
+    const mine = S.reviews.find(r => r.username.toLowerCase() === S.tester.name.toLowerCase() && r.build === $('#rBuild').value);
+    rf.stars = mine ? mine.stars : 0; rf.tags = new Set(mine ? mine.tags : []);
+    if (mine) { rf.plat = mine.platform; setPressed('#rPlat', rf.plat); }
+    paintStars(rf.stars); $$('#rTags .opt').forEach(o => o.setAttribute('aria-pressed', rf.tags.has(o.dataset.v)));
+    $('#rLoved').value = mine ? mine.loved || '' : ''; $('#rWish').value = mine ? mine.wish || '' : '';
+    $('#rErr').textContent = ''; $('#dlgRevT').textContent = mine ? 'Update your review' : 'Review Gali';
+    $('#rAs').innerHTML = 'Posting as ' + esc(S.tester.name) + ' <button type="button" class="linkbtn" id="rChange">Change</button>';
+    $('#rChange').onclick = () => { $('#dlgRev').close(); openCheckin(openReview); }; $('#rSend').lastChild.textContent = mine ? 'Update review' : 'Post review';
+    $('#lCount').textContent = $('#rLoved').value.length + '/800'; $('#wCount').textContent = $('#rWish').value.length + '/800';
+    $('#dlgRev').showModal(); SFX.blip();
+  });
+}
+$('#revForm').addEventListener('submit', async e => {
+  e.preventDefault(); const err = $('#rErr'); err.textContent = '';
+  if (!rf.stars) return fail(err, 'Tap the stars to rate.');
+  if (!rf.plat) return fail(err, 'Pick where you played.');
+  const loved = $('#rLoved').value.trim(), wish = $('#rWish').value.trim();
+  if (!loved && !wish) return fail(err, 'Write a line about what you loved or what we should fix.');
+  const btn = $('#rSend'); const label = btn.lastChild.textContent; btn.disabled = true; btn.lastChild.textContent = 'Posting...';
+  try {
+    const id = await rpc('beta_review', { p_username: S.tester.name, p_wallet: S.tester.wallet || null, p_platform: rf.plat, p_build: $('#rBuild').value,
+      p_stars: rf.stars, p_tags: [...rf.tags], p_loved: loved || null, p_wish: wish || null });
+    $('#dlgRev').close(); SFX.good();
+    let paid = false; try { paid = await rpc('beta_review_rewarded', { p_review: id }); } catch {}
+    toast('Review posted', paid ? `Thanks, ${S.tester.name}. 2,000 NUGS are on your game account.` : Date.now() >= Date.UTC(2026, 11, 14) ? `Thanks, ${S.tester.name}. We read every one.` : `Thanks, ${S.tester.name}. For the 2,000 NUGS, use your exact Gali name or add your game wallet when you check in.`, { sticker: 'wagmi' });
+    await loadReviews(); document.getElementById('reviews').scrollIntoView();
+  } catch (ex) { fail(err, ex.message || 'Could not post. Try again.'); }
+  finally { btn.disabled = false; btn.lastChild.textContent = label; }
+});
+function starsHTML(n) { return `<span class="stars" aria-label="${n} of 5 stars">${[1, 2, 3, 4, 5].map(i => `<img src="a/ic/star.png" alt="" class="${i <= n ? '' : 'off'}">`).join('')}</span>`; }
+function renderReviews() {
+  const sc = $('#score'), wall = $('#wall');
+  if (S.revOk === false) { sc.innerHTML = `<h3>Reviews</h3><p class="sub" style="color:var(--mute)">Could not load reviews right now.</p>`; wall.innerHTML = ''; return; }
+  if (S.revOk === null) return;
+  const R = S.reviews; const n = R.length;
+  const avg = n ? R.reduce((s, r) => s + r.stars, 0) / n : 0;
+  const dist = [5, 4, 3, 2, 1].map(s => [s, R.filter(r => r.stars === s).length]);
+  const tagc = {}; R.forEach(r => (r.tags || []).forEach(t => tagc[t] = (tagc[t] || 0) + 1));
+  const top = Object.entries(tagc).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  sc.innerHTML = `<div class="label">Tester score</div>
+    <div class="big" style="margin-top:8px"><b>${n ? avg.toFixed(1) : '-'}</b><span>${starsHTML(Math.round(avg))}<br>${n} review${n === 1 ? '' : 's'}</span></div>
+    <div class="dist">${dist.map(([s, c]) => `<div><span>${s}</span><i><u style="width:${n ? c / n * 100 : 0}%"></u></i><span>${c}</span></div>`).join('')}</div>
+    ${top.length ? `<div class="label" style="margin-bottom:8px">Testers love</div><div class="loves">${top.map(([t, c]) => `<span class="chip">${esc(t)} ${c}</span>`).join('')}</div>` : ''}
+    <button class="btn" data-act="review" style="width:100%"><img src="a/ic/star.png" alt="">${S.tester && R.some(r => r.username.toLowerCase() === S.tester.name.toLowerCase()) ? 'Update your review' : 'Write a review'}</button>`;
+  if (!n) { wall.innerHTML = `<div class="panel empty" style="break-inside:avoid">${stickerHTML('gold')}<b style="font-family:var(--fh);font-size:30px;font-weight:400;color:var(--text)">No reviews yet</b><p>First review gets bragging rights.</p></div>`; }
+  else wall.innerHTML = R.map(r => `<article class="rev">
+      <div class="rt">${starsHTML(r.stars)}<span class="mono" style="font-size:10px;opacity:.7">${esc(STAR_WORDS[r.stars])}</span></div>
+      ${r.loved ? `<div class="k">Loved</div><p>${esc(r.loved)}</p>` : ''}
+      ${r.wish ? `<div class="k">Wish</div><p>${esc(r.wish)}</p>` : ''}
+      ${(r.tags || []).length ? `<div class="tags">${r.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+      <div class="by"><b>${esc(r.username)}</b> · ${r.platform === 'both' ? 'Android + Desktop' : r.platform === 'android' ? 'Android' : 'Desktop'}${r.build && r.build !== 'unsure' ? ' · ' + esc(r.build === 'web' ? 'web' : r.build) : ''} · ${ago(r.updated_at || r.created_at)}</div>
+      ${r.team_reply ? `<div class="reply"><b>Gali team</b><br>${esc(r.team_reply)}</div>` : ''}
+    </article>`).join('');
+  bindActs(sc);
+}
+
+/* ================= loading ================= */
+async function loadBuilds() {
+  try { const b = await api('beta_builds?select=version,version_code,status,released_on,headline,notes,focus,created_at'); if (Array.isArray(b) && b.length) { S.builds = b; S.buildsLive = true; } } catch {}
+  renderDownload(); renderNotes(); renderQuest(); renderGuide();
+}
+async function loadBugs() {
+  try { S.bugs = await api(`beta_bugs?select=${BUG_COLS}&order=id.desc&limit=1000`) || []; S.bugsOk = true; } catch { S.bugsOk = false; }
+  renderBugs(); renderNotes(); renderPass();
+}
+async function loadReviews() {
+  try { S.reviews = await api(`beta_reviews?select=${REV_COLS}&order=updated_at.desc&limit=500`) || []; S.revOk = true; } catch { S.revOk = false; }
+  renderReviews(); renderPass();
+}
+function jumpTo(id) {
+  const i = S.bugs.findIndex(b => b.id === id); if (i < 0) return;
+  if (!S.bugs.filter(bugMatches).some(b => b.id === id)) { S.f = { status: 'all', plat: 'all', sort: S.f.sort, q: '' }; $('#fQ').value = ''; }
+  const rows = S.bugs.filter(bugMatches); const pos = rows.findIndex(b => b.id === id); if (pos >= S.shown) S.shown = pos + 1;
+  renderBugs();
+  const el = document.getElementById('bug-' + id); if (!el) return;
+  el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+
+/* ================= generic actions ================= */
+function bindActs(root = document) {
+  $$('[data-act]', root).forEach(b => { if (b._b) return; b._b = 1; b.addEventListener('click', () => b.dataset.act === 'report' ? openReport() : openReview()); });
+}
+document.addEventListener('click', e => {
+  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(+j.dataset.jump); }
+  const c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close();
+});
+$$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+
+/* nav highlight */
+const secs = ['start', 'download', 'notes', 'bugs', 'reviews'];
+const io = new IntersectionObserver(es => {
+  es.forEach(en => { if (en.isIntersecting) $$('[data-sec]').forEach(a => a.classList.toggle('on', a.dataset.sec === en.target.id)); });
+}, { rootMargin: '-45% 0px -50% 0px' });
+secs.forEach(s => io.observe(document.getElementById(s)));
+$$('.nav a, .dock a').forEach(a => a.addEventListener('click', () => SFX.tick()));
+
+/* ================= hero scene ================= */
+function scene() {
+  const cv = $('#scene'), g = cv.getContext('2d');
+  const hollow = Date.now() < HOLLOW_END.getTime();
+  const imgs = {};
+  const want = { fire: 'st/fire', bat: 'st/bat', mole: 'st/mole', palm: 'st/palm', hut: 'st/hut', lantern: 'st/lantern', barrel: 'st/barrel',
+    lighthouse: 'st/lighthouse', bird: 'st/bird', deadtree: 'st/deadtree', walk: 'st/m-blue-walk', dance: 'st/m-purple-dance1', cheer: 'st/m-orange-cheer',
+    swing: 'st/m-green-swing', firefly: 'st/firefly' };
+  let pending = Object.keys(want).length;
+  for (const [k, p] of Object.entries(want)) { const im = new Image(); im.onload = im.onerror = () => { if (--pending === 0) start(); }; im.src = 'a/' + p + '.png'; imgs[k] = im; }
+  let W = 0, H = 0, s = 3, stars = [], flies = [], bats = [], t0 = performance.now(), running = true, raf = 0, last = 0;
+  const walker = { x: 20, dir: 1 };
+  const mole = { x: 0, state: 'down', t: 0, next: 3000, bonked: 0 };
+  let bonkFx = [];
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    s = Math.max(2, Math.round(r.height / 165)); if (r.width < 520) s = Math.max(2, Math.round(r.height / 200));
+    W = Math.ceil(r.width / s); H = Math.ceil(r.height / s); cv.width = W; cv.height = H;
+    const rnd = mulberry(7);
+    stars = Array.from({ length: Math.floor(W * H / 70) }, () => ({ x: rnd() * W | 0, y: rnd() * H * .62 | 0, p: rnd() * 6.28, b: rnd() < .12 }));
+    flies = Array.from({ length: Math.max(6, W / 18 | 0) }, () => ({ x: rnd() * W, y: H * .5 + rnd() * H * .45, p: rnd() * 6.28, sp: .3 + rnd() * .5 }));
+    bats = hollow ? Array.from({ length: 3 }, (_, i) => ({ x: rnd() * W, y: 10 + rnd() * H * .35, v: .25 + rnd() * .2, ph: rnd() * 6, f: i })) : [];
+    mole.x = Math.round(W / 2 - 46); walker.x = Math.min(walker.x, W - 10);
+    if (reduced) draw(performance.now());
+  }
+  function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function frame(im, n, i, x, y, flip) { // anchor bottom-center
+    if (!im.complete || !im.naturalWidth) return;
+    const fw = im.naturalWidth / n, fh = im.naturalHeight; x = Math.round(x); y = Math.round(y);
+    if (flip) { g.save(); g.translate(x, 0); g.scale(-1, 1); g.drawImage(im, (i % n) * fw, 0, fw, fh, -fw / 2, y - fh, fw, fh); g.restore(); }
+    else g.drawImage(im, (i % n) * fw, 0, fw, fh, x - fw / 2, y - fh, fw, fh);
+  }
+  function draw(now) {
+    const t = (now - t0) / 1000, gy = H - 26, cx = Math.round(W / 2);
+    // sky bands
+    const bands = ['#120a1c', '#170d24', '#1c102b', '#221333', '#29173d', '#311b48', '#3a2054'];
+    const bh = Math.ceil((gy - 18) / bands.length);
+    bands.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * bh, W, bh + 1); if (i) { g.fillStyle = bands[i - 1]; for (let x = (i % 2); x < W; x += 2) g.fillRect(x, i * bh, 1, 1); } });
+    // stars
+    for (const st of stars) { const a = .35 + .65 * Math.abs(Math.sin(t * (st.b ? 1.6 : .7) + st.p)); g.fillStyle = `rgba(255,244,214,${a})`; g.fillRect(st.x, st.y, 1, 1); if (st.b && a > .85) { g.fillStyle = `rgba(255,244,214,${a * .4})`; g.fillRect(st.x - 1, st.y, 3, 1); g.fillRect(st.x, st.y - 1, 1, 3); } }
+    // moon
+    const narrow = W < 200; const mx = narrow ? W - 14 : Math.round(W * .82), my = narrow ? 12 : Math.round(H * .2), mr = narrow ? 7 : Math.max(8, Math.round(H * .06));
+    g.fillStyle = hollow ? 'rgba(255,150,60,.10)' : 'rgba(255,240,200,.08)'; circle(mx, my, mr + 6); circle(mx, my, mr + 3);
+    g.fillStyle = hollow ? '#ffb45e' : '#ffeec0'; circle(mx, my, mr);
+    g.fillStyle = hollow ? '#e8913f' : '#e9d7a3'; g.fillRect(mx - 3, my - 2, 3, 2); g.fillRect(mx + 2, my + 3, 2, 2); g.fillRect(mx - 1, my + 4, 2, 1);
+    // sea
+    const sy = gy - 16;
+    g.fillStyle = '#1d1640'; g.fillRect(0, sy, W, gy - sy + 2);
+    g.fillStyle = '#251c52'; for (let y = sy + 3; y < gy; y += 4) for (let x = ((y / 4 | 0) % 2) * 6 + Math.round(t * 4) % 12 - 12; x < W; x += 12) g.fillRect(x, y, 5, 1);
+    g.fillStyle = hollow ? 'rgba(255,170,80,.55)' : 'rgba(255,240,200,.45)';
+    for (let y = sy + 1, k = 0; y < gy; y += 2, k++) { const w = 6 - k * .5 + Math.sin(t * 2 + k) * 2; g.fillRect(mx - w / 2, y, Math.max(1, w), 1); }
+    // far islets + lighthouse
+    g.fillStyle = '#160f2c';
+    hump(W * .12, sy, 22, 5); hump(W * .7, sy, 16, 4); if (W > 200) hump(W * .93, sy, 18, 6);
+    if (W > 200) { frame(imgs.lighthouse, 1, 0, W * .93, sy - 3); const a = (Math.sin(t * 1.4) + 1) / 2; g.fillStyle = `rgba(255,230,140,${.15 + a * .25})`; g.beginPath(); g.moveTo(W * .93, sy - 30); g.lineTo(W * .93 - 40 - a * 30, sy - 36); g.lineTo(W * .93 - 40 - a * 30, sy - 26); g.fill(); }
+    // birds (non hollow)
+    if (!hollow) { const bx = (t * 9) % (W + 40) - 20; frame(imgs.bird, 2, (t * 4 | 0), bx, H * .3 + Math.sin(t) * 3); }
+    // ground
+    g.fillStyle = '#2b5e3e'; g.fillRect(0, gy, W, 3);
+    g.fillStyle = '#21492f'; g.fillRect(0, gy + 3, W, 3);
+    g.fillStyle = '#3b2622'; g.fillRect(0, gy + 6, W, H - gy);
+    g.fillStyle = '#4a302a'; for (let x = 0; x < W; x += 7) g.fillRect(x + ((x / 7 | 0) % 3), gy + 9 + ((x / 7 | 0) % 4) * 3, 2, 1);
+    g.fillStyle = '#3a7a4f'; for (let x = 0; x < W; x += 3) if ((x * 7) % 5 < 2) g.fillRect(x, gy - 1, 1, 1);
+    // props
+    if (W > 150) frame(imgs.palm, 3, (t * 1.5 | 0), cx + 62, gy + 1);
+    if (W > 220) frame(imgs.palm, 3, (t * 1.5 + 1 | 0), cx + 96, gy + 1);
+    frame(imgs.hut, 1, 0, cx - 62, gy + 1);
+    frame(imgs.barrel, 1, 0, cx - 48, gy + 1);
+    if (hollow) frame(imgs.deadtree, 1, 0, W > 260 ? cx - 100 : cx - 80, gy + 1);
+    frame(imgs.lantern, 1, 0, cx - 30, gy + 1); frame(imgs.lantern, 1, 0, cx + 36, gy + 1);
+    // glow
+    const fl = 1 + Math.sin(t * 9) * .06 + Math.sin(t * 23) * .04;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const rg = g.createRadialGradient(cx, gy - 4, 1, cx, gy - 4, 44 * fl);
+    rg.addColorStop(0, 'rgba(255,150,50,.38)'); rg.addColorStop(.5, 'rgba(255,110,40,.12)'); rg.addColorStop(1, 'rgba(255,90,30,0)');
+    g.fillStyle = rg; g.fillRect(cx - 50, gy - 54, 100, 70);
+    for (const lx of [cx - 30, cx + 36]) { const lg = g.createRadialGradient(lx, gy - 8, 0, lx, gy - 8, 12); lg.addColorStop(0, 'rgba(255,220,120,.35)'); lg.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = lg; g.fillRect(lx - 12, gy - 20, 24, 24); }
+    g.restore();
+    // campfire + smoke
+    frame(imgs.fire, 3, (t * 8 | 0), cx, gy + 1);
+    for (let i = 0; i < 4; i++) { const p = (t * .6 + i / 4) % 1; g.fillStyle = `rgba(190,170,210,${.35 * (1 - p)})`; g.fillRect(Math.round(cx + Math.sin(p * 6 + i) * 2), Math.round(gy - 10 - p * 22), 1, 1); }
+    // mole (the bug)
+    moleStep(now);
+    if (mole.state !== 'down') { g.fillStyle = '#2a1914'; g.fillRect(mole.x - 8, gy, 16, 2); const fi = mole.state === 'up' ? 4 : Math.min(4, mole.t / 70 | 0); frame(imgs.mole, 5, mole.state === 'hiding' ? 4 - Math.min(4, mole.t / 50 | 0) : fi, mole.x, gy + 3); }
+    else { g.fillStyle = '#2a1914'; g.fillRect(mole.x - 6, gy, 12, 2); }
+    // miners
+    frame(imgs.dance, 6, (t * 7.5 | 0), cx - 17, gy + 3);
+    const cheering = (t % 5) < 1.2;
+    frame(imgs.cheer, 4, cheering ? (t * 8 | 0) : 0, cx + 17, gy + 3, true);
+    if (W > 180) frame(imgs.swing, 6, (t * 9 | 0), cx + 46, gy + 3, true);
+    // walker
+    if (!reduced) { walker.x += walker.dir * .35 * (last ? Math.min(3, (now - last) / 16.7) : 1); if (walker.x > W - 8) walker.dir = -1; if (walker.x < 8) walker.dir = 1; }
+    frame(imgs.walk, 6, (t * 10 | 0), walker.x, gy + 4, walker.dir < 0);
+    // fireflies
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const f of flies) { const x = f.x + Math.sin(t * f.sp + f.p) * 10, y = f.y + Math.cos(t * f.sp * 1.3 + f.p) * 6; const a = .5 + .5 * Math.sin(t * 3 + f.p);
+      if (y > H - 2) continue; g.fillStyle = `rgba(160,255,140,${a * .25})`; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); g.fillStyle = `rgba(200,255,170,${a})`; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+    g.restore();
+    // bats
+    for (const b of bats) { if (!reduced) b.x += b.v; if (b.x > W + 12) { b.x = -12; } frame(imgs.bat, 4, (t * 10 + b.f | 0), b.x, b.y + Math.sin(t * 2 + b.ph) * 4); }
+    // bonk fx
+    bonkFx = bonkFx.filter(f => now - f.t < 900);
+    for (const f of bonkFx) { const p = (now - f.t) / 900; g.fillStyle = `rgba(255,207,74,${1 - p})`; const y = f.y - p * 16;
+      g.font = '8px Silk, monospace'; g.textAlign = 'center'; g.fillText(f.txt, f.x, y);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28; g.fillRect(Math.round(f.x + Math.cos(a) * p * 12), Math.round(f.y - 6 + Math.sin(a) * p * 10), 1, 1); } }
+    // vignette top for text legibility
+    const vg = g.createLinearGradient(0, 0, 0, H * .6); vg.addColorStop(0, 'rgba(18,10,28,.55)'); vg.addColorStop(1, 'rgba(18,10,28,0)'); g.fillStyle = vg; g.fillRect(0, 0, W, H * .6);
+    last = now;
+  }
+  function circle(x, y, r) { for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); g.fillRect(x - w, y + dy, w * 2 + 1, 1); } }
+  function hump(x, y, w, h) { for (let i = 0; i < h; i++) { const ww = Math.round(w * Math.sqrt(1 - (i / h) ** 2)); g.fillRect(Math.round(x - ww / 2), y - i - 1, ww, 1); } }
+  function moleStep(now) {
+    if (reduced) { mole.state = 'up'; return; }
+    mole.t = now - mole.since || 0;
+    if (mole.state === 'down' && now > mole.next) { mole.state = 'rising'; mole.since = now; }
+    else if (mole.state === 'rising' && mole.t > 350) { mole.state = 'up'; mole.since = now; }
+    else if (mole.state === 'up' && mole.t > 2600) { mole.state = 'hiding'; mole.since = now; }
+    else if (mole.state === 'hiding' && mole.t > 250) { mole.state = 'down'; mole.next = now + 2500 + Math.random() * 4000; }
+  }
+  cv.addEventListener('pointerdown', e => {
+    const r = cv.getBoundingClientRect(); const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s; const gy = H - 26;
+    if ((mole.state === 'up' || mole.state === 'rising') && Math.abs(x - mole.x) < 13 && y > gy - 22 && y < gy + 6) {
+      const n = store.get('bonks', 0) + 1; store.set('bonks', n);
+      bonkFx.push({ x: mole.x, y: gy - 16, t: performance.now(), txt: 'BONK' }); SFX.bonk();
+      mole.state = 'hiding'; mole.since = performance.now();
+      if (n === 1) toast('Bonk!', 'Wrong kind of bug. Report the real ones on the Bug board.', { sticker: 'bonk' });
+      else if (n % 10 === 0) toast(`${n} bonks`, 'You might be addicted. Good sign for a mining game.', { sticker: 'lfg' });
+      if (reduced) draw(performance.now());
+    } else { bonkFx.push({ x, y, t: performance.now(), txt: '' }); SFX.tick(); }
+  });
+  function loop(now) { raf = requestAnimationFrame(loop); if (!running) return; if (now - (loop.l || 0) < 32) return; loop.l = now; draw(now); }
+  function start() {
+    resize(); new ResizeObserver(() => resize()).observe(cv);
+    if (reduced) { draw(performance.now()); return; }
+    new IntersectionObserver(es => { running = es[0].isIntersecting && !document.hidden; }).observe(cv);
+    document.addEventListener('visibilitychange', () => { running = !document.hidden; });
+    raf = requestAnimationFrame(loop);
+  }
+}
+
+/* ================= certificate ================= */
+// Unlocks when every box in the test quest is ticked. Pixel art is drawn at 240 x 135
+// and scaled up; text is drawn at full size in the pixel fonts so it stays sharp.
+const CW = 240, CH = 135, CLOOP = 4;
+const cimg = {};
+['wordmark', 'logo-192'].forEach(n => { const im = new Image(); im.src = 'a/' + n + '.png'; cimg[n] = im; });
+function certImg(src) { if (!cimg[src]) { const im = new Image(); im.src = src; cimg[src] = im; } return cimg[src]; }
+const lowCv = document.createElement('canvas'); lowCv.width = CW; lowCv.height = CH;
+const lc = lowCv.getContext('2d'); lc.imageSmoothingEnabled = false;
+function certData() {
+  const t = S.tester || { name: 'Tester' };
+  return { name: t.name, level: t.found ? t.level : null, date: new Date(), serial: 'GB-' + String(hash(t.name) % 90000 + 10000), look: lookOf(t.name) };
+}
+function px(x, y, w, h, c) { lc.fillStyle = c; lc.fillRect(x, y, w, h); }
+function renderCert(c, t, Sc, D) {
+  const rnd = mulberryC(hash(D.name) || 7);
+  // ----- pixel layer -----
+  px(0, 0, CW, CH, '#1b1020');
+  px(3, 3, CW - 6, CH - 6, '#fff3dc');
+  for (let i = 0; i < 260; i++) { const x = 4 + (rnd() * (CW - 8)) | 0, y = 4 + (rnd() * (CH - 8)) | 0; px(x, y, 1, 1, rnd() < .5 ? '#f6e5c4' : '#fbeed6'); }
+  px(6, 6, CW - 12, 2, '#ffc83d'); px(6, CH - 8, CW - 12, 2, '#ffc83d'); px(6, 6, 2, CH - 12, '#ffc83d'); px(CW - 8, 6, 2, CH - 12, '#ffc83d');
+  px(6, 8, CW - 12, 1, '#c98f1e'); px(6, CH - 6, CW - 12, 1, '#c98f1e');
+  for (let x = 12; x < CW - 12; x += 4) { px(x, 11, 2, 1, '#d8c39c'); px(x, CH - 12, 2, 1, '#d8c39c'); }
+  for (let y = 13; y < CH - 13; y += 4) { px(11, y, 1, 2, '#d8c39c'); px(CW - 12, y, 1, 2, '#d8c39c'); }
+  // corner ore gems
+  for (const [gx, gy] of [[7, 7], [CW - 14, 7], [7, CH - 14], [CW - 14, CH - 14]]) {
+    px(gx + 2, gy, 3, 1, '#1b1020'); px(gx + 1, gy + 1, 5, 1, '#1b1020'); px(gx, gy + 2, 7, 2, '#1b1020'); px(gx + 1, gy + 4, 5, 1, '#1b1020'); px(gx + 2, gy + 5, 3, 1, '#1b1020'); px(gx + 3, gy + 6, 1, 1, '#1b1020');
+    px(gx + 2, gy + 1, 3, 1, '#9ff7ea'); px(gx + 1, gy + 2, 5, 2, '#5ef0d8'); px(gx + 2, gy + 4, 3, 1, '#2fb8a6'); px(gx + 2, gy + 2, 1, 1, '#ffffff');
+  }
+  // ground + miner (bottom left)
+  const gy = 118;
+  px(14, gy, 54, 2, '#4caf50'); px(14, gy + 2, 54, 3, '#6b4226'); px(16, gy + 5, 50, 1, '#5c381f');
+  for (let x = 16; x < 66; x += 5) px(x, gy - 1, 1, 1, '#4caf50');
+  const look = D.look, cheering = (t % CLOOP) > CLOOP - 1.4;
+  const pose = cheering ? 'cheer' : 'dance1', nfr = cheering ? 4 : 6;
+  const strip = certImg('a/st/m-' + look + '-' + pose + '.png');
+  if (strip.complete && strip.naturalWidth) { const f = Math.floor(t * (cheering ? 8 : 7.5)) % nfr; lc.drawImage(strip, f * 40, 0, 40, 40, 22, gy - 37, 40, 40); }
+  // little ore pile next to the miner
+  px(56, gy - 4, 8, 4, '#3a2a4a'); px(58, gy - 6, 4, 2, '#3a2a4a'); px(57, gy - 3, 2, 1, '#ffc83d'); px(61, gy - 5, 1, 1, '#ffc83d'); px(60, gy - 2, 2, 1, '#5ef0d8');
+  // seal (bottom right) with ribbons and a moving shine
+  const sx = 204, sy = 96, r = 17;
+  px(sx - 9, sy + 10, 6, 16, '#1b1020'); px(sx + 3, sy + 10, 6, 16, '#1b1020');
+  px(sx - 8, sy + 10, 4, 14, '#e0485a'); px(sx + 4, sy + 10, 4, 14, '#e0485a');
+  px(sx - 8, sy + 24, 1, 1, '#fff3dc'); px(sx - 5, sy + 24, 1, 1, '#fff3dc'); px(sx + 4, sy + 24, 1, 1, '#fff3dc'); px(sx + 7, sy + 24, 1, 1, '#fff3dc');
+  disc(sx, sy, r + 1, '#1b1020');
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; disc(Math.round(sx + Math.cos(a) * r), Math.round(sy + Math.sin(a) * r), 2, '#1b1020'); disc(Math.round(sx + Math.cos(a) * (r - 1)), Math.round(sy + Math.sin(a) * (r - 1)), 1, '#ffc83d'); }
+  disc(sx, sy, r, '#ffc83d'); disc(sx, sy, r - 3, '#c98f1e'); disc(sx, sy, r - 4, '#ffd76a');
+  const sh = ((t / CLOOP) * 2 % 1) * (r * 4) - r * 2;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { if (x * x + y * y > (r - 4) * (r - 4)) continue; const d = x + y - sh; if (d > -3 && d < 1) px(sx + x, sy + y, 1, 1, '#fff6c8'); }
+  // confetti
+  const cols = ['#5ef0d8', '#ffc83d', '#ff7ac8', '#a77bff', '#5ee27a'];
+  for (let i = 0; i < 26; i++) {
+    const r1 = mulberryC(i * 97 + 3); const x0 = 14 + r1() * (CW - 28), ph = r1() * (CH - 24), sw = r1() * 6.28, sp = (CH - 24) * (1 + i % 2) / CLOOP;
+    const y = 12 + ((ph + t * sp) % (CH - 24));
+    const x = x0 + Math.sin((t / CLOOP) * 6.283 * (1 + i % 2) + sw) * 3;
+    px(Math.round(x), Math.round(y), i % 3 ? 2 : 1, i % 3 ? 1 : 2, cols[i % cols.length]);
+  }
+  // sparkles
+  for (let i = 0; i < 6; i++) { const r2 = mulberryC(i * 31 + 11); const x = 20 + r2() * (CW - 40) | 0, y = 16 + r2() * 30 | 0, on = Math.sin(t * 3 + i * 1.7) > .6; if (on) { px(x, y - 1, 1, 3, '#ffc83d'); px(x - 1, y, 3, 1, '#ffc83d'); } }
+  // a row of ore gems that light up one by one
+  const G = 7, gw = 7, ggap = 4, gtot = G * gw + (G - 1) * ggap, gx0 = Math.round(CW / 2 - gtot / 2), gyy = 96;
+  for (let k = 0; k < G; k++) {
+    const x = gx0 + k * (gw + ggap), lit = (t % CLOOP) > k * .18;
+    const hi = lit ? '#9ff7ea' : '#e8dcc0', mid = lit ? '#5ef0d8' : '#d8c8a8', lo = lit ? '#2fb8a6' : '#c9b48e';
+    px(x + 2, gyy, 3, 1, '#1b1020'); px(x + 1, gyy + 1, 5, 1, '#1b1020'); px(x, gyy + 2, 7, 2, '#1b1020'); px(x + 1, gyy + 4, 5, 1, '#1b1020'); px(x + 2, gyy + 5, 3, 1, '#1b1020'); px(x + 3, gyy + 6, 1, 1, '#1b1020');
+    px(x + 2, gyy + 1, 3, 1, hi); px(x + 1, gyy + 2, 5, 2, mid); px(x + 2, gyy + 4, 3, 1, lo); if (lit) px(x + 2, gyy + 2, 1, 1, '#ffffff');
+  }
+  // signature scribble + line
+  px(104, 121, 50, 1, '#1b1020');
+  let lx = 106, ly = 117;
+  for (let i = 0; i < 44; i++) { const nx = 106 + i, ny = Math.round(117 + Math.sin(i * .55) * 2.4 - (i < 8 ? (8 - i) * .4 : 0)); px(nx, ny, 1, 1, '#3b2560'); if (Math.abs(ny - ly) > 1) px(nx, Math.min(ny, ly) + 1, 1, Math.abs(ny - ly) - 1, '#3b2560'); lx = nx; ly = ny; }
+
+  // ----- upscale -----
+  c.imageSmoothingEnabled = false;
+  c.drawImage(lowCv, 0, 0, CW * Sc, CH * Sc);
+  // ----- text -----
+  const u = Sc;
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  const wm = cimg.wordmark;
+  if (wm.complete && wm.naturalWidth) { const w = 54 * u, h = w * wm.naturalHeight / wm.naturalWidth; c.imageSmoothingEnabled = true; c.drawImage(wm, CW * u / 2 - w / 2, 13 * u, w, h); c.imageSmoothingEnabled = false; }
+  c.font = `${14 * u}px Jersey, monospace`; c.fillStyle = '#ffc83d'; c.fillText('CERTIFIED BETA TESTER', CW * u / 2 + 1 * u, 51 * u + 1 * u);
+  c.fillStyle = '#1b1020'; c.fillText('CERTIFIED BETA TESTER', CW * u / 2, 51 * u);
+  c.font = `${4.4 * u}px Pix, sans-serif`; c.fillStyle = '#6b5579'; c.fillText('This certifies that', CW * u / 2, 59 * u);
+  let fs = 22; c.font = `${fs * u}px Jersey, monospace`; while (c.measureText(D.name).width > 150 * u && fs > 10) { fs--; c.font = `${fs * u}px Jersey, monospace`; }
+  c.fillStyle = '#3b2560'; c.fillText(D.name, CW * u / 2, 76 * u);
+  const nw = Math.min(150 * u, c.measureText(D.name).width + 16 * u); c.fillStyle = '#ffc83d'; c.fillRect(CW * u / 2 - nw / 2, 78.5 * u, nw, 1.2 * u);
+  c.font = `${4.6 * u}px Pix, sans-serif`; c.fillStyle = '#2a1a36';
+  c.fillText('dug into the Gali beta, hunted bugs and helped', CW * u / 2, 86 * u);
+  c.fillText('make Gali better before launch.', CW * u / 2, 91.5 * u);
+  // corners
+  c.font = `${3.3 * u}px Silk, monospace`; c.textAlign = 'left'; c.fillStyle = '#8a6f5a';
+  c.fillText('GALI BETA CAMP', 17 * u, 19 * u);
+  if (D.level != null) { c.fillStyle = '#2f8f4a'; c.fillText('LV ' + D.level + ' MINER', 17 * u, 24 * u); }
+  c.textAlign = 'right'; c.fillStyle = '#8a6f5a'; c.fillText('NO. ' + D.serial, (CW - 17) * u, 19 * u);
+  c.fillText('SOLANA MAINNET', (CW - 17) * u, 24 * u);
+  // date + signature labels
+  c.textAlign = 'left'; c.font = `${3.2 * u}px Silk, monospace`; c.fillStyle = '#8a6f5a'; c.fillText('DATE', 72 * u, 112 * u);
+  c.font = `${5 * u}px Pix, sans-serif`; c.fillStyle = '#1b1020'; c.fillText(`${D.date.getDate()} ${MONTHS[D.date.getMonth()]} ${D.date.getFullYear()}`, 72 * u, 119 * u);
+  c.textAlign = 'center'; c.font = `${3.2 * u}px Silk, monospace`; c.fillStyle = '#8a6f5a'; c.fillText('THE GALI TEAM', 129 * u, 127 * u);
+  // seal text
+  c.font = `${4.2 * u}px Silk, monospace`; c.fillStyle = '#5a3a0a'; c.fillText('GALI', 204 * u, 95 * u); c.font = `${6 * u}px Jersey, monospace`; c.fillText('BETA', 204 * u, 102 * u);
+}
+function disc(cx, cy, r, col) { lc.fillStyle = col; for (let y = -r; y <= r; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); lc.fillRect(cx - w, cy + y, w * 2 + 1, 1); } }
+function mulberryC(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function certReady() {
+  const look = lookOf(S.tester ? S.tester.name : 'Tester');
+  const ims = [cimg.wordmark, certImg('a/st/m-' + look + '-dance1.png'), certImg('a/st/m-' + look + '-cheer.png')];
+  return Promise.all(ims.map(im => im.complete && im.naturalWidth ? 1 : new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })));
+}
+function certFrame(t, Sc, D) { const cv = document.createElement('canvas'); cv.width = CW * Sc; cv.height = CH * Sc; renderCert(cv.getContext('2d'), t, Sc, D); return cv; }
+
+let certRaf = 0, certT0 = 0;
+function openCert() {
+  needTester(async () => {
+    try { await document.fonts.ready; } catch {}
+    await certReady();
+    const D = certData(); const cv = $('#certCv'); const ctx = cv.getContext('2d');
+    cv.width = CW * 4; cv.height = CH * 4; certT0 = performance.now();
+    cancelAnimationFrame(certRaf);
+    const loop = now => { renderCert(ctx, reduced ? CLOOP - .2 : (now - certT0) / 1000, 4, certData()); if (!reduced && $('#dlgCert').open) certRaf = requestAnimationFrame(loop); };
+    $('#certNote').textContent = 'Saved as a 1200 x 675 PNG or a looping GIF. Post it and tag @Gali_Game.';
+    $('#dlgCert').showModal(); SFX.good(); certRaf = requestAnimationFrame(loop);
+    $('#certX').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(certText(D));
+  });
+}
+function certText(D) { return `I'm a Certified Gali Beta Tester. Digging, bug hunting and mining ORE on the island before launch. @Gali_Game https://gali.lol/beta`; }
+const certPng = () => certReady().then(() => new Promise(res => certFrame(CLOOP - .2, 5, certData()).toBlob(res, 'image/png')));
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const certName = ext => `gali-beta-tester-${(S.tester ? S.tester.name : 'tester').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'tester'}.${ext}`;
+async function certGif(scale, onP) {
+  await certReady();
+  const N = 40, delay = 10, D = certData(), w = CW * scale, h = CH * scale;
+  const raw = [];
+  for (let i = 0; i < N; i++) { raw.push(certFrame(i * CLOOP / N, scale, D).getContext('2d').getImageData(0, 0, w, h).data); if (i % 5 === 4) await new Promise(r => setTimeout(r, 0)); }
+  const counts = new Map();
+  for (const d of raw) for (let i = 0; i < d.length; i += 16) { const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; counts.set(k, (counts.get(k) || 0) + 1); }
+  const pal = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 256).map(e => e[0]);
+  const idx = new Map(pal.map((k, i) => [k, i]));
+  const near = k => { let v = idx.get(k); if (v !== undefined) return v; const r = k >> 16, g = (k >> 8) & 255, b = k & 255; let best = 0, bd = 1e9;
+    for (let i = 0; i < pal.length; i++) { const p = pal[i], dr = r - (p >> 16), dg = g - ((p >> 8) & 255), db = b - (p & 255), dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; best = i; } } idx.set(k, best); return best; };
+  const out = []; const b8 = v => out.push(v & 255), b16 = v => out.push(v & 255, (v >> 8) & 255);
+  for (const ch of 'GIF89a') b8(ch.charCodeAt(0));
+  b16(w); b16(h); b8(0xF7); b8(0); b8(0);
+  for (let i = 0; i < 256; i++) { const p = pal[i] || 0; b8(p >> 16); b8(p >> 8); b8(p); }
+  out.push(0x21, 0xFF, 0x0B); for (const ch of 'NETSCAPE2.0') b8(ch.charCodeAt(0)); out.push(0x03, 0x01, 0x00, 0x00, 0x00);
+  const line = new Uint8Array(w * h);
+  for (let fi = 0; fi < N; fi++) {
+    const d = raw[fi]; for (let i = 0, j = 0; i < line.length; i++, j += 4) line[i] = near((d[j] << 16) | (d[j + 1] << 8) | d[j + 2]);
+    out.push(0x21, 0xF9, 0x04, 0x00); b16(delay); out.push(0x00, 0x00); out.push(0x2C); b16(0); b16(0); b16(w); b16(h); b8(0);
+    lzwC(line, 8, out); onP && onP((fi + 1) / N); await new Promise(r => setTimeout(r, 0));
+  }
+  b8(0x3B); return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+}
+function lzwC(px, min, out) {
+  out.push(min); const clear = 1 << min, eoi = clear + 1; let size = min + 1, next = eoi + 1, table = new Map(); let cur = 0, bits = 0; const buf = [];
+  const emit = code => { cur |= code << bits; bits += size; while (bits >= 8) { buf.push(cur & 255); cur >>>= 8; bits -= 8; } };
+  emit(clear); let prev = px[0];
+  for (let i = 1; i < px.length; i++) { const k = px[i], key = (prev << 8) | k, hit = table.get(key); if (hit !== undefined) { prev = hit; continue; } emit(prev);
+    if (next === 4096) { emit(clear); next = eoi + 1; size = min + 1; table = new Map(); } else { if (next >= (1 << size)) size++; table.set(key, next++); } prev = k; }
+  emit(prev); emit(eoi); if (bits > 0) buf.push(cur & 255);
+  for (let i = 0; i < buf.length; i += 255) { const n = Math.min(255, buf.length - i); out.push(n); for (let j = 0; j < n; j++) out.push(buf[i + j]); }
+  out.push(0);
+}
+$('#certPng').addEventListener('click', async () => { const b = await certPng(); saveBlob(b, certName('png')); $('#certNote').textContent = 'PNG saved. 1200 x 675, ready for X.'; SFX.blip(); });
+$('#certGif').addEventListener('click', async () => {
+  const btn = $('#certGif'); if (btn.disabled) return; btn.disabled = true; const lbl = btn.lastChild;
+  try { const b = await certGif(3, p => { lbl.textContent = `Making GIF ${Math.round(p * 100)}%`; }); saveBlob(b, certName('gif')); $('#certNote').textContent = `GIF saved. ${Math.round(b.size / 1024)} KB, 720 x 405, loops forever.`; SFX.good(); }
+  catch (e) { $('#certNote').textContent = 'This browser could not make the GIF. Save the PNG instead.'; }
+  btn.disabled = false; lbl.textContent = 'Save GIF';
+});
+$('#certX').addEventListener('click', e => {
+  const D = certData(); const png = certPng();
+  const mobile = matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.share;
+  if (mobile) {
+    e.preventDefault();
+    png.then(b => { const f = new File([b], certName('png'), { type: 'image/png' });
+      if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: certText(D) }).catch(() => {});
+      else location.href = $('#certX').href; });
+    return;
+  }
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+        .then(() => { $('#certNote').textContent = 'Certificate copied. Paste it into your post on X before you send it.'; })
+        .catch(() => { png.then(b => saveBlob(b, certName('png'))); $('#certNote').textContent = 'Certificate saved. Attach the PNG to your post on X.'; });
+      return;
+    }
+  } catch (err) {}
+  png.then(b => saveBlob(b, certName('png'))); $('#certNote').textContent = 'Certificate saved. Attach the PNG to your post on X.';
+});
+
+$('#certOpen').addEventListener('click', openCert);
+
+/* ================= boot ================= */
+paintMe(); renderPass(); renderGuide(); renderDownload(); renderNotes(); renderQuest(); bindActs();
+scene();
+Promise.all([loadBuilds(), loadBugs(), loadReviews()]).then(() => {
+  const m = location.hash.match(/^#bug-(\d+)$/); if (m) setTimeout(() => jumpTo(+m[1]), 200);
+});
+window.addEventListener('hashchange', () => { const m = location.hash.match(/^#bug-(\d+)$/); if (m) jumpTo(+m[1]); });
+setInterval(() => { if (!document.hidden && !$('dialog[open]')) { loadBugs(); } }, 60000);
+})();
+</script>
+</body>
+</html>

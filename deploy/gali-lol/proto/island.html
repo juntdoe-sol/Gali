@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gali | Background prototype</title>
+<style>
+@font-face{font-family:"Jersey 15";src:url(jersey15.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Pixelify Sans";src:url(pixelify-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Pixelify Sans";src:url(pixelify-600.woff2) format("woff2");font-weight:600;font-display:swap}
+:root{--gold:#ffcf4a;--green:#14f195;--teal:#3ee6ff;--navy:#070d20;--ink:#eef3ff;--dim:#b9c4e4;--panel:rgba(7,13,32,.86)}
+*{box-sizing:border-box}
+html{background:var(--navy);color:var(--ink);font:400 17px/1.55 "Pixelify Sans",system-ui,sans-serif;scrollbar-color:#2a3a6a var(--navy)}
+body{margin:0;overflow-x:hidden}
+::selection{background:var(--gold);color:var(--navy)}
+#island{position:fixed;inset:0;image-rendering:pixelated;z-index:0}
+#labels{position:fixed;inset:0;pointer-events:none;z-index:1}
+.tag{position:absolute;left:0;top:0;font:600 13px "Pixelify Sans";color:var(--navy);background:var(--green);padding:1px 7px;white-space:nowrap}
+main{position:relative;z-index:2}
+.wrap{width:min(1120px,100% - 32px);margin-inline:auto}
+.hero{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:96px 0 64px;
+  background:linear-gradient(90deg,rgba(7,13,32,.82) 0,rgba(7,13,32,.5) 38%,transparent 60%)}
+.hero .wrap{display:grid;gap:22px;justify-items:start}
+.logo{width:min(440px,78vw);height:auto;image-rendering:pixelated}
+h1,h2{font-family:"Jersey 15",sans-serif;font-weight:400;line-height:1;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.2rem,4.6vw,3.6rem);max-width:13ch}
+h2{font-size:clamp(2rem,4vw,3rem)}
+p{margin:0;color:var(--dim);max-width:52ch}
+form{display:flex;flex-wrap:wrap;gap:10px;width:min(560px,100%)}
+input{flex:1 1 180px;min-width:0;font:inherit;color:var(--ink);background:rgba(4,8,22,.92);border:2px solid #2a3a6a;padding:11px 12px}
+input::placeholder{color:#8794bd}
+input:focus-visible,button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button{font:600 17px "Pixelify Sans";color:var(--navy);background:var(--gold);border:0;padding:12px 20px;cursor:pointer;
+  box-shadow:inset 0 -4px 0 #c98a1a;transition:transform .12s steps(2)}
+button:hover{transform:translateY(-2px)}
+button:active{transform:translateY(2px);box-shadow:inset 0 -1px 0 #c98a1a}
+.note{font-size:14px;color:#8fa0cf}
+section.band{padding:22vh 0}
+.panel{background:var(--panel);border:2px solid #1d2b55;padding:28px;max-width:560px;display:grid;gap:12px}
+.band:nth-of-type(odd) .panel{margin-left:auto}
+ul{margin:0;padding-left:1.1em;color:var(--dim)}
+li{margin:.2em 0}
+@media (max-width:700px){
+  .hero{background:linear-gradient(180deg,rgba(7,13,32,.88) 0,rgba(7,13,32,.7) 45%,transparent 72%);justify-content:flex-start;padding-top:72px}
+  section.band{padding:40vh 0 30vh}
+  .panel{padding:20px}
+}
+</style>
+</head>
+<body>
+<canvas id="island" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <img class="logo" src="logo.png" alt="Gali" width="825" height="365">
+      <h1>Something is buried under the island.</h1>
+      <p>Gali is an open-world crypto mining game on Solana. Closed beta is running now. Join the waitlist and get in first.</p>
+      <form id="join">
+        <input name="email" type="email" placeholder="you@example.com" aria-label="Email" required>
+        <input name="x" placeholder="@yourhandle" aria-label="X handle">
+        <button type="submit">Claim my spot</button>
+      </form>
+      <p class="note">Prototype: nothing is sent. Press the button to watch your miner walk onto a spot.</p>
+    </div>
+  </section>
+  <section class="band"><div class="wrap"><div class="panel">
+    <h2>What is Gali?</h2>
+    <p>Every round, miners pick spots on Ore Island. When the round ends, one spot hits. Everyone standing on it splits the ORE and SOL.</p>
+  </div></div></section>
+  <section class="band"><div class="wrap"><div class="panel">
+    <h2>How to earn</h2>
+    <ul><li>Mine ORE and SOL when your spot hits.</li><li>Chase the motherlode.</li><li>Put your miner on autopilot while you sleep.</li><li>Mine with your clan and split ORE every week.</li></ul>
+  </div></div></section>
+  <section class="band"><div class="wrap"><div class="panel">
+    <h2>The crew</h2>
+    <p>Juntdoe, SMS, Josh and Rax. Four miners building Gali.</p>
+  </div></div></section>
+</main>
+<script src="island-bg.js"></script>
+<script>
+document.getElementById('join').addEventListener('submit', e => {
+  e.preventDefault();
+  const x = e.target.x.value.trim().replace(/^@?/, '@');
+  window.galiClaim && window.galiClaim(x.length > 1 ? x : '@you');
+});
+</script>
+</body>
+</html>
