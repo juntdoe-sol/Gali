@@ -16,7 +16,7 @@ const SESSION_MS = 12 * 3600_000;
 const WALLET_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TASK_STATUS = ['todo', 'doing', 'done'];
 const PRIORITY = ['low', 'normal', 'high'];
-const BUG_STATUS = ['new', 'confirmed', 'fixing', 'fixed', 'wontfix', 'duplicate', 'cantrepro'];
+const BUG_STATUS = ['new', 'confirmed', 'fixing', 'fixed', 'wontfix', 'duplicate', 'cantrepro', 'notabug'];
 const ROLES = ['owner', 'admin', 'moderator', 'member'];
 const ANN_KIND = ['info', 'event', 'warn', 'maintenance'];
 const STAGES = ['idea', 'talking', 'proposal', 'deal', 'live', 'passed'];
@@ -43,6 +43,12 @@ const CAPS: Record<string, string[]> = {
   member: ['inbox'],
 };
 const can = (role: string, cap: string) => (CAPS[role] ?? []).includes(cap);
+/** Bug check fixes only the owner may ship: money/auth functions, any deleted line, a RISK flag, or no (or a cut) diff. */
+const OWNER_FNS = ['team', 'play', 'clan-pool', 'autopilot', 'nft'];
+const shipNeedsOwner = (f: { files?: string[] | null; diff?: string | null; summary?: string | null }) =>
+  (f.files ?? []).some((p) => OWNER_FNS.includes(String(p).split('/')[2] ?? '') && String(p).startsWith('supabase/functions/')) ||
+  !f.diff || f.diff.split('\n').some((l) => l.startsWith('-') && !/^--- (a\/|\/dev\/null)/.test(l)) ||
+  f.diff.includes('\n... diff cut at 200 KB') || String(f.summary ?? '').startsWith('CHECK BEFORE SHIP');
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -77,11 +83,15 @@ const isoOrNull = (v: unknown) => { if (!v) return null; const d = new Date(Stri
 /* ---------- revenue wallet history from chain ---------- */
 /** One Solana RPC call. Gives up after 6 s, and a node's HTML error page becomes a plain error (never the RPC URL). */
 async function rpcCall(method: string, params: unknown[]) {
-  const r = await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6000) });
-  const j = await r.json().catch(() => null);
-  if (!j) throw new Error(`RPC ${method} failed (HTTP ${r.status})`);
-  if (j.error) throw new Error(j.error.message);
-  return j.result;
+  // a busy RPC answers 429 with a non-JSON body: back off (0.5, 1, 2 s) and try again instead of failing on the parse
+  for (let i = 0; ; i++) {
+    const r = await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6000) });
+    if (r.status === 429 && i < 3) { await r.body?.cancel(); await new Promise((res) => setTimeout(res, 500 * 2 ** i)); continue; }
+    const j = await r.json().catch(() => null);
+    if (!j) throw new Error(`RPC ${method} failed (HTTP ${r.status})`);
+    if (j.error) throw new Error(j.error.message);
+    return j.result;
+  }
 }
 type Parsed = { sig: string; at: string; slot: number; sol: number; ore: number; skr: number; source: string; failed: boolean };
 function parseTx(sig: string, tx: any): Parsed | null {
@@ -308,6 +318,21 @@ Deno.serve(async (req) => {
     const body = await req.json();
     action = String(body.action ?? '');
 
+    // Hourly from pg_cron (job gali-revenue-sync): pull new fees from the revenue wallet and cache today's prices, so
+    // income stays current without anyone opening Money (the AE LABS monitor reads it through money_machine_income).
+    if (action === 'cron-sync') {
+      const secret = Deno.env.get('CRON_SECRET');
+      if (!secret || req.headers.get('x-cron-secret') !== secret) return reply(401, { error: 'not allowed' });
+      let added = 0, more = true, error: unknown = null;
+      for (let k = 0; k < 10 && more; k++) {
+        try { const r = await syncRevenue(); added += r.added; more = r.more; if (r.error) { error = r.error; break; } }
+        catch (e) { error = scrub(e); break; }
+      }
+      const today = dayOf(new Date().toISOString());
+      await pricesFor(addDay(today, -7), today).catch((e) => console.error('cron prices', e));
+      return reply(error ? 500 : 200, { added, more, error });
+    }
+
     if (action === 'login') {
       const wallet = String(body.wallet ?? '');
       const ts = Number(body.ts);
@@ -441,7 +466,7 @@ Deno.serve(async (req) => {
         if (!WALLET_RE.test(wallet)) return reply(400, { error: 'That is not a Solana wallet address.' });
         const name = clean(body.name, 40) || null;
         const { error } = await db.from('team_members').insert({ wallet, name, role: 'member', added_by: me.wallet });
-        if (error) return reply(400, { error: error.code === '23505' ? 'That wallet is already on the team.' : error.message });
+        if (error) { if (error.code !== '23505') console.error('team member-add', scrub(error)); return reply(400, { error: error.code === '23505' ? 'That wallet is already on the team.' : 'Could not add that member.' }); }
         if (body.tv) await db.from('gali_tv_admins').upsert({ wallet });
         await log(me.wallet, 'member', `${who} added ${name || short(wallet)} to the team`, `member:${wallet}`);
         return reply(200, { ok: true });
@@ -567,11 +592,17 @@ Deno.serve(async (req) => {
         if (!Number.isInteger(id)) return reply(400, { error: 'Bad bug id.' });
         const patch: Record<string, unknown> = {};
         if ('status' in body) { if (!BUG_STATUS.includes(body.status)) return reply(400, { error: 'Bad status.' }); patch.status = body.status; }
-        if ('team_note' in body) patch.team_note = clean(body.team_note, 600) || null;
+        if ('team_note' in body) {
+          // the auto-fix agent reads team_note as team context, so only release roles may change it
+          const tn = clean(body.team_note, 600) || null;
+          const { data: cur, error: ce } = await db.from('beta_bugs').select('team_note').eq('id', id).maybeSingle();
+          if (ce) throw ce;
+          if ((cur?.team_note ?? null) !== tn) { const no = need('release'); if (no) return no; patch.team_note = tn; }
+        }
         if ('fixed_in' in body) patch.fixed_in = clean(body.fixed_in, 20) || null;
         const { data, error } = await db.from('beta_bugs').update(patch).eq('id', id).select('id,title,status,fixed_in').single();
         if (error) throw error;
-        const label: Record<string, string> = { new: 'New', confirmed: 'Seen', fixing: 'Fixing', fixed: 'Fixed', wontfix: "Won't fix", duplicate: 'Dupe', cantrepro: "Can't repro" };
+        const label: Record<string, string> = { new: 'New', confirmed: 'Seen', fixing: 'Fixing', fixed: 'Fixed', wontfix: "Won't fix", duplicate: 'Dupe', cantrepro: "Can't repro", notabug: 'Not a bug' };
         await log(me.wallet, 'bug', `${who} marked bug #${data.id} "${data.title}" as ${label[data.status]}${data.fixed_in ? ` (fixed in ${data.fixed_in})` : ''}`, `bug:${data.id}`);
         return reply(200, { bug: data });
       }
@@ -761,6 +792,46 @@ Deno.serve(async (req) => {
       }
 
       // ---------- daily bug check (written by the scheduled check into tv_reports) ----------
+      // the partner page (admin.gali.lol/ORE): updates, meeting minutes and the plan shared with a partner team.
+      // Owner and admins write; the partner reads them through the partner function with its passcode.
+      case 'partnerpage-posts': {
+        const no = need('release');
+        if (no) return no;
+        const partner = clean(body.partner, 30).toLowerCase() || 'ore';
+        const { data, error } = await db.from('partner_posts').select('id, kind, title, body, happened_on, posted_by, posted_at, updated_at').eq('partner', partner).order('happened_on', { ascending: false }).order('id', { ascending: false }).limit(200);
+        if (error) throw error;
+        return reply(200, { posts: data });
+      }
+      case 'partnerpage-save': {
+        const no = need('release');
+        if (no) return no;
+        const partner = clean(body.partner, 30).toLowerCase() || 'ore';
+        const kind = String(body.kind ?? '');
+        if (!['update', 'minutes', 'plan'].includes(kind)) return reply(400, { error: 'Pick update, minutes or plan.' });
+        const title = clean(body.title, 160);
+        if (title.length < 2) return reply(400, { error: 'Add a title.' });
+        const text = String(body.body ?? '').replace(/\r\n/g, '\n').trim().slice(0, 60000);
+        if (!text) return reply(400, { error: 'Write something first.' });
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.happened_on ?? '')) ? String(body.happened_on) : new Date().toISOString().slice(0, 10);
+        const row = { partner, kind, title, body: text, happened_on: day, posted_by: who, updated_at: new Date().toISOString() };
+        const id = Number(body.id);
+        const q = Number.isInteger(id) && id > 0
+          ? db.from('partner_posts').update(row).eq('id', id).eq('partner', partner).select('id').single()
+          : db.from('partner_posts').insert(row).select('id').single();
+        const { data, error } = await q;
+        if (error) throw error;
+        return reply(200, { ok: true, id: data.id });
+      }
+      case 'partnerpage-delete': {
+        const no = need('release');
+        if (no) return no;
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) return reply(400, { error: 'Which post?' });
+        const { error } = await db.from('partner_posts').delete().eq('id', id);
+        if (error) throw error;
+        return reply(200, { ok: true });
+      }
+
       case 'bug-reports': { // every team member can see it
         const days = Math.min(Math.max(Number(body.days ?? 14) || 14, 1), 60);
         const { data, error } = await db.from('tv_reports')
@@ -770,15 +841,17 @@ Deno.serve(async (req) => {
         if (error) throw error;
         // fixes the team queued from Bug check (bugcheck_fixes), for these reports
         const ids = (data || []).map((r) => r.id);
-        const fx = ids.length ? await db.from('bugcheck_fixes').select('id,report_id,idx,status,summary,files,requested_by,requested_at,done_at,ship_by,shipped_at').in('report_id', ids) : { data: [], error: null };
+        const fx = ids.length ? await db.from('bugcheck_fixes').select('id,report_id,idx,status,summary,files,diff,requested_by,requested_at,done_at,ship_by,shipped_at').in('report_id', ids) : { data: [], error: null };
         if (fx.error) throw fx.error;
-        return reply(200, { rows: data, fixes: fx.data });
+        // the real diff only where someone may still ship it (it can be up to 200 KB)
+        const fixes = (fx.data || []).map((f) => ({ ...f, diff: ['ready', 'shipping'].includes(f.status) ? f.diff : null, ownerOnly: shipNeedsOwner(f) }));
+        return reply(200, { rows: data, fixes });
       }
       // ---------- Bug check fixes: queue findings for the bug-fix worker, then ship what it prepared ----------
       case 'bugcheck-fix': {
         const no = need('release'); if (no) return no;
         const reportId = Number(body.report);
-        const idxs = (Array.isArray(body.idx) ? body.idx : [body.idx]).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 50);
+        const idxs = (Array.isArray(body.idx) ? body.idx : [body.idx]).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0).slice(0, 50);
         if (!Number.isInteger(reportId) || !idxs.length) return reply(400, { error: 'Pick a finding to fix.' });
         const { data: rep, error: re } = await db.from('tv_reports').select('id,details').eq('id', reportId).maybeSingle();
         if (re) throw re;
@@ -786,8 +859,8 @@ Deno.serve(async (req) => {
         if (!findings) return reply(400, { error: 'That report has no findings.' });
         const { data: have, error: he } = await db.from('bugcheck_fixes').select('id,idx,status').eq('report_id', reportId).in('idx', idxs);
         if (he) throw he;
-        const busy = new Set((have || []).filter((h) => !['failed', 'cancelled'].includes(h.status)).map((h) => h.idx));
-        const rows = idxs.filter((i) => findings[i] && ['new', 'open'].includes(findings[i].status) && !busy.has(i)).map((i) => ({
+        const busy = new Set((have || []).filter((h) => !['failed', 'nofix', 'cancelled'].includes(h.status)).map((h) => h.idx));
+        const rows = idxs.filter((i: number) => findings[i] && ['new', 'open'].includes(findings[i].status) && !busy.has(i)).map((i: number) => ({
           report_id: reportId, idx: i, status: 'queued', requested_by: me.wallet, requested_at: new Date().toISOString(),
           finding: { text: String(findings[i].text || '').slice(0, 2000), severity: findings[i].severity || null, area: findings[i].area || null, remark: findings[i].remark || null },
           started_at: null, done_at: null, summary: null, files: null, hashes: null, ship_by: null, ship_at: null, shipped_at: null,
@@ -801,6 +874,10 @@ Deno.serve(async (req) => {
       case 'bugcheck-ship': {
         const no = need('release'); if (no) return no;
         const id = Number(body.id);
+        const { data: fix, error: fe } = await db.from('bugcheck_fixes').select('status,files,diff,summary').eq('id', id).maybeSingle();
+        if (fe) throw fe;
+        if (!fix || fix.status !== 'ready') return reply(400, { error: 'Only a prepared fix can be shipped.' });
+        if (shipNeedsOwner(fix) && !owner) return reply(403, { error: 'This fix touches money or sign-in code, deletes lines or was flagged by the safety check. Only the owner can ship it.' });
         const { data, error } = await db.from('bugcheck_fixes').update({ status: 'shipping', ship_by: me.wallet, ship_at: new Date().toISOString(), started_at: null })
           .eq('id', id).eq('status', 'ready').select('id,report_id,finding').maybeSingle();
         if (error) throw error;
@@ -812,9 +889,30 @@ Deno.serve(async (req) => {
         const no = need('release'); if (no) return no;
         const id = Number(body.id);
         const { data, error } = await db.from('bugcheck_fixes').update({ status: 'cancelled', done_at: new Date().toISOString() })
-          .eq('id', id).in('status', ['queued', 'ready', 'failed']).select('id').maybeSingle();
+          .eq('id', id).in('status', ['queued', 'ready', 'failed', 'nofix']).select('id').maybeSingle();
         if (error) throw error;
         if (!data) return reply(400, { error: 'A fix that is running cannot be cancelled.' });
+        return reply(200, { ok: true });
+      }
+
+      // a person closes an open finding (not a code bug, or handled by hand); the daily check skips closed ones
+      case 'bugcheck-close': {
+        const no = need('release'); if (no) return no;
+        const reportId = Number(body.report), idx = Number(body.idx);
+        if (!Number.isInteger(reportId) || !Number.isInteger(idx) || idx < 0) return reply(400, { error: 'Pick a finding to close.' });
+        const { data: fx, error: xe } = await db.from('bugcheck_fixes').select('status').eq('report_id', reportId).eq('idx', idx).maybeSingle();
+        if (xe) throw xe;
+        if (fx && ['queued', 'fixing', 'ready', 'shipping'].includes(fx.status)) return reply(400, { error: 'Cancel or ship the fix for this finding first.' });
+        const { data: rep, error: re } = await db.from('tv_reports').select('id,details').eq('id', reportId).maybeSingle();
+        if (re) throw re;
+        const findings = Array.isArray(rep?.details?.findings) ? rep.details.findings : null;
+        const f = findings?.[idx];
+        if (!f || typeof f !== 'object' || !['new', 'open'].includes(f.status)) return reply(400, { error: 'That finding is already fixed or closed.' });
+        const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+        findings[idx] = { ...f, status: 'closed', remark: `${day}: closed by ${who}.` };
+        const { error } = await db.from('tv_reports').update({ details: { ...rep.details, findings } }).eq('id', reportId);
+        if (error) throw error;
+        await log(me.wallet, 'bug', `${who} closed a bug check finding: ${String(f.text || '').slice(0, 80)}`, `bugcheck:${reportId}`);
         return reply(200, { ok: true });
       }
 
@@ -903,7 +1001,8 @@ Deno.serve(async (req) => {
       case 'fee-status': { // the Overview's "needs a top-up" check: one balance read
         const no = need('money'); if (no) return no;
         if (!RPC_URL) return reply(503, { error: 'RPC_URL is not set on the team function.' });
-        const fee = (await rpcCall('getBalance', [FEE_WALLET, { commitment: 'confirmed' }]))?.value ?? null;
+        // a busy RPC (429) must not turn this check into a 500; the page just shows no balance
+        const fee = (await rpcCall('getBalance', [FEE_WALLET, { commitment: 'confirmed' }]).catch(() => null))?.value ?? null;
         return reply(200, { fee, min: FEE_LOW_LAMPORTS, low: fee !== null && fee < FEE_LOW_LAMPORTS });
       }
       case 'fee-topup': { // record a transfer to the fee wallet, after checking it on chain
@@ -1226,7 +1325,7 @@ Deno.serve(async (req) => {
         const report = String(body.report ?? '').trim().slice(0, 4000);
         if (report.length < 40) return reply(400, { error: 'Add your latest weekly report as a co-founder (what you shipped, what is next) before asking to withdraw.' });
         const { data, error } = await db.rpc('team_withdraw_request', { p_wallet: me.wallet, p_token: token, p_amount: amount, p_to: to, p_note: clean(body.note, 300) || null, p_report: report });
-        if (error) return reply(400, { error: error.message });
+        if (error) { console.error('team withdraw-request', scrub(error)); return reply(400, { error: error.code === 'P0001' ? error.message : 'Could not save the withdrawal request.' }); } // P0001: our own raise text
         await log(me.wallet, 'money', `${who} asked to withdraw ${amount} ${token}`, `withdraw:${(data as any).id}`);
         return reply(200, { withdrawal: data });
       }
@@ -1285,7 +1384,7 @@ Deno.serve(async (req) => {
         for (const r of [rev, funds, spends, wds, ledger]) if (r.error) throw r.error;
         const nm = (w: string) => { const m = (members.data ?? []).find((x) => x.wallet === w); return m?.name || short(w); };
         const px = await pricesFor(from, to);
-        type Row = { date: string; kind: 'income' | 'expense'; source: string; category: string; description: string; amount: number; currency: string; usd: number | null; myr: number | null; ref: string | null; ledger_id?: number; paid_by?: string };
+        type Row = { date: string; at?: string | null; whole_day?: boolean; kind: 'income' | 'expense'; source: string; category: string; description: string; amount: number; currency: string; usd: number | null; myr: number | null; ref: string | null; ledger_id?: number; paid_by?: string };
         const rows: Row[] = [];
         const value = (date: string, amount: number, cur: string, fallbackUsd: number | null = null) => {
           const usd = cur === 'USD' || cur === 'USDC' ? amount : cur === 'SOL' && px.SOL[date] ? amount * px.SOL[date] : cur === 'MYR' && px.MYR[date] ? amount / px.MYR[date] : fallbackUsd;
@@ -1296,20 +1395,20 @@ Deno.serve(async (req) => {
         for (const r of (rev.data ?? []) as any[]) {
           for (const [t, v] of [['SOL', Number(r.sol)], ['ORE', Number(r.ore)], ['SKR', Number(r.skr)]] as [string, number][]) {
             if (!(v > 0)) continue;
-            rows.push({ date: r.day, kind: 'income', source: 'Revenue wallet', category: SRC[r.source] ?? r.source, description: `${SRC[r.source] ?? r.source} for the day`, amount: v, currency: t, ...value(r.day, v, t), ref: null });
+            rows.push({ date: r.day, whole_day: true, kind: 'income', source: 'Revenue wallet', category: SRC[r.source] ?? r.source, description: `${SRC[r.source] ?? r.source} for the day`, amount: v, currency: t, ...value(r.day, v, t), ref: null });
           }
         }
         for (const f of funds.data ?? []) rows.push({ date: f.received_on, kind: 'income', source: 'Fund wallet', category: 'Prize / grant / investment', description: `${f.name}${f.source ? ` (${f.source})` : ''}`, amount: Number(f.amount), currency: f.currency, ...value(f.received_on, Number(f.amount), f.currency), ref: f.tx_sig ? `tx:${f.tx_sig}` : f.link });
         for (const sp of spends.data ?? []) {
           const d = dayOf(sp.paid_at); if (d < from || d > to) continue;
-          rows.push({ date: d, kind: 'expense', source: 'Fund wallet', category: sp.category, description: `${sp.purpose} (to ${short(sp.to_wallet)})`, amount: Number(sp.token_amount), currency: sp.token, ...value(d, Number(sp.token_amount), sp.token, Number(sp.amount_usd)), ref: sp.tx_sig ? `tx:${sp.tx_sig}` : sp.link });
+          rows.push({ date: d, at: sp.paid_at, kind: 'expense', source: 'Fund wallet', category: sp.category, description: `${sp.purpose} (to ${short(sp.to_wallet)})`, amount: Number(sp.token_amount), currency: sp.token, ...value(d, Number(sp.token_amount), sp.token, Number(sp.amount_usd)), ref: sp.tx_sig ? `tx:${sp.tx_sig}` : sp.link });
         }
         for (const w of wds.data ?? []) {
           const d = dayOf(w.paid_at); if (d < from || d > to) continue;
-          rows.push({ date: d, kind: 'expense', source: 'Revenue wallet', category: 'Founder payout', description: `Revenue share paid to ${nm(w.wallet)}`, amount: Number(w.amount), currency: w.token, ...value(d, Number(w.amount), w.token), ref: w.tx_sig ? `tx:${w.tx_sig}` : null });
+          rows.push({ date: d, at: w.paid_at, kind: 'expense', source: 'Revenue wallet', category: 'Founder payout', description: `Revenue share paid to ${nm(w.wallet)}`, amount: Number(w.amount), currency: w.token, ...value(d, Number(w.amount), w.token), ref: w.tx_sig ? `tx:${w.tx_sig}` : null });
         }
         for (const l of ledger.data ?? []) rows.push({ date: l.on_date, kind: l.kind, source: l.paid_by === 'company' ? 'Off chain (company)' : `Off chain (paid by ${nm(l.paid_by)})`, category: l.category, description: l.description, amount: Number(l.amount), currency: l.currency, ...value(l.on_date, Number(l.amount), l.currency), ref: l.receipt, ledger_id: l.id, paid_by: l.paid_by });
-        rows.sort((a, b) => (a.date === b.date ? a.kind.localeCompare(b.kind) : b.date.localeCompare(a.date)));
+        rows.sort((a, b) => (a.date === b.date ? (b.at ?? '').localeCompare(a.at ?? '') || a.kind.localeCompare(b.kind) : b.date.localeCompare(a.date)));
         return reply(200, { from, to, rows, ledger: ledger.data ?? [] });
       }
       case 'ledger-save': {
@@ -1466,7 +1565,7 @@ Deno.serve(async (req) => {
         const problem = (await checkPayout(sig, sp.to_wallet, sp.token, Number(sp.token_amount))) ?? (RPC_URL && !(await fromFund(sig, sp.token)) ? 'That transaction did not send from the fund wallet.' : null);
         if (problem && !body.force) return reply(400, { error: problem, canForce: true });
         const { error } = await db.from('team_fund_spends').update({ status: 'paid', tx_sig: sig, paid_at: new Date().toISOString(), paid_by: me.wallet }).eq('id', sp.id).eq('status', 'approved');
-        if (error) return reply(400, { error: error.code === '23505' ? 'That transaction is already used for another spend.' : error.message });
+        if (error) { if (error.code !== '23505') console.error('team spend', scrub(error)); return reply(400, { error: error.code === '23505' ? 'That transaction is already used for another spend.' : 'Could not save the spend.' }); }
         await log(me.wallet, 'money', `${who} paid a fund spend of $${sp.amount_usd} (${sp.token_amount} ${sp.token})`, `spend:${sp.id}`);
         return reply(200, { ok: true });
       }
@@ -1557,7 +1656,9 @@ Deno.serve(async (req) => {
         const said = count(chat.data, 'wallet'), bugN = count(bugs.data, 'wallet'), revN = count(reviews.data, 'wallet');
         const mutedSet = new Set((muted.data ?? []).map((m) => m.wallet));
         const team = new Set(((await db.from('team_members').select('wallet')).data ?? []).map((m) => m.wallet));
-        const players = (miners.data ?? []).map((m) => ({
+        // house bots (gali_bots) never show as players
+        const bots = new Set(((await db.from('gali_bots').select('wallet')).data ?? []).map((b) => b.wallet));
+        const players = (miners.data ?? []).filter((m) => !bots.has(m.wallet)).map((m) => ({
           ...m,
           ore: latest[m.wallet] ? Number(latest[m.wallet].ore_close) : null,
           pts7: week[m.wallet] ?? 0,
@@ -1646,12 +1747,77 @@ Deno.serve(async (req) => {
         return reply(200, { ok: true });
       }
 
+      // ---------- Milestone table on the home page (migrations/20261209150000_team_milestone.sql), every member ----------
+      case 'milestone': {
+        const { data, error } = await db.rpc('team_milestone');
+        if (error) throw error;
+        return reply(200, { m: data });
+      }
+
+      // ---------- Owed to players (sql/owed-to-players.sql): free mints, card packs, cup prizes ----------
+      case 'owed-get': {
+        const stop = need('revenue'); if (stop) return stop;
+        const { data, error } = await db.rpc('team_owed');
+        if (error) throw error;
+        return reply(200, { rows: data ?? [] });
+      }
+      case 'owed-sent': {
+        const stop = need('revenue'); if (stop) return stop;
+        const source = clean(body.source, 10), ref = clean(body.ref, 120);
+        if (!['cert', 'card', 'cup'].includes(source) || !ref) return reply(400, { error: 'Pick a row.' });
+        if (body.sent) {
+          const { error } = await db.from('owed_sent').upsert({ source, ref, sent_by: me.wallet }, { onConflict: 'source,ref', ignoreDuplicates: true });
+          if (error) throw error;
+        } else {
+          const { error } = await db.from('owed_sent').delete().eq('source', source).eq('ref', ref);
+          if (error) throw error;
+        }
+        await log(me.wallet, 'owed', `${who} marked ${ref} ${body.sent ? 'sent' : 'not sent'}`);
+        return reply(200, { ok: true });
+      }
+
+      // ---------- Whitelist (sql/whitelist.sql): free mint of NFT items when the market opens ----------
+      case 'wl-get': {
+        const stop = need('revenue'); if (stop) return stop;
+        const { data, error } = await db.rpc('team_whitelist');
+        if (error) throw error;
+        return reply(200, { rows: data ?? [] });
+      }
+      case 'wl-add': {
+        const stop = need('revenue'); if (stop) return stop;
+        const project = clean(body.project, 60);
+        const source = project ? 'collab' : 'manual';
+        const mints = Math.trunc(Number(body.mints) || 1);
+        if (mints < 1 || mints > 100) return reply(400, { error: 'Free mints per wallet: 1 to 100.' });
+        const parts = String(body.wallets ?? '').split(/[\s,;]+/).map((w) => w.trim()).filter(Boolean);
+        const ok = [...new Set(parts.filter((w) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)))];
+        const bad = parts.filter((w) => !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w));
+        if (!ok.length) return reply(400, { error: bad.length ? `None of those look like Solana wallets (for example ${bad[0].slice(0, 20)}).` : 'Paste at least one wallet.' });
+        if (ok.length > 5000) return reply(400, { error: 'Up to 5,000 wallets at a time.' });
+        const note = clean(body.note, 200);
+        const { data, error } = await db.from('whitelist_entries')
+          .upsert(ok.map((wallet) => ({ wallet, source, project, mints, note, added_by: me.wallet })), { onConflict: 'wallet,source,project', ignoreDuplicates: true })
+          .select('id');
+        if (error) throw error;
+        const added = data?.length ?? 0;
+        await log(me.wallet, 'whitelist', `${who} whitelisted ${added} wallet${added === 1 ? '' : 's'}${project ? ` for ${project}` : ''}`);
+        return reply(200, { added, already: ok.length - added, bad: bad.slice(0, 20), badCount: bad.length });
+      }
+      case 'wl-remove': {
+        const stop = need('revenue'); if (stop) return stop;
+        const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 5000);
+        if (!ids.length) return reply(400, { error: 'Pick a row the team added.' });
+        const { data, error } = await db.from('whitelist_entries').delete().in('id', ids).select('id');
+        if (error) throw error;
+        await log(me.wallet, 'whitelist', `${who} removed ${data?.length ?? 0} whitelist row${data?.length === 1 ? '' : 's'}`);
+        return reply(200, { removed: data?.length ?? 0 });
+      }
+
       default:
         return reply(400, { error: 'unknown action' });
     }
   } catch (e) {
-    const msg = scrub(e);
-    console.error('team', action || '(no action)', msg); // these used to go unlogged
-    return reply(500, { error: msg });
+    console.error('team', action || '(no action)', scrub(e)); // these used to go unlogged
+    return reply(500, { error: 'Something went wrong on the server. Try again, or tell the owner if it keeps happening.' }); // no raw DB text to callers
   }
 });

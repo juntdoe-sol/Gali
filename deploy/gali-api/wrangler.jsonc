@@ -11,13 +11,13 @@
   "vars": {
     // keeps this house's arcade rounds apart from the old Bounded house in the shared Supabase ledger
     "LEDGER_PREFIX": "cf.",
-    // closed until the house wallet holds at least 1.28 ORE and 10,000 SKR: below that Crash Cart refunds wins but keeps losses
-    // (comma separated: tunnel, pot, crash; empty opens them all)
-    "CLOSED_GAMES": "crash"
+    // games closed for now (comma separated: tunnel, pot, crash; empty opens them all). Crash Cart sizes itself to the
+    // bankroll: bets the house could not pay are refunded before the draw (fitCrash in games.mjs).
+    "CLOSED_GAMES": ""
   },
   // per-IP limits (requests per 60 s) so nobody can burn the Helius credits through the proxy
   "ratelimits": [
-    { "name": "RPC_LIMIT", "namespace_id": "4101", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RPC_LIMIT", "namespace_id": "4101", "simple": { "limit": 600, "period": 60 } },
     { "name": "GAMES_LIMIT", "namespace_id": "4102", "simple": { "limit": 240, "period": 60 } }
   ]
 }

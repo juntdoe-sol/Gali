@@ -5,6 +5,7 @@
 // Fan art sent in from tv.gali.lol (tv-submit) waits in the private gali-tv-submissions bucket until an admin approves it here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, reply, verify } from '../_shared/solana.ts';
+import { scrub } from '../_shared/scrub.ts';
 
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db = createClient(Deno.env.get('SUPABASE_URL')!, SERVICE_KEY);
@@ -216,6 +217,7 @@ Deno.serve(async (req) => {
         return reply(400, { error: 'unknown action' });
     }
   } catch (e) {
-    return reply(500, { error: String((e as Error).message ?? e) });
+    console.error('tv-admin', scrub(e)); // the real error goes to the log only
+    return reply(500, { error: 'Something went wrong. Try again.' });
   }
 });

@@ -50,7 +50,7 @@ const b64bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function accounts(keys: string[]): Promise<(Uint8Array | null)[]> {
   const out: (Uint8Array | null)[] = [];
   for (let i = 0; i < keys.length; i += BATCH) {
-    if (i) await sleep(150); // pace big catch-ups so they don't burst the shared RPC limit
+    if (i) await sleep(40); // light pacing on big catch-ups (Helius Developer plan)
     const r = await rpc('getMultipleAccounts', [keys.slice(i, i + BATCH), { encoding: 'base64', commitment: 'confirmed' }]);
     for (const v of r.value) out.push(v && v.owner === ORE_PROGRAM ? b64bytes(v.data[0]) : null);
   }

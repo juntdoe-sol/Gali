@@ -58,10 +58,10 @@ export class OreFeed {
   /** How long to wait before the next read: quicker while a round is running. */
   interval(): number {
     if (this.errors > 0) return Math.min(30_000, 4000 * 2 ** Math.min(this.errors, 3));
-    if (!this.last) return 4000;
+    if (!this.last) return 2000;
     const end = u64At(this.last.b, BOARD_END_SLOT_OFFSET);
     if (end === NOT_STARTED) return 6000; // nobody has deployed yet; the clock has not started
-    return 4000;
+    return 2000; // every 2 s while a round runs (Helius Developer plan)
   }
 
   due() {

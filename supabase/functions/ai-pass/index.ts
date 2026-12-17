@@ -182,6 +182,14 @@ Deno.serve(async (req) => {
   const paid = paidLamports(tx as Parameters<typeof paidLamports>[0], wallet);
   if (paid < PASS_LAMPORTS) return json(400, { error: 'no 0.1 SOL payment from this wallet in that transaction' });
 
+  // one payment buys one thing: refuse a signature already used for a rename, a Mining Card or by another wallet
+  const c = await fetch(`${base}/rest/v1/rpc/claim_payment_sig`, { method: 'POST', headers: h, body: JSON.stringify({ p_sig: signature, p_product: 'ai-pass', p_wallet: wallet }) });
+  if (!c.ok) {
+    console.error('ai-pass claim', c.status, await c.text().catch(() => ''));
+    return json(500, { error: 'could not save the pass' });
+  }
+  if ((await c.json()) !== true) return json(409, { error: 'this payment was already used' });
+
   const r = await fetch(`${base}/rest/v1/rpc/gali_ai_pass_add`, { method: 'POST', headers: h, body: JSON.stringify({ p_wallet: wallet, p_signature: signature, p_lamports: paid }) });
   if (!r.ok) {
     const t = await r.text();

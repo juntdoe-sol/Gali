@@ -442,6 +442,53 @@ export function playRound(game, bets, seed, ctx) {
   return { outcome: { crash: Number(m100) / 100, rtp: Number(CRASH_RTP) }, pays };
 }
 
+// ---------- Crash Cart bankroll ----------
+/** Crash Cart: take bets in landing order while the house could pay every taken bet winning (its free tokens plus the
+ *  taken stakes, which are already in the wallet). Bets that would not fit are refunded before the draw. Pure. */
+export function fitCrash(bets, room) {
+  const ok = [], over = [];
+  let worst = 0n, stakes = 0n;
+  for (const b of bets) {
+    const win = (b.amount * BigInt(b.choice) * 10n) / 100n;
+    if (worst + win <= room + stakes + b.amount) { ok.push(b); worst += win; stakes += b.amount; } else over.push(b);
+  }
+  return { ok, over };
+}
+const ROOM_SCAN_MS = 5 * 60_000; // stakes this recent may not be settled yet: they belong to players, not the bankroll
+const stakeCache = new Map(); // signature -> parsed deposit or null (confirmed reads, for the bankroll count only)
+/** House tokens free for Crash Cart wins: balance minus payouts still owed minus every recent stake on any table. */
+export async function crashRoom(env, ledger, t, houseAta, balance) {
+  const since = Math.floor((Date.now() - ROOM_SCAN_MS) / 1000);
+  const [sigs, owed] = await Promise.all([call(env, 'getSignaturesForAddress', [houseAta, { limit: 1000, commitment: 'confirmed' }]), ledger.owed(t)]);
+  const todo = (sigs ?? []).filter((s) => !s.err && (s.blockTime ?? 0) >= since && memoFromList(s.memo)).map((s) => s.signature).slice(0, 400);
+  let pending = 0n;
+  for (let i = 0; i < todo.length; i += 8) {
+    await Promise.all(todo.slice(i, i + 8).map(async (s) => {
+      let d = stakeCache.get(s);
+      if (d === undefined) {
+        const tx = await call(env, 'getTransaction', [s, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]);
+        if (!tx) throw new Error('RPC unavailable'); // never guess the bankroll
+        d = parseDeposit(tx, houseAta);
+        if (stakeCache.size > 4000) stakeCache.clear();
+        stakeCache.set(s, d);
+      }
+      if (d) pending += d.amount;
+    }));
+  }
+  const room = balance - owed - pending;
+  return room > 0n ? room : 0n;
+}
+const roomCache = new Map(); // token -> { at, room }: config shows players the current Crash Cart room
+async function crashRoomNow(env, house, t) {
+  const c = roomCache.get(t);
+  if (c && Date.now() - c.at < 15_000) return c.room;
+  const houseAta = await loadHouseAta(env, house, t);
+  const balance = BigInt((await call(env, 'getTokenAccountBalance', [houseAta, { commitment: 'confirmed' }])).value.amount);
+  const room = await crashRoom(env, ledgerOf(env), t, houseAta, balance);
+  roomCache.set(t, { at: Date.now(), room });
+  return room;
+}
+
 // ---------- validating stakes ----------
 export function validChoice(game, choice) {
   if (game === 't') return choice >= 0 && choice <= 4;
@@ -604,6 +651,15 @@ async function recordRound(env, house, ledger, { g, t, round, now }) {
   const { bets, capped, rest } = classify({ deposits, game: g, token: t, round, decimals });
   const seed = await seedOf(secret, round, bets.map((b) => b.sig));
   const balance = g === 'c' ? BigInt((await call(env, 'getTokenAccountBalance', [houseAta, { commitment: 'confirmed' }])).value.amount) : 0n;
+  const closed = closedGames(env).some((x) => GAME_KEY[x] === g);
+  // Crash Cart grows with its bankroll: before the draw, bets are taken in landing order only while the house can pay
+  // every taken bet winning. The rest get their stake back, so a win is never refused after the result.
+  let played = bets;
+  if (g === 'c' && !closed && bets.length) {
+    const fit = fitCrash(bets, await crashRoom(env, ledger, t, houseAta, balance));
+    played = fit.ok;
+    for (const b of fit.over) rest.push({ d: b, why: 'too big for the house right now' });
+  }
   const build = (played) => {
     const pays = [
       ...played.pays,
@@ -619,8 +675,7 @@ async function recordRound(env, house, ledger, { g, t, round, now }) {
     const fee = played.outcome?.fee && !played.outcome.void ? BigInt(played.outcome.fee) : 0n;
     return { pays, items, sends, fee, outcome: played.outcome };
   };
-  const closed = closedGames(env).some((x) => GAME_KEY[x] === g);
-  let plan = build(playRound(g, bets, seed, closed ? { refundAll: 'this game is closed for now' } : undefined));
+  let plan = build(playRound(g, played, seed, closed ? { refundAll: 'this game is closed for now' } : undefined));
   const result = async (p) => {
     const sends = [...p.sends];
     if (p.fee > 0n) {
@@ -646,7 +701,7 @@ async function recordRound(env, house, ledger, { g, t, round, now }) {
   let r = await result(plan);
   let saved = await ledger.storeRound({ key, token: t, round, result: r.result, sends: r.sends, need, balance });
   if (saved === null) {
-    plan = build(playRound(g, bets, seed, { refundAll: 'the house bankroll is too low for this round' }));
+    plan = build(playRound(g, played, seed, { refundAll: 'the house bankroll is too low for this round' }));
     r = await result(plan);
     saved = await ledger.storeRound({ key, token: t, round, result: r.result, sends: r.sends, need: 0n, balance });
   }
@@ -804,7 +859,9 @@ export async function configFor(env, house) {
       ledgerOf(env); // no stakes are taken until results and payouts can be recorded
       const m = await loadMint(env, t);
       const ata = await loadHouseAta(env, house, t);
-      tokens[info.id] = { ready: true, mint: info.mint, decimals: m.decimals, program: m.program, houseAta: ata, chips: info.chips, capUnits: String(unitsOf(info.chips[2], m.decimals) * CAP_MULT) };
+      let crashRoomUnits;
+      try { crashRoomUnits = String(await crashRoomNow(env, house, t)); } catch { /* shown as unknown; the server still checks at the draw */ }
+      tokens[info.id] = { ready: true, mint: info.mint, decimals: m.decimals, program: m.program, houseAta: ata, chips: info.chips, capUnits: String(unitsOf(info.chips[2], m.decimals) * CAP_MULT), crashRoomUnits };
     } catch (e) {
       tokens[info.id] = { ready: false, mint: info.mint, chips: info.chips, reason: String(e.message).slice(0, 120) };
     }

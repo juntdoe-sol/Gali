@@ -10,6 +10,8 @@
 //   inventory { wallet }        Gali NFTs this wallet holds (certificates now, gear later), read with Helius DAS
 //   build and confirm take an optional `kind`: 'lv10' or 'lv20' for a milestone certificate (default: Founding Miner).
 //   status also returns `milestones`: the wallet's level and each milestone's claim.
+//   build and confirm take `event: 'xmas26'` instead for a gear event item (the Christmas 2026 Santa Hat, minted into
+//   GEAR_COLLECTION, scripts/nft/gear-collection.mjs); status also returns `xmas`: that claim.
 //
 // Milestones: a wallet whose server-worked level (gali_miners.level, from verified XP) reached 10 or 20 mints a
 // certificate in the Gali Milestones collection (MILESTONE_COLLECTION, same authority key as the Founding Miners).
@@ -53,12 +55,18 @@ const CORE_PROGRAM = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d';
 const DEPLOY = 6;
 /** Gali went live on mainnet on 1 Oct 2026 (Malaysia time). */
 const BETA_START = Date.parse(Deno.env.get('CERT_BETA_START') ?? '2026-10-01T00:00:00+08:00');
+const FOUNDING_CUTOFF = Date.parse('2026-12-05T00:00:00Z');
+// last day to claim a Founding Miner certificate is 15 Dec 2026 (UTC); unclaimed ones close at 16 Dec 00:00 UTC
+const CLAIM_END = Date.parse('2026-12-16T00:00:00Z');
+const claimClosed = () => Date.now() >= CLAIM_END;
 const BETA_END = Deno.env.get('CERT_BETA_END') ? Date.parse(Deno.env.get('CERT_BETA_END')!) : Infinity;
 const RESCAN_MS = 5 * 60_000;
-const RESERVE_MS = 3 * 60_000;
 /** Time one call may spend reading history; a long history carries on in the next call. */
-const SCAN_BUDGET_MS = 20_000;
-const SCAN_CONCURRENCY = 4;
+const SCAN_BUDGET_MS = 10_000;
+/** Transactions read at once during a count. */
+const TX_BATCH = 12;
+/** The RPC said it is busy during a count: stop this pass and carry on in the next call, leaving room for autopilot. */
+class Busy extends Error {}
 
 const rpcUrl = () => {
   const u = Deno.env.get('SOLANA_RPC');
@@ -67,7 +75,7 @@ const rpcUrl = () => {
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** One RPC call. A busy provider (429, or a non-JSON reply) is retried with a growing wait. */
-async function rpc<T>(method: string, params: unknown): Promise<T> {
+async function rpc<T>(method: string, params: unknown, gentle = false): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const r = await fetch(rpcUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     const text = await r.text();
@@ -78,6 +86,7 @@ async function rpc<T>(method: string, params: unknown): Promise<T> {
       j = null;
     }
     const busy = r.status === 429 || !j || j.error?.code === 429 || /rate limit|too many/i.test(j?.error?.message ?? '');
+    if (busy && gentle) throw new Busy(`RPC ${method} busy`);
     if (busy && attempt < 5) {
       await sleep(600 * (attempt + 1) + Math.random() * 300);
       continue;
@@ -116,29 +125,60 @@ async function scan(wallet: string) {
   const until = row?.last_sig ?? undefined;
   let done = false;
   while (Date.now() - started < SCAN_BUDGET_MS) {
-    const page = await rpc<Sig[]>('getSignaturesForAddress', [miner, { limit: 200, before: cursor ?? undefined, until }]);
+    let page: Sig[];
+    try {
+      page = await rpc<Sig[]>('getSignaturesForAddress', [miner, { limit: 200, before: cursor ?? undefined, until }], true);
+    } catch (e) {
+      if (e instanceof Busy) break;
+      throw e;
+    }
     if (!top) top = page[0]?.signature ?? until ?? null;
     if (!page.length) {
       done = true;
       break;
     }
-    const want = page.filter((s) => !s.err && s.blockTime && s.blockTime * 1000 >= BETA_START && s.blockTime * 1000 <= BETA_END);
-    await pool(want, SCAN_CONCURRENCY, async (sg) => {
-      // newer transaction versions are fine: we only read keys and instructions. One unreadable transaction is skipped.
-      const tx = await rpc<Tx>('getTransaction', [sg.signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]).catch(() => null);
-      const m = tx?.transaction?.message;
-      if (!m?.accountKeys || !m.instructions) return;
-      const all = [...m.accountKeys, ...(tx?.meta?.loadedAddresses?.writable ?? []), ...(tx?.meta?.loadedAddresses?.readonly ?? [])];
-      for (const ix of m.instructions) {
-        if (all[ix.programIdIndex] !== ORE_PROGRAM) continue;
-        const data = bs58.decode(ix.data);
-        // Deploy: [signer, authority, automation, board, config, miner, round, ...]
-        if (data[0] !== DEPLOY || all[ix.accounts[1]] !== wallet) continue;
-        keys.add(all[ix.accounts[6]]);
-        first = Math.min(first, sg.blockTime! * 1000);
+    // a few transactions at a time (one by one, a heavy miner's history took hours of calls), moving the cursor after
+    // each finished one in order, so a busy RPC or the time budget only loses the batch in hand, never the whole page
+    let stopped = false;
+    for (let b = 0; b < page.length && !stopped; b += TX_BATCH) {
+      if (Date.now() - started >= SCAN_BUDGET_MS) {
+        stopped = true;
+        break;
       }
-    });
-    cursor = page[page.length - 1].signature;
+      const batch = page.slice(b, b + TX_BATCH);
+      const inBeta = (sg: Sig) => Boolean(!sg.err && sg.blockTime && sg.blockTime * 1000 >= BETA_START && sg.blockTime * 1000 <= BETA_END);
+      const got: (Tx | Busy)[] = await Promise.all(batch.map(async (sg) => {
+        if (!inBeta(sg)) return null;
+        try {
+          // newer transaction versions are fine: we only read keys and instructions. One unreadable transaction is skipped.
+          return await rpc<Tx>('getTransaction', [sg.signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }], true);
+        } catch (e) {
+          return e instanceof Busy ? e : null;
+        }
+      }));
+      for (let k = 0; k < batch.length; k++) {
+        const sg = batch[k];
+        const res = got[k];
+        if (res instanceof Busy) {
+          stopped = true; // the cursor stays on the last finished transaction: this one is read again next time
+          break;
+        }
+        const m = res?.transaction?.message;
+        if (m?.accountKeys && m.instructions) {
+          const all = [...m.accountKeys, ...(res?.meta?.loadedAddresses?.writable ?? []), ...(res?.meta?.loadedAddresses?.readonly ?? [])];
+          for (const ix of m.instructions) {
+            if (all[ix.programIdIndex] !== ORE_PROGRAM) continue;
+            const data = bs58.decode(ix.data);
+            // Deploy: [signer, authority, automation, board, config, miner, round, ...]
+            if (data[0] !== DEPLOY || all[ix.accounts[1]] !== wallet) continue;
+            keys.add(all[ix.accounts[6]]);
+            first = Math.min(first, sg.blockTime! * 1000);
+          }
+        }
+        cursor = sg.signature;
+      }
+    }
+    if (stopped) break;
     const oldest = (page[page.length - 1].blockTime ?? 0) * 1000;
     if (page.length < 200 || oldest < BETA_START) {
       done = true;
@@ -148,7 +188,9 @@ async function scan(wallet: string) {
   const next = {
     wallet,
     rounds: keys.size,
-    round_keys: [...keys].slice(-20000),
+    // every key is kept: a resumed pass reloads this set to dedupe, so cutting it lost the dropped rounds from the count
+    // (ORE rounds are one a minute, so the beta window bounds the size)
+    round_keys: [...keys],
     first_at: Number.isFinite(first) ? new Date(first).toISOString() : null,
     last_sig: done ? top ?? row?.last_sig ?? null : row?.last_sig ?? null,
     pass_top: done ? null : top,
@@ -161,16 +203,23 @@ async function scan(wallet: string) {
 }
 
 async function status(wallet: string) {
-  const [founding, ms] = await Promise.all([foundingStatus(wallet), milestones(wallet).catch(() => null)]);
-  return { ...founding, milestones: ms, fee: claimFee() };
+  const [founding, ms, xmas] = await Promise.all([foundingStatus(wallet), milestones(wallet).catch(() => null), gearEvent(wallet, 'xmas26').catch(() => null)]);
+  return { ...founding, milestones: ms, xmas, fee: claimFee(), claimEnd: new Date(CLAIM_END).toISOString() };
 }
 async function foundingStatus(wallet: string) {
-  const { data: miner } = await db.from('gali_miners').select('wallet, name').eq('wallet', wallet).maybeSingle();
-  const { data: claim } = await db.from('cert_claims').select('serial, asset, status, rounds, first_at').eq('wallet', wallet).maybeSingle();
+  const { data: miner } = await db.from('gali_miners').select('wallet, name, first_seen').eq('wallet', wallet).maybeSingle();
+  const { data: raw } = await db.from('cert_claims').select('serial, asset, status, rounds, first_at').eq('wallet', wallet).maybeSingle();
+  const claim = raw ? await healIfOwned('cert_claims', { wallet }, raw, wallet) : raw;
   if (claim?.status === 'minted') return { eligible: true, rounds: claim.rounds, firstAt: claim.first_at, name: miner?.name ?? null, claim, open: mintOpen() };
+  if (claimClosed() && claim?.status !== 'minted') return { eligible: false, reason: 'claim-closed', rounds: 0, firstAt: null, name: miner?.name ?? null, claim: null, open: false };
   if (!miner) return { eligible: false, reason: 'not-a-gali-miner', rounds: 0, firstAt: null, claim: null, open: mintOpen() };
+  // founding miners = registered in Gali before 5 Dec 2026 00:00 UTC; anyone who joined later is a regular miner
+  if (!miner.first_seen || Date.parse(miner.first_seen) >= FOUNDING_CUTOFF) return { eligible: false, reason: 'joined-after-beta', rounds: 0, firstAt: null, name: miner.name, claim: claim ?? null, open: mintOpen() };
   const s = await scan(wallet);
-  return { eligible: s.rounds > 0, reason: s.rounds > 0 ? null : s.done ? 'no-beta-rounds' : 'counting', counting: !s.done, rounds: s.rounds, firstAt: s.first_at, name: miner.name, claim: claim ?? null, open: mintOpen() };
+  // once a full pass has finished (last_sig set), a later pass only adds new rounds: the count so far stands, so the
+  // claim is not held back while it runs
+  const counting = !s.done && !s.last_sig;
+  return { eligible: s.rounds > 0, reason: s.rounds > 0 ? null : !counting ? 'no-beta-rounds' : 'counting', counting, rounds: s.rounds, firstAt: s.first_at, name: miner.name, claim: claim ?? null, open: mintOpen() };
 }
 
 const mintOpen = () => Boolean(Deno.env.get('CERT_AUTHORITY') && Deno.env.get('CERT_COLLECTION')) && Date.now() <= BETA_END + 30 * 86_400_000;
@@ -206,7 +255,8 @@ async function milestones(wallet: string) {
   const level = Number(miner?.level ?? 0);
   const out: Record<Kind, { need: number; rarity: string; eligible: boolean; claim: MClaim | null }> = {} as never;
   for (const k of Object.keys(MILESTONES) as Kind[]) {
-    const c = (rows ?? []).find((r) => r.kind === k) as MClaim | undefined;
+    const found = (rows ?? []).find((r) => r.kind === k) as MClaim | undefined;
+    const c = found ? await healIfOwned('milestone_claims', { wallet, kind: k }, found, wallet) : found;
     out[k] = { need: MILESTONES[k].level, rarity: MILESTONES[k].rarity, eligible: level >= MILESTONES[k].level, claim: c ?? null };
   }
   return { level, xp: Number(miner?.xp ?? 0), open: milestoneOpen(), ...out };
@@ -306,11 +356,13 @@ async function uploadMeta(serial: number, name: string | null, rounds: number, f
 }
 
 async function build(wallet: string) {
+  if (claimClosed()) return reply(409, { error: 'Founding Miner claims closed on 15 Dec 2026 (UTC).' });
   if (!mintOpen()) return reply(409, { error: 'The certificate mint is not open yet.' });
   const st = await status(wallet);
   if ((st as { counting?: boolean }).counting) return reply(409, { error: 'Still counting your beta rounds. Try again in a minute.' });
   if (!st.eligible) return reply(403, { error: 'This wallet did not mine a live round in the closed beta.' });
   if (st.claim?.status === 'minted') return reply(409, { error: 'Already claimed', claim: st.claim });
+  const height = await blockHeight();
 
   const umi = createUmi(rpcUrl()).use(mplCore());
   const auth = createSignerFromKeypair(umi, umi.eddsa.createKeypairFromSecretKey(bs58.decode(Deno.env.get('CERT_AUTHORITY')!)));
@@ -320,19 +372,28 @@ async function build(wallet: string) {
   // reserve (or re-reserve) the serial; a reservation the miner never sent is simply replaced with a new asset key
   let serial: number;
   if (st.claim) {
-    const age = Date.now() - Date.parse((await db.from('cert_claims').select('reserved_at').eq('wallet', wallet).single()).data!.reserved_at);
-    if (age < RESERVE_MS && (await assetOwner(st.claim.asset)) === wallet) return reply(409, { error: 'Already claimed', claim: st.claim });
+    // an NFT already in the wallet blocks a second claim at any age, and is recorded as minted
+    if ((await assetOwner(st.claim.asset)) === wallet) return reply(409, { error: 'Already claimed', claim: await healIfOwned('cert_claims', { wallet }, st.claim, wallet) });
+    const { data: cur } = await db.from('cert_claims').select('status, asset, valid_until, reserved_at').eq('wallet', wallet).maybeSingle();
+    if (inFlight(cur, height)) return reply(409, { error: IN_FLIGHT });
     serial = st.claim.serial;
-    await db.from('cert_claims').update({ asset: asset.publicKey, reserved_at: new Date().toISOString(), rounds: st.rounds, first_at: st.firstAt }).eq('wallet', wallet).eq('status', 'reserved');
+    // swap in the new asset only if nobody else did meanwhile (two builds at once: one wins, the other waits)
+    const { data: won } = await db.from('cert_claims').update({ asset: asset.publicKey, reserved_at: new Date().toISOString(), rounds: st.rounds, first_at: st.firstAt, valid_until: height + HOLD_BLOCKS })
+      .eq('wallet', wallet).eq('status', 'reserved').eq('asset', cur?.asset ?? st.claim.asset).select('serial');
+    if (!won?.length) return reply(409, { error: IN_FLIGHT });
   } else {
-    const { data, error } = await db.from('cert_claims').insert({ wallet, asset: asset.publicKey, rounds: st.rounds, first_at: st.firstAt }).select('serial').single();
-    if (error) throw error;
+    const { data, error } = await db.from('cert_claims').insert({ wallet, asset: asset.publicKey, rounds: st.rounds, first_at: st.firstAt, valid_until: height + HOLD_BLOCKS }).select('serial').single();
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) return reply(409, { error: IN_FLIGHT });
+      throw error;
+    }
     serial = data.serial;
   }
   const { uri } = await uploadMeta(serial, st.name, st.rounds, st.firstAt);
   const miner = createNoopSigner(publicKey(wallet));
   const collection = { publicKey: publicKey(Deno.env.get('CERT_COLLECTION')!), updateAuthority: auth.publicKey };
   const bh = await umi.rpc.getLatestBlockhash({ commitment: 'confirmed' });
+  await db.from('cert_claims').update({ valid_until: Number(bh.lastValidBlockHeight) }).eq('asset', asset.publicKey).eq('status', 'reserved');
   const tx = await computeBudget().add(feeIx(miner)).add(create(umi, {
     asset,
     collection,
@@ -407,6 +468,7 @@ async function buildMilestone(wallet: string, kind: Kind) {
   if (level < m.level) return reply(403, { error: `Reach ${m.title} first. You are level ${level}.` });
   const { data: prev } = await db.from('milestone_claims').select('*').eq('wallet', wallet).eq('kind', kind).maybeSingle();
   if (prev?.status === 'minted') return reply(409, { error: 'Already claimed', claim: prev });
+  const height = await blockHeight();
 
   const umi = createUmi(rpcUrl()).use(mplCore());
   const auth = createSignerFromKeypair(umi, umi.eddsa.createKeypairFromSecretKey(bs58.decode(Deno.env.get('CERT_AUTHORITY')!)));
@@ -415,16 +477,19 @@ async function buildMilestone(wallet: string, kind: Kind) {
 
   let serial: number;
   if (prev) {
-    if (Date.now() - Date.parse(prev.reserved_at) < RESERVE_MS && (await assetOwner(prev.asset)) === wallet) return reply(409, { error: 'Already claimed', claim: prev });
+    if ((await assetOwner(prev.asset)) === wallet) return reply(409, { error: 'Already claimed', claim: await healIfOwned('milestone_claims', { id: prev.id }, prev, wallet) });
+    if (inFlight(prev, height)) return reply(409, { error: IN_FLIGHT });
     serial = prev.serial;
-    await db.from('milestone_claims').update({ asset: asset.publicKey, reserved_at: new Date().toISOString(), level }).eq('id', prev.id).eq('status', 'reserved');
+    const { data: won } = await db.from('milestone_claims').update({ asset: asset.publicKey, reserved_at: new Date().toISOString(), level, valid_until: height + HOLD_BLOCKS })
+      .eq('id', prev.id).eq('status', 'reserved').eq('asset', prev.asset).select('id');
+    if (!won?.length) return reply(409, { error: IN_FLIGHT });
   } else {
     // serials count per milestone; two claims at once can pick the same number, so the loser takes the next one
     serial = 0;
     for (let k = 0; k < 5 && !serial; k++) {
       const { data: top } = await db.from('milestone_claims').select('serial').eq('kind', kind).order('serial', { ascending: false }).limit(1).maybeSingle();
       const next = Number(top?.serial ?? 0) + 1;
-      const { error } = await db.from('milestone_claims').insert({ wallet, kind, serial: next, asset: asset.publicKey, level });
+      const { error } = await db.from('milestone_claims').insert({ wallet, kind, serial: next, asset: asset.publicKey, level, valid_until: height + HOLD_BLOCKS });
       if (!error) serial = next;
       else if (!/duplicate|unique/i.test(error.message)) throw error;
       else if (/wallet/i.test(error.message)) return reply(409, { error: 'A claim is already in progress. Try again in a minute.' });
@@ -435,6 +500,7 @@ async function buildMilestone(wallet: string, kind: Kind) {
   const payer = createNoopSigner(publicKey(wallet));
   const collection = { publicKey: publicKey(Deno.env.get('MILESTONE_COLLECTION')!), updateAuthority: auth.publicKey };
   const bh = await umi.rpc.getLatestBlockhash({ commitment: 'confirmed' });
+  await db.from('milestone_claims').update({ valid_until: Number(bh.lastValidBlockHeight) }).eq('asset', asset.publicKey).eq('status', 'reserved');
   const tx = await computeBudget().add(feeIx(payer)).add(create(umi, {
     asset,
     collection,
@@ -481,11 +547,38 @@ async function confirmMilestone(wallet: string, kind: Kind, sig: string) {
 }
 
 /** The Core asset's owner, read from its account (key byte, then the 32-byte owner). */
+/** Block height now. A signed transaction can land until its blockhash's lastValidBlockHeight passes. */
+const blockHeight = () => rpc<number>('getBlockHeight', [{ commitment: 'confirmed' }]);
+/** Blocks (~2 min) a new reservation is held before the real expiry of its transaction is written. */
+const HOLD_BLOCKS = 300;
+const IN_FLIGHT = 'Your last claim is still on its way. Wait a minute, then try again.';
+/**
+ * True while the claim's last signed mint can still land. A second mint is never signed before then: otherwise both
+ * transactions could be sent inside the blockhash window and one claim would mint twice.
+ */
+function inFlight(row: { status?: string; valid_until?: number | string | null; reserved_at?: string | null } | null, height: number) {
+  if (!row || row.status !== 'reserved') return false;
+  if (row.valid_until == null) return Date.now() - Date.parse(row.reserved_at ?? '') < 120_000;
+  return height <= Number(row.valid_until) + 2;
+}
+
 async function assetOwner(asset: string): Promise<string | null> {
   const acc = await rpc<{ value: { owner: string; data: [string, string] } | null }>('getAccountInfo', [asset, { encoding: 'base64', commitment: 'confirmed' }]);
   if (!acc.value || acc.value.owner !== CORE_PROGRAM) return null;
   const raw = Uint8Array.from(atob(acc.value.data[0]), (c) => c.charCodeAt(0));
   return bs58.encode(raw.slice(1, 33));
+}
+
+/**
+ * A reserved claim whose NFT already sits in the player's wallet was paid for: the mint landed but the game never
+ * confirmed it (app closed, network drop). Record it as minted so the game shows it and a new claim can't charge again.
+ */
+async function healIfOwned<T extends { asset: string; status: string }>(table: 'cert_claims' | 'milestone_claims' | 'gear_claims', key: Record<string, string | number>, row: T, wallet: string): Promise<T> {
+  if (row.status !== 'reserved' || (await assetOwner(row.asset).catch(() => null)) !== wallet) return row;
+  let q = db.from(table).update({ status: 'minted', minted_at: new Date().toISOString() }).eq('status', 'reserved').eq('asset', row.asset);
+  for (const [k, v] of Object.entries(key)) q = q.eq(k, v);
+  await q;
+  return { ...row, status: 'minted' };
 }
 
 async function confirm(wallet: string, sig: string) {
@@ -499,6 +592,150 @@ async function confirm(wallet: string, sig: string) {
     .update({ status: 'minted', minted_at: new Date().toISOString(), sig: typeof sig === 'string' ? sig.slice(0, 100) : null })
     .eq('wallet', wallet)
     .select('serial, asset, status, rounds, first_at')
+    .single();
+  return reply(200, { claim: data });
+}
+
+/**
+ * Gear events: free items any Gali miner claims straight into the Gali Gear collection (GEAR_COLLECTION) while the
+ * event runs. Christmas 2026: the Santa Hat (Gear 555 item G587). The item is a real gear NFT, not a certificate:
+ * no freeze, so it can be traded when the Gali NFT market opens, and the game lets its holder wear it. The miner
+ * pays the mint and the usual claim fee, like the certificates.
+ */
+type GearEventId = 'xmas26';
+const GEAR_EVENTS: Record<GearEventId, { item: string; name: string; slot: string; cat: string; rarity: string; set: string; ends: string; image: string; anim: string; description: string }> = {
+  xmas26: {
+    item: 'G587',
+    name: 'Santa Hat',
+    slot: 'Head',
+    cat: 'head',
+    rarity: 'Rare',
+    set: 'Christmas 2026',
+    ends: '2027-01-07T00:00:00Z',
+    image: 'gear/santa-hat.png',
+    anim: 'gear/santa-hat.gif',
+    description: 'A Santa Hat for your Gali miner. Free for every Gali miner over Christmas 2026 (claimed until 6 Jan 2027, UTC). Wear it in the game; trade it when the Gali NFT market opens.',
+  },
+};
+const isGearEvent = (k: unknown): k is GearEventId => typeof k === 'string' && Object.prototype.hasOwnProperty.call(GEAR_EVENTS, k);
+const gearOpen = () => Boolean(Deno.env.get('CERT_AUTHORITY') && Deno.env.get('GEAR_COLLECTION'));
+type GClaim = { serial: number; asset: string; status: 'reserved' | 'minted'; reserved_at: string };
+/** Christmas 2026: the Santa Hat is earned with 10 candy canes from the town gifts (counted by the play function,
+ * table gift_smashes; migrations/20261206050000_gift_smashes.sql). */
+const CANDY_NEED = 10;
+async function candyCount(wallet: string, ev: GearEventId): Promise<number> {
+  const { count, error } = await db.from('gift_smashes').select('id', { count: 'exact', head: true }).eq('wallet', wallet).eq('event', ev).eq('reward', 'candy');
+  if (error) throw error;
+  return count ?? 0;
+}
+
+async function gearEvent(wallet: string, ev: GearEventId) {
+  const e = GEAR_EVENTS[ev];
+  const [{ data: miner }, { data: claim }, candies] = await Promise.all([
+    db.from('gali_miners').select('wallet').eq('wallet', wallet).maybeSingle(),
+    db.from('gear_claims').select('serial, asset, status, reserved_at').eq('wallet', wallet).eq('event', ev).maybeSingle(),
+    candyCount(wallet, ev),
+  ]);
+  const live = Date.now() < Date.parse(e.ends);
+  return { item: e.item, name: e.name, rarity: e.rarity, ends: e.ends, live, open: gearOpen() && live, eligible: Boolean(miner), candies, need: CANDY_NEED, claim: claim ? await healIfOwned('gear_claims', { wallet, event: ev }, claim as GClaim, wallet) : null };
+}
+
+async function buildGear(wallet: string, ev: GearEventId) {
+  const e = GEAR_EVENTS[ev];
+  if (!gearOpen()) return reply(409, { error: 'The Santa Hat claim is not open yet.' });
+  if (Date.now() >= Date.parse(e.ends)) return reply(409, { error: 'The Christmas claim has ended.' });
+  const { data: miner } = await db.from('gali_miners').select('name').eq('wallet', wallet).maybeSingle();
+  if (!miner) return reply(403, { error: 'Play Gali with this wallet first.' });
+  const { data: prev } = await db.from('gear_claims').select('*').eq('wallet', wallet).eq('event', ev).maybeSingle();
+  if (prev?.status === 'minted') return reply(409, { error: 'Already claimed', claim: prev });
+  const candies = await candyCount(wallet, ev);
+  if (candies < CANDY_NEED) return reply(403, { error: `Collect ${CANDY_NEED} candy canes first (${candies}/${CANDY_NEED}). Smash the gifts in town.` });
+  const height = await blockHeight();
+
+  const umi = createUmi(rpcUrl()).use(mplCore());
+  const auth = createSignerFromKeypair(umi, umi.eddsa.createKeypairFromSecretKey(bs58.decode(Deno.env.get('CERT_AUTHORITY')!)));
+  umi.use(signerIdentity(auth));
+  const asset = generateSigner(umi);
+
+  let serial: number;
+  if (prev) {
+    if ((await assetOwner(prev.asset)) === wallet) return reply(409, { error: 'Already claimed', claim: await healIfOwned('gear_claims', { id: prev.id }, prev, wallet) });
+    if (inFlight(prev, height)) return reply(409, { error: IN_FLIGHT });
+    serial = prev.serial;
+    const { data: won } = await db.from('gear_claims').update({ asset: asset.publicKey, reserved_at: new Date().toISOString(), valid_until: height + HOLD_BLOCKS })
+      .eq('id', prev.id).eq('status', 'reserved').eq('asset', prev.asset).select('id');
+    if (!won?.length) return reply(409, { error: IN_FLIGHT });
+  } else {
+    serial = 0;
+    for (let k = 0; k < 5 && !serial; k++) {
+      const { data: top } = await db.from('gear_claims').select('serial').eq('event', ev).order('serial', { ascending: false }).limit(1).maybeSingle();
+      const next = Number(top?.serial ?? 0) + 1;
+      const { error } = await db.from('gear_claims').insert({ wallet, event: ev, item: e.item, serial: next, asset: asset.publicKey, valid_until: height + HOLD_BLOCKS });
+      if (!error) serial = next;
+      else if (!/duplicate|unique/i.test(error.message)) throw error;
+      else if (/wallet/i.test(error.message)) return reply(409, { error: 'A claim is already in progress. Try again in a minute.' });
+    }
+    if (!serial) throw new Error('could not reserve a serial');
+  }
+  // the metadata: the same fields the market reads from gear555.json
+  const base = `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/gali-nft`;
+  const traits = [
+    { key: 'Item', value: e.item },
+    { key: 'Slot', value: e.slot },
+    { key: 'Category', value: e.cat },
+    { key: 'Rarity', value: e.rarity },
+    { key: 'Set', value: e.set },
+    { key: 'Serial', value: pad(serial) },
+  ];
+  const meta = {
+    name: `${e.name} #${pad(serial)}`,
+    symbol: 'GALI',
+    description: e.description,
+    image: `${base}/${e.image}`,
+    animation_url: `${base}/${e.anim}`,
+    external_url: 'https://gali.lol',
+    attributes: traits.map((t) => ({ trait_type: t.key, value: t.value })),
+    properties: { files: [{ uri: `${base}/${e.image}`, type: 'image/png' }, { uri: `${base}/${e.anim}`, type: 'image/gif' }], category: 'image' },
+  };
+  const path = `gear/${ev}-${pad(serial)}.json`;
+  const up = await fetch(`${Deno.env.get('SUPABASE_URL')}/storage/v1/object/gali-nft/${path}`, {
+    method: 'POST',
+    headers: { ...storageAuth(), 'content-type': 'application/json', 'x-upsert': 'true' },
+    body: JSON.stringify(meta),
+  });
+  if (!up.ok) throw new Error(`metadata upload ${up.status}`);
+  const payer = createNoopSigner(publicKey(wallet));
+  const collection = { publicKey: publicKey(Deno.env.get('GEAR_COLLECTION')!), updateAuthority: auth.publicKey };
+  const bh = await umi.rpc.getLatestBlockhash({ commitment: 'confirmed' });
+  await db.from('gear_claims').update({ valid_until: Number(bh.lastValidBlockHeight) }).eq('asset', asset.publicKey).eq('status', 'reserved');
+  const tx = await computeBudget().add(feeIx(payer)).add(create(umi, {
+    asset,
+    collection,
+    owner: payer.publicKey,
+    payer,
+    authority: auth,
+    name: meta.name,
+    uri: `${base}/${path}`,
+    plugins: [{ type: 'Attributes', attributeList: traits }],
+  }))
+    .setFeePayer(payer)
+    .setVersion('legacy')
+    .setBlockhash(bh)
+    .buildAndSign(umi);
+  const b64 = btoa(String.fromCharCode(...umi.transactions.serialize(tx)));
+  return reply(200, { tx: b64, asset: asset.publicKey, serial, event: ev, lastValidBlockHeight: Number(bh.lastValidBlockHeight) });
+}
+
+async function confirmGear(wallet: string, ev: GearEventId, sig: string) {
+  const { data: claim } = await db.from('gear_claims').select('*').eq('wallet', wallet).eq('event', ev).maybeSingle();
+  if (!claim) return reply(404, { error: 'No claim for this wallet' });
+  if (claim.status === 'minted') return reply(200, { claim });
+  if ((await assetOwner(claim.asset)) !== wallet) return reply(202, { pending: true });
+  const { data } = await db
+    .from('gear_claims')
+    .update({ status: 'minted', minted_at: new Date().toISOString(), sig: typeof sig === 'string' ? sig.slice(0, 100) : null })
+    .eq('id', claim.id)
+    .select('serial, asset, status, reserved_at')
     .single();
   return reply(200, { claim: data });
 }
@@ -535,6 +772,12 @@ Deno.serve(async (req) => {
     }
     const me = await readPass(q?.pass);
     if (!me) return reply(401, { error: 'Sign in again' });
+    if (isGearEvent(q.event)) {
+      if (a === 'build') return await buildGear(me, q.event);
+      if (a === 'confirm') return await confirmGear(me, q.event, q.sig);
+      return reply(400, { error: 'unknown action' });
+    }
+    if (q.event !== undefined) return reply(400, { error: 'event' });
     if (q.kind !== undefined && q.kind !== 'founding' && !isKind(q.kind)) return reply(400, { error: 'kind' });
     const kind = isKind(q.kind) ? q.kind : null;
     if (a === 'build') return kind ? await buildMilestone(me, kind) : await build(me);

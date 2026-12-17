@@ -59,7 +59,7 @@ export async function readPass(pass: unknown): Promise<string | null> {
 /** What the wallet signs to sign in. The app builds the same text (app/src/game/dm.ts). */
 export const signInText = (wallet: string, ts: number, domain: string = SIGNIN_DOMAIN) =>
   `${domain} wants you to sign in to Gali.\nWallet: ${wallet}\nTime: ${ts}\nThis costs nothing and sends no transaction.`;
-/** The text app 1.6 and older signed. Still accepted for messages only. */
+/** The text app 1.6 and older signed (gone since 1.7.0). checkSignIn still reports it as 'old'; dm login refuses it. */
 export const oldSignInText = (wallet: string, ts: number) => `Gali: sign in to your messages\nWallet: ${wallet}\nTime: ${ts}\nThis costs nothing and sends no transaction.`;
 
 /** Checks a sign-in signature. Returns which text it matched, or null. */

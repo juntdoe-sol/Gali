@@ -114,7 +114,8 @@ Deno.serve(async (req) => {
     const a = String(q?.a ?? '');
 
     if (a === 'login') {
-      if (!checkSignIn(q.wallet, q.ts, q.sig)) return reply(401, { error: 'The sign-in did not check out: try again' });
+      // only the domain-bound text: the old domain-less one (app 1.6 and older, gone since 1.7.0) gets no pass
+      if (checkSignIn(q.wallet, q.ts, q.sig) !== 'new') return reply(401, { error: 'The sign-in did not check out: try again' });
       return reply(200, { wallet: q.wallet, ...(await makePass(q.wallet)) });
     }
 

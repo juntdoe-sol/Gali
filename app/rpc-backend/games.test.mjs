@@ -284,13 +284,28 @@ await fundHouse('ore', 5); await fundHouse('skr', 5000);
     const w = await newPlayer('skr', 1000);
     await playerBet(w, 'skr', 'c', round, 12, U(100, 'skr'), { blockTime: round * RM + 2000 });
     const r = await settleAt('crash', 'skr', round);
-    if (r.outcome.void) { voided = true; assert.equal(bal(await ata(w, 'skr')), U(1000, 'skr')); }
+    // the bet does not fit the bankroll: its stake comes back before the draw (or, as a backstop, the round is void)
+    if (r.outcome.void || r.refunds.some((x) => x.why === 'too big for the house right now')) { voided = true; assert.equal(bal(await ata(w, 'skr')), U(1000, 'skr')); }
     else if (r.outcome.crash >= 1.2) assert.fail('house paid a win it could not cover');
   }
   assert.ok(voided, 'a round the house could not cover was refunded');
   ledger.sends.delete('test-debt');
   chain.tokens.get(houseSkr).amount = prior;
   console.log('PASS crash pays by target, bankroll check counts open debts');
+  // fitCrash: bets taken in landing order while the house could pay all of them winning
+  {
+    const bet = (amount, choice) => ({ amount, choice });
+    const { fitCrash } = G;
+    let f = fitCrash([bet(100n, 100), bet(100n, 20)], 500n); // 10x needs 1,000: 500 room + 100 stake is short
+    assert.equal(f.ok.length, 1); assert.equal(f.ok[0].choice, 20); assert.equal(f.over.length, 1);
+    f = fitCrash([bet(100n, 20), bet(100n, 20)], 0n); // two 2x bets pay from their own stakes only if room covers the profit
+    assert.equal(f.ok.length, 0);
+    f = fitCrash([bet(100n, 20), bet(100n, 20)], 200n);
+    assert.equal(f.ok.length, 2);
+    f = fitCrash([bet(100n, 100)], 900n); // 10x: 1,000 = 900 room + 100 stake
+    assert.equal(f.ok.length, 1);
+    console.log('PASS fitCrash takes bets while the house can pay');
+  }
 }
 
 // 6. Bad stakes are refunded in batches; dust and memo-less transfers cost the house nothing

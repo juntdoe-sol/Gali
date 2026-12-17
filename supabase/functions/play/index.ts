@@ -27,6 +27,11 @@
 //                                       card wallet (sql/mining-cards.sql, sql/mining-card-sales.sql)
 //   cardquote { value }                 price a Mining Card in SOL: the card's SOL to the card wallet, 1% to Gali
 //   cardbuy { id, sig }                 issue the card's code once that payment is confirmed on chain
+//   candies {}                          Christmas 2026: this wallet's candy canes, today's, and gifts not back yet
+//   gift    { gift }                    smash a town gift for a candy cane (the server checks the limits)
+//   rewards {}                          daily / weekly / monthly NUGS rewards: streak step and what is claimable
+//   reward  { kind }                    claim one: 'day', 'week' or 'month' (UTC periods, once each; sql:
+//                                       migrations/20261214090000_gali_rewards.sql)
 // Deploy: npx supabase functions deploy play
 // Secrets: DM_SECRET (shared with dm), SOLANA_RPC, CARD_KEY (the card wallet, solana-keygen JSON), TICKET_KEY (32-byte ed25519 seed, hex; see scripts/ticket-key.mjs)
 //
@@ -76,10 +81,15 @@ const NAME_FEE = 100_000_000; // lamports
 async function solRpc(method: string, params: unknown[]) {
   const url = Deno.env.get('SOLANA_RPC');
   if (!url) throw new Error('SOLANA_RPC is not set');
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  const j = await r.json();
-  if (j.error) throw new Error(j.error.message);
-  return j.result;
+  // a busy RPC answers 429 with a non-JSON body: back off (0.5, 1, 2 s) and try again instead of failing on the parse
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+    if (r.status === 429 && i < 3) { await r.body?.cancel(); await new Promise((res) => setTimeout(res, 500 * 2 ** i)); continue; }
+    const j = await r.json().catch(() => null);
+    if (!j) throw new Error(`RPC ${method} failed (HTTP ${r.status})`);
+    if (j.error) throw new Error(j.error.message);
+    return j.result;
+  }
 }
 type ParsedIx = { program?: string; parsed?: { type?: string; info?: { source?: string; destination?: string; lamports?: number } } };
 /** Lamports `wallet` sent to the revenue wallet in transaction `sig` (confirmed, no error, under an hour old), or an error. */
@@ -94,8 +104,11 @@ async function namePayment(sig: string, wallet: string): Promise<number | string
   if (tx.meta?.err) return 'That payment failed on chain.';
   if (!tx.blockTime || Date.now() / 1000 - tx.blockTime > 3600) return 'That payment is too old. Pay again to rename.';
   let paid = 0;
+  const card = cardWallet()?.pub;
   for (const ix of tx.transaction?.message?.instructions ?? []) {
     const info = ix.parsed?.info;
+    // a Mining Card purchase also pays Gali a 1% fee: that payment is for the card, never a rename
+    if (card && ix.program === 'system' && ix.parsed?.type === 'transfer' && info?.destination === card) return 'That payment was for a Mining Card.';
     if (ix.program === 'system' && ix.parsed?.type === 'transfer' && info?.source === wallet && info?.destination === REVENUE_WALLET) paid += Number(info.lamports) || 0;
   }
   return paid >= NAME_FEE ? paid : 'That payment is not 0.1 SOL from your wallet to Gali.';
@@ -267,7 +280,7 @@ Deno.serve(async (req) => {
     const a = String(q.a ?? '');
 
     if (a === 'seen') {
-      const { error } = await db.rpc('gali_checkin', { p_wallet: me, p_name: cleanName(q.name) });
+      const { error } = await db.rpc('gali_checkin', { p_wallet: me, p_name: cleanName(q.name), p_country: req.headers.get('cf-ipcountry') }) // country code only, for admin > Players by country;
       if (error) return fail(error);
       await setBase(me).catch((e) => console.error('base', scrub(e)));
       return reply(200, { ok: true });
@@ -281,6 +294,10 @@ Deno.serve(async (req) => {
         const p = await namePayment(sig, me);
         if (typeof p === 'string') return reply(400, { error: p });
         lamports = p;
+        // one payment buys one thing: refuse a signature already used for an AI pass, a card or by another wallet
+        const { data: mine, error: ce } = await db.rpc('claim_payment_sig', { p_sig: sig, p_product: 'rename', p_wallet: me });
+        if (ce) return fail(ce);
+        if (mine !== true) return reply(400, { error: 'That payment was already used.' });
       }
       const { data, error } = await db.rpc('gali_rename', { p_wallet: me, p_name: name, p_sig: sig, p_lamports: lamports });
       if (error) return fail(error);
@@ -405,6 +422,10 @@ Deno.serve(async (req) => {
       if (typeof pay === 'string') return reply(400, { error: pay });
       if (pay.at && (pay.at < Date.parse(o.created_at) - 60_000 || pay.at > Date.parse(o.expires_at) + 5 * 60_000)) return reply(400, { error: "That payment is outside this order's time. Message the team with the transaction." });
       if (pay.got[card.pub] < Number(o.pay_lamports) || pay.got[REVENUE_WALLET] < Number(o.fee_lamports)) return reply(400, { error: 'That payment is less than this card costs.' });
+      // one payment buys one thing: refuse a signature already used for a rename, an AI pass or by another wallet
+      const { data: mine, error: ce } = await db.rpc('claim_payment_sig', { p_sig: sig, p_product: 'card', p_wallet: me });
+      if (ce) return fail(ce);
+      if (mine !== true) return reply(400, { error: 'That payment was already used.' });
       for (let k = 0; k < 3; k++) {
         const { data: code, error: e2 } = await db.rpc('mining_card_issue', { p_order: id, p_wallet: me, p_sig: sig, p_code: newCardCode() });
         if (e2?.code === '23505' && /paid_sig/.test(String(e2.message))) return reply(400, { error: 'That payment was already used for another card.' });
@@ -415,6 +436,36 @@ Deno.serve(async (req) => {
         return reply(200, { ok: true, code, value: o.value, sol_lamports: Number(o.sol_lamports) });
       }
       return reply(500, { error: 'Could not issue the card. Try again.' });
+    }
+    // Christmas 2026 gifts in the town (sql: migrations/20261206050000_gift_smashes.sql): the server counts the
+    // candies and checks each gift's 1 hour comeback and the 5 a day; 10 unlock the Santa Hat claim (nft xmas26)
+    if (a === 'candies') {
+      const { data, error } = await db.rpc('gift_candies', { p_wallet: me, p_event: 'xmas26' });
+      if (error) return fail(error);
+      return reply(200, { ok: true, ...(data as Record<string, unknown>) });
+    }
+    if (a === 'gift') {
+      const gift = String(q.gift ?? '');
+      if (!/^[a-z0-9]{1,12}$/.test(gift)) return reply(400, { error: 'No such gift.' });
+      const { data, error } = await db.rpc('gift_smash', { p_wallet: me, p_event: 'xmas26', p_gift: gift });
+      if (error) return fail(error);
+      return reply(200, data);
+    }
+    if (a === 'rewards') {
+      const { data, error } = await db.rpc('gali_rewards_state', { p_wallet: me });
+      return error ? fail(error) : reply(200, { ok: true, ...data });
+    }
+    if (a === 'reward') {
+      const kind = q.kind === 'day' || q.kind === 'week' || q.kind === 'month' ? q.kind : null;
+      if (!kind) return reply(400, { error: 'No such reward.' });
+      const { data, error } = await db.rpc('gali_reward_claim', { p_wallet: me, p_kind: kind });
+      if (error) return fail(error);
+      const r = (data as { r: string; added?: number; step?: number }).r;
+      if (r === 'claimed') return reply(400, { error: 'Already claimed. Come back after 00:00 UTC.' });
+      if (r === 'locked') return reply(400, { error: 'Not unlocked yet. Claim more daily rewards first.' });
+      if (r !== 'ok') return reply(400, { error: 'Check in to Gali first.' });
+      const { data: st } = await db.rpc('gali_rewards_state', { p_wallet: me });
+      return reply(200, { ok: true, added: (data as { added: number }).added, ...st });
     }
     if (a === 'buyskill') {
       const skill = String(q.skill ?? '');
