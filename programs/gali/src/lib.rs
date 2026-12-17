@@ -256,6 +256,14 @@ pub mod gali {
         Ok(())
     }
 
+    /// Name the key allowed to send jackpot claims (Gali's server). Replacing it takes effect at once.
+    pub fn set_attester(ctx: Context<SetAttester>, attester: Pubkey) -> Result<()> {
+        let a = &mut ctx.accounts.attester;
+        a.key = attester;
+        a.bump = ctx.bumps.attester;
+        Ok(())
+    }
+
     /// Top up the $ORE pool. Anyone may: the team, ORE themselves, a sponsor, a player.
     /// The pool has no withdraw path, so what goes in can only leave as a payout.
     pub fn fund_ore(ctx: Context<FundOre>, amount: u64) -> Result<()> {
@@ -503,25 +511,18 @@ pub mod gali {
         Ok(())
     }
 
-    /// Take this player's share of Gali's jackpot for an ORE round that hit ORE's
-    /// motherlode.
+    /// Pay one Gali player their share of round `round_id`'s jackpot.
     ///
-    /// ORE pays its own motherlode in ORE, split across the winning square by each
-    /// miner's slice of it. Gali pays both its pools on top of that same event, to
-    /// the same people, in the same proportions. One hit, three assets in the
-    /// wallet, and Gali mints none of them: the pools are what players put in
-    /// buying gear.
+    /// Only Gali's attester (its server key, set with `set_attester`) may send it. It does so only
+    /// for wallets whose deploy in that round went through Gali (paid Gali's fee in the same
+    /// transaction, or ran on an automation set up in Gali), with `stake` = the lamports that
+    /// wallet had on the winning square and `gali_total` = all such Gali stakes on that square.
+    /// The jackpot is split among Gali players only: each gets `stake / gali_total` of it.
     ///
-    /// Both pools are paid in one call rather than two, so a winner cannot take the
-    /// SKR and leave the ORE behind for someone else's share to grow into.
-    ///
-    /// Signed by the player, because it moves value to them. Everything it decides
-    /// comes out of ORE-owned accounts.
-    ///
-    /// Claims go in round order, like `record_ore_round`: claiming a later jackpot
-    /// first refuses every earlier one. The winner's SKR and ORE token accounts are
-    /// created here if they do not exist yet, paid for by the winner.
-    pub fn claim_jackpot(ctx: Context<ClaimJackpot>, round_id: u64) -> Result<()> {
+    /// Checked here against ORE's own round: it must be over, have paid ORE's motherlode, and
+    /// `stake <= gali_total <= SOL on the winning square`. `gali_total` is fixed by the round's
+    /// first claim, every later one must match, and each wallet can be paid once per round.
+    pub fn claim_jackpot(ctx: Context<ClaimJackpot>, round_id: u64, stake: u64, gali_total: u64) -> Result<()> {
         require!(!ctx.accounts.config.paused, GaliError::Paused);
 
         let current = ore::board_round_id(&ctx.accounts.ore_board)?;
@@ -533,20 +534,24 @@ pub mod gali {
             GaliError::ClaimWindowClosed
         );
 
-        let owner = ctx.accounts.player.owner;
-        let round = ore::OreRound::load(&ctx.accounts.ore_round, round_id)?;
-        let miner = ore::OreMiner::load(&ctx.accounts.ore_miner, &owner, round_id)?;
-
-        // Only rounds where ORE's own motherlode paid out carry a Gali jackpot.
-        require!(round.motherlode > 0, GaliError::NothingToClaim);
-
-        let (stake, square_total) =
-            ore::winning_stake(&round, &miner).ok_or(GaliError::NotOnWinningSquare)?;
+        let owner = ctx.accounts.owner.key();
+        require!(stake > 0 && stake <= gali_total, GaliError::BadStake);
+        // ORE's round is checked by the round's first claim, which fixes the total. ORE closes
+        // its round account about a day later, so later claims rely on what that one checked.
+        if !ctx.accounts.jackpot.snapshotted {
+            let round = ore::OreRound::load(&ctx.accounts.ore_round, round_id)?;
+            // Only rounds where ORE's own motherlode paid out carry a Gali jackpot.
+            require!(round.motherlode > 0, GaliError::NothingToClaim);
+            let square = round.winning_square.ok_or(GaliError::NothingToClaim)?;
+            require!(gali_total <= round.deployed[square], GaliError::BadStake);
+        }
 
         {
-            let p = &mut ctx.accounts.player;
-            require!(round_id > p.jackpot_round, GaliError::OreRoundAlreadyRecorded);
-            p.jackpot_round = round_id;
+            let r = &mut ctx.accounts.receipt;
+            r.round_id = round_id;
+            r.owner = owner;
+            r.stake = stake;
+            r.bump = ctx.bumps.receipt;
         }
 
         let skr_pool = ctx.accounts.motherlode.amount;
@@ -564,8 +569,15 @@ pub mod gali {
             jackpot.ore_snapshot = ore_pool.saturating_sub(cfg.ore_reserved);
             cfg.skr_reserved = cfg.skr_reserved.saturating_add(jackpot.skr_snapshot);
             cfg.ore_reserved = cfg.ore_reserved.saturating_add(jackpot.ore_snapshot);
+            jackpot.gali_total = gali_total;
         }
         require!(jackpot.round_id == round_id, GaliError::WrongRound);
+        // every claim of a round splits the same whole, or the shares could add up past it
+        require!(jackpot.gali_total == gali_total, GaliError::BadStake);
+        // and the stakes paid can never add up past that whole
+        let claimed = jackpot.stake_claimed.saturating_add(stake);
+        require!(claimed <= gali_total, GaliError::BadStake);
+        jackpot.stake_claimed = claimed;
         require!(!jackpot.released, GaliError::ClaimWindowClosed);
 
         // The exact fraction stake / square_total of each snapshot, floored. Floors
@@ -574,7 +586,7 @@ pub mod gali {
         // even against a malformed account, so reserved can never underflow and no
         // payout can exceed the pool.
         let share = |snapshot: u64, paid: u64, reserved: u64, pool: u64| -> u64 {
-            mul_div(snapshot, stake, square_total)
+            mul_div(snapshot, stake, gali_total)
                 .min(snapshot.saturating_sub(paid))
                 .min(reserved)
                 .min(pool)
@@ -624,15 +636,11 @@ pub mod gali {
             )?;
         }
 
-        let p = &mut ctx.accounts.player;
-        p.skr_won = p.skr_won.saturating_add(skr);
-        p.ore_mined = p.ore_mined.saturating_add(ore_amount);
-
         emit!(JackpotClaimed {
             owner,
             round_id,
             stake,
-            square_total,
+            square_total: gali_total,
             skr,
             ore: ore_amount,
         });
@@ -1096,7 +1104,30 @@ pub struct Jackpot {
     /// set by `release_jackpot`; the unpaid remainder is no longer reserved
     pub released: bool,
     pub bump: u8,
-    pub reserved: [u8; 32],
+    /// All Gali players' SOL on the winning square, fixed by the first claim: each claim is paid
+    /// `stake / gali_total` of the snapshots.
+    pub gali_total: u64,
+    /// Sum of the stakes paid so far; never above `gali_total`.
+    pub stake_claimed: u64,
+    pub reserved: [u8; 16],
+}
+
+/// The key allowed to send jackpot claims.
+#[account]
+#[derive(InitSpace)]
+pub struct Attester {
+    pub key: Pubkey,
+    pub bump: u8,
+}
+
+/// A paid jackpot claim, one per wallet per round.
+#[account]
+#[derive(InitSpace)]
+pub struct JackpotClaim {
+    pub round_id: u64,
+    pub owner: Pubkey,
+    pub stake: u64,
+    pub bump: u8,
 }
 
 #[derive(Accounts)]
@@ -1206,9 +1237,14 @@ pub struct WithdrawTreasury<'info> {
 
 #[derive(Accounts)]
 pub struct InitPlayer<'info> {
+    /// Pays the rent. The player themselves, or Gali's server setting up an autopilot player.
     #[account(mut)]
-    pub owner: Signer<'info>,
-    #[account(init, payer = owner, space = 8 + Player::INIT_SPACE, seeds = [b"player", owner.key().as_ref()], bump)]
+    pub payer: Signer<'info>,
+    /// CHECK: only used as the key the player account is made for. Making a player account for
+    /// someone else gives the payer no power over it: every instruction that moves the owner's
+    /// tokens or settings still needs the owner's own signature.
+    pub owner: UncheckedAccount<'info>,
+    #[account(init, payer = payer, space = 8 + Player::INIT_SPACE, seeds = [b"player", owner.key().as_ref()], bump)]
     pub player: Account<'info, Player>,
     pub system_program: Program<'info, System>,
 }
@@ -1259,15 +1295,26 @@ pub struct BuyGearOre<'info> {
 #[derive(Accounts)]
 #[instruction(round_id: u64)]
 pub struct ClaimJackpot<'info> {
-    #[account(mut)]
-    pub owner: Signer<'info>,
+    /// Gali's server key, the only one allowed to claim (see `claim_jackpot`). Pays the rent for
+    /// the records and any missing token account. The tokens can only go to `owner`'s own SKR
+    /// and ORE accounts.
+    #[account(mut, address = attester.key @ GaliError::NotAttester)]
+    pub cranker: Signer<'info>,
+    #[account(seeds = [b"attester"], bump = attester.bump)]
+    pub attester: Box<Account<'info, Attester>>,
+    /// CHECK: the winner; only used as the authority the payout token accounts are derived for.
+    pub owner: UncheckedAccount<'info>,
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
-    #[account(mut, seeds = [b"player", owner.key().as_ref()], bump = player.bump,
-        constraint = player.owner == owner.key() @ GaliError::NotAuthorised)]
-    pub player: Box<Account<'info, Player>>,
+    /// One per wallet per round: a second claim for the same pair fails here.
     #[account(
-        init_if_needed, payer = owner,
+        init, payer = cranker,
+        seeds = [b"claim", round_id.to_le_bytes().as_ref(), owner.key().as_ref()], bump,
+        space = 8 + JackpotClaim::INIT_SPACE
+    )]
+    pub receipt: Box<Account<'info, JackpotClaim>>,
+    #[account(
+        init_if_needed, payer = cranker,
         seeds = [b"jackpot", round_id.to_le_bytes().as_ref()], bump,
         space = 8 + Jackpot::INIT_SPACE
     )]
@@ -1282,26 +1329,36 @@ pub struct ClaimJackpot<'info> {
     pub ore_motherlode: Box<InterfaceAccount<'info, TokenAccount>>,
     /// Created on the spot if the winner has never held SKR, so a hit is never lost to a missing account.
     #[account(
-        init_if_needed, payer = owner,
+        init_if_needed, payer = cranker,
         associated_token::mint = skr_mint, associated_token::authority = owner,
         associated_token::token_program = token_program
     )]
     pub owner_skr: Box<InterfaceAccount<'info, TokenAccount>>,
     /// The same for ORE.
     #[account(
-        init_if_needed, payer = owner,
+        init_if_needed, payer = cranker,
         associated_token::mint = ore_mint, associated_token::authority = owner,
         associated_token::token_program = token_program
     )]
     pub owner_ore: Box<InterfaceAccount<'info, TokenAccount>>,
     /// CHECK: validated as an ORE-owned account of the right size and address.
     pub ore_board: UncheckedAccount<'info>,
-    /// CHECK: validated as an ORE-owned account of the right size and derivation.
+    /// CHECK: ORE's round, validated (owner, size, derivation) by the round's first claim only;
+    /// later claims do not read it, since ORE closes it about a day after the round.
     pub ore_round: UncheckedAccount<'info>,
-    /// CHECK: validated as an ORE-owned account of the right size and derivation.
-    pub ore_miner: UncheckedAccount<'info>,
     pub token_program: Interface<'info, TokenInterface>,
     pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SetAttester<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(seeds = [b"config"], bump = config.bump, has_one = authority)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = authority, seeds = [b"attester"], bump, space = 8 + Attester::INIT_SPACE)]
+    pub attester: Box<Account<'info, Attester>>,
     pub system_program: Program<'info, System>,
 }
 
@@ -1622,6 +1679,10 @@ pub enum GaliError {
     ReleaseTooEarly,
     #[msg("That jackpot has already been released")]
     AlreadyReleased,
+    #[msg("Only Gali's server may send jackpot claims")]
+    NotAttester,
+    #[msg("Those stake numbers do not fit this round")]
+    BadStake,
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { ed25519 } from 'npm:@noble/curves@2.4.0/ed25519.js';
 import bs58 from 'npm:bs58@6';
+import { closesAutomation, setupPaid } from '../_shared/galiMined.ts';
 
 const ORE_PROGRAM = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 const REVENUE_WALLET = 'HDa2MTDdZXnrjTs6RRUUzEqCcrWMWu1fM673Cg7pzQMw';
@@ -85,10 +86,13 @@ const paysGali = (ixs: Ix[], wallet: string) =>
 interface WalletRow { wallet: string; miner: string; last_sig: string | null; last_slot: number | null; gali_auto: boolean }
 
 /** Applies one transaction of a Gali wallet's miner history: returns the round rows to upsert. */
-function apply(w: WalletRow, sig: string, tx: Tx) {
+function apply(w: WalletRow, sig: string, tx: Tx, slot = 0) {
   // keyed by round: one transaction can carry two entries for the same round (the upsert must touch each row once)
   const dep = new Map<number, Record<string, unknown>>(), ore = new Map<number, bigint>();
+  // one row per transaction (the table's key): a second automate in the same transaction replaces the first
+  const setups = new Map<string, { wallet: string; sig: string; slot: number; paid: boolean; closes: boolean }>();
   const out = () => ({
+    setups: [...setups.values()],
     deploys: [...dep.values()],
     ores: [...ore].filter(([, g]) => g > 0n).map(([round_id, g]) => ({ wallet: w.wallet, round_id, ore: oreText(g), checkpoint_sig: sig })),
   });
@@ -99,7 +103,12 @@ function apply(w: WalletRow, sig: string, tx: Tx) {
     const op = opOf(ix);
     if (op < 0 || authorityOf(ix, op) !== w.wallet) return;
     const logs = tx.logs[i] ?? [];
-    if (op === 0) w.gali_auto = fee;
+    if (op === 0) {
+      w.gali_auto = fee;
+      // every setup and top-up, paid or not, in order: the jackpot's check reads the newest one before a deploy
+      const closes = closesAutomation(ix.accounts);
+      setups.set(sig, { wallet: w.wallet, sig, slot, closes, paid: !closes && setupPaid(ix.data ?? '', tx.ixs, w.wallet) });
+    }
     else if (op === 6) {
       const m = logs.map((l) => l.match(/^Round #(\d+): deploying ([\d.]+) SOL to (\d+) squares/)).find(Boolean);
       if (!m || Number(m[3]) <= 0) return; // ORE ignores a second deploy in the same round
@@ -190,7 +199,8 @@ async function syncWallet(w: WalletRow, budget: { tx: number }, end: number) {
       budget.tx--;
       const tx = await readTx(s.signature);
       if (!tx) break; // not finalized yet
-      const { deploys, ores } = apply(w, s.signature, tx);
+      const { deploys, ores, setups } = apply(w, s.signature, tx, s.slot);
+      if (setups.length) { const { error } = await db.from('gali_auto_setups').upsert(setups, { onConflict: 'wallet,sig' }); if (error) throw error; }
       if (deploys.length) { const { error } = await db.from('gali_round_ore').upsert(deploys, { onConflict: 'wallet,round_id' }); if (error) throw error; }
       if (ores.length) { const { error } = await db.from('gali_round_ore').upsert(ores, { onConflict: 'wallet,round_id' }); if (error) throw error; }
     }
@@ -305,15 +315,87 @@ async function fixTotals(end: number) {
   return { fixed, missing, left: count };
 }
 
+/**
+ * One-off, resumable: for wallets synced before gali_auto_setups existed, record every automation setup and top-up at
+ * or before the sync cursor back to the newest close (later ones the sync records). Walks the history newest first.
+ */
+async function backfillSetups(end: number) {
+  const { data, error } = await db.from('gali_ore_wallets').select('wallet,last_slot,setups_before').eq('setups_checked', false);
+  if (error) throw error;
+  const out: Record<string, string> = {};
+  const all = (data ?? []) as { wallet: string; last_slot: number | null; setups_before: string | null }[];
+  const runEnd = end;
+  for (const [k, w] of all.entries()) {
+    if (Date.now() > runEnd) break;
+    // a fair share of what is left of the run, so one long history does not hold up the rest
+    end = Math.min(runEnd, Date.now() + Math.max(5_000, (runEnd - Date.now()) / (all.length - k)));
+    const auto = await pdaOf('automation', w.wallet);
+    let before = w.setups_before ?? undefined, found = false, done = false, timedOut = false;
+    while (!found && !done && !timedOut) {
+      const p = (await rpc('getSignaturesForAddress', [auto, { limit: 1000, ...(before ? { before } : {}), commitment: 'finalized' }])) as Sig[];
+      // read 25 at a time, then go through them in order (newest first)
+      const want = p.filter((s) => !s.err && (w.last_slot === null || s.slot <= w.last_slot));
+      const txs = new Map<string, Tx | null>();
+      for (let i = 0; i < want.length && Date.now() < end; i += 25) {
+        const part = want.slice(i, i + 25);
+        const got = await Promise.all(part.map((s) => readTx(s.signature).catch(() => null)));
+        part.forEach((s, j) => txs.set(s.signature, got[j]));
+        // stop reading ahead once this part holds a close: nothing older matters
+        if (got.some((t) => t && t.signers.includes(w.wallet) && t.ixs.some((x) => opOf(x) === 0 && x.accounts?.[0] === w.wallet && closesAutomation(x.accounts)))) break;
+      }
+      for (const s of p) {
+        if (s.err || (w.last_slot !== null && s.slot > w.last_slot)) { before = s.signature; continue; }
+        if (!txs.has(s.signature)) { timedOut = true; break; }
+        const tx = txs.get(s.signature) ?? null;
+        if (!tx) { timedOut = true; break; } // not readable just now: carry on from here next run
+        before = s.signature;
+        if (!tx.signers.includes(w.wallet)) continue;
+        const ixs = tx.ixs.filter((x) => opOf(x) === 0 && x.accounts?.[0] === w.wallet);
+        if (!ixs.length) continue;
+        const ix = ixs[ixs.length - 1];
+        const closes = closesAutomation(ix.accounts);
+        const { error: e2 } = await db.from('gali_auto_setups').upsert({ wallet: w.wallet, sig: s.signature, slot: s.slot, closes, paid: !closes && setupPaid(ix.data ?? '', tx.ixs, w.wallet) }, { onConflict: 'wallet,sig' });
+        if (e2) throw e2;
+        // everything since the newest close decides; older setups do not matter
+        if (closes) { found = true; break; }
+      }
+      if (p.length < 1000 && !timedOut) done = true;
+    }
+    if (found || done) {
+      await db.from('gali_ore_wallets').update({ setups_checked: true, setups_before: null }).eq('wallet', w.wallet);
+      out[w.wallet.slice(0, 6)] = found ? 'back to a close' : 'whole history';
+    } else {
+      await db.from('gali_ore_wallets').update({ setups_before: before ?? null }).eq('wallet', w.wallet);
+      out[w.wallet.slice(0, 6)] = 'continues next run';
+    }
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
   if (!secret || req.headers.get('x-cron-secret') !== secret) return json(401, { error: 'not allowed' });
   if (!RPC) return json(500, { error: 'missing RPC_URL' });
   const end = Date.now() + RUN_MS, budget = { tx: MAX_TX };
-  const action = await req.json().then((b) => String(b?.action ?? '')).catch(() => '');
+  const body = await req.json().catch(() => ({}));
+  const action = String(body?.action ?? '');
   try {
     if (action === 'fix-totals') return json(200, await fixTotals(end));
     if (action === 'holders') return json(200, { holders: await holders(true) });
+    if (action === 'setups') return json(200, await backfillSetups(end));
+    if (action === 'sync') {
+      // gali-jackpot asks for these wallets first: a jackpot verdict waits on their history being read
+      const want = body?.wallets;
+      const list = Array.isArray(want) ? want.filter((x: unknown) => typeof x === 'string').slice(0, 20) : [];
+      const { data: rows, error: se } = await db.from('gali_ore_wallets').select('wallet,miner,last_sig,last_slot,gali_auto').in('wallet', list);
+      if (se) throw se;
+      const report: Record<string, unknown> = {};
+      for (const w of (rows ?? []) as WalletRow[]) {
+        if (budget.tx <= 0 || Date.now() > end) break;
+        report[w.wallet.slice(0, 6)] = await syncWallet(w, budget, end);
+      }
+      return json(200, { read: MAX_TX - budget.tx, wallets: report });
+    }
     const found = await findWallets(budget);
     if (action === 'fast') return json(200, { found, mining: await miningNow(), holders: await holdersSafe() });
     const { data: wallets, error } = await db.from('gali_ore_wallets').select('wallet,miner,last_sig,last_slot,gali_auto').order('updated_at');

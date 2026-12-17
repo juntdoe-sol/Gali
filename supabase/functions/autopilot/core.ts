@@ -23,6 +23,11 @@ export type ScoreHook = (wallet: string, roundId: bigint, s: RoundScore) => Prom
  * wallets of named Gali miners (the same rule gali_score_round uses). Left out, every open automation is played.
  */
 export type Allow = (wallet: string) => boolean;
+/**
+ * Runs each pass before any deploy (jackpot.ts captureJackpot): saves Gali wallets' stakes on a motherlode round's
+ * winning square while ORE still holds them. If it throws, the pass sends nothing, because a deploy would wipe them.
+ */
+export type Capture = (current: bigint, phase: Phase) => Promise<string | null>;
 
 export const ORE_PROGRAM_ID = new PublicKey('oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv');
 const ENTROPY_PROGRAM_ID = new PublicKey('3jSkUuYBoJzQPMEzTvkDFXCZUBksPamrVhrnHR9igu2X');
@@ -192,20 +197,35 @@ async function scorePrevious(conn: Connection, batch: Auto[], miners: ({ data: B
   if (scored.size > 20_000) scored.clear();
 }
 
-export interface PassResult { phase: Phase; round: string; candidates: number; sent: number; skipped: number; failed: number; errors: string[]; /** slots until the round ends (mining or locked), else 0 */ slotsLeft: number }
+export interface PassResult { phase: Phase; round: string; candidates: number; sent: number; skipped: number; failed: number; errors: string[]; /** slots until the round ends (mining or locked), else 0 */ slotsLeft: number; /** what the jackpot capture saved */ jackpot?: string }
 
 /**
  * One pass: read the board, find automations to run, send one transaction each.
  * `done` remembers (authority, round) pairs already sent this invocation. `allow` limits it to Gali's players.
  */
-export async function pass(conn: Connection, signer: Keypair, done: Set<string>, onScore?: ScoreHook, allow?: Allow): Promise<PassResult> {
+export async function pass(conn: Connection, signer: Keypair, done: Set<string>, onScore?: ScoreHook, allow?: Allow, capture?: Capture): Promise<PassResult> {
   const [boardInfo, slot] = await Promise.all([conn.getAccountInfo(BOARD), conn.getSlot('confirmed')]);
   if (!boardInfo) throw new Error('ORE board not found');
   const board = decodeBoard(Buffer.from(boardInfo.data));
   const phase = phaseOf(board, slot);
   const slotsLeft = phase === 'mining' || phase === 'locked' ? Number(board.endSlot - BigInt(slot)) : 0;
   const res: PassResult = { phase, round: board.roundId.toString(), candidates: 0, sent: 0, skipped: 0, failed: 0, errors: [], slotsLeft };
-  if (phase === 'locked' || phase === 'intermission') return res;
+  if (phase === 'locked' || phase === 'intermission') {
+    // the round is closing: a snapshot of Gali's stakes, best effort (it holds nothing)
+    if (capture) await capture(board.roundId, phase).catch((e) => res.errors.push(`jackpot snapshot: ${String((e as Error)?.message ?? e).slice(0, 120)}`));
+    return res;
+  }
+  if (capture) {
+    try {
+      const note = await capture(board.roundId, phase);
+      if (note) res.jackpot = note;
+    } catch (e) {
+      // a motherlode round's Gali stakes are not saved yet: deploy nothing (it would wipe them) and try again next pass
+      res.errors.push(`jackpot capture, holding this pass: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+      res.failed += 1;
+      return res;
+    }
+  }
   const accounts = await conn.getProgramAccounts(ORE_PROGRAM_ID, {
     commitment: 'confirmed',
     filters: [{ dataSize: SIZE.automation }, { memcmp: { offset: DISC + 48, bytes: EXECUTOR_ADDRESS.toBase58() } }],
@@ -265,7 +285,7 @@ export function nextGap(r: PassResult, gapMs: number): number {
 }
 
 /** Run passes until `budgetMs` is used up, so every round in the window is played. */
-export async function run(conn: Connection, signer: Keypair, budgetMs: number, gapMs = 4000, now: () => number = Date.now, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), onScore?: ScoreHook, allow?: Allow): Promise<PassResult[]> {
+export async function run(conn: Connection, signer: Keypair, budgetMs: number, gapMs = 4000, now: () => number = Date.now, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), onScore?: ScoreHook, allow?: Allow, capture?: Capture): Promise<PassResult[]> {
   const done = new Set<string>();
   failures.clear();
   const out: PassResult[] = [];
@@ -273,7 +293,7 @@ export async function run(conn: Connection, signer: Keypair, budgetMs: number, g
   while (now() < end) {
     let r: PassResult;
     try {
-      r = await pass(conn, signer, done, onScore, allow);
+      r = await pass(conn, signer, done, onScore, allow, capture);
     } catch (e) {
       r = { phase: 'waiting', round: '?', candidates: 0, sent: 0, skipped: 0, failed: 1, errors: [String((e as Error)?.message ?? e).slice(0, 160)], slotsLeft: 0 };
     }

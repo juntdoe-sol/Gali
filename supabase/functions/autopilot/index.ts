@@ -7,7 +7,8 @@
 // It only plays for named Gali miners (gali_miners.name set, the rule gali_score_round uses). If that list can't be
 // read, it plays for nobody this run: the server key must never pay for ORE miners outside Gali.
 import { Buffer, Connection, PublicKey } from './deps.ts';
-import { loadKey, run, type Allow, type ScoreHook } from './core.ts';
+import { loadKey, run, type Allow, type Capture, type ScoreHook } from './core.ts';
+import { captureJackpot, restDb, snapshotClosing } from './jackpot.ts';
 
 /** ORE's treasury: its first field is the motherlode pool, in grams (app/src/chain/ore/accounts.ts) */
 const TREASURY = new PublicKey('45db2FSR4mcXdSVVZbKbwojU6uYDpMyhpEi7cC8nHaWG');
@@ -69,10 +70,21 @@ Deno.serve(async (req) => {
     skipNote = `skip check failed, playing: ${String((e as Error)?.message ?? e).slice(0, 80)}`;
   }
   const allow: Allow = (wallet) => players.has(wallet) && !skipNow.has(wallet);
-  const passes = listError ? [] : await run(conn, signer, 50_000, 4000, Date.now, (ms) => new Promise((r) => setTimeout(r, ms)), onScore, allow);
+  // Gali's jackpot: save every Gali wallet's stake on a motherlode round's winning square before any deploy wipes it.
+  // Off until GALI_JACKPOT_PROGRAM_ID is set. The gali-jackpot function decides and pays later.
+  const capture: Capture | undefined = Deno.env.get('GALI_JACKPOT_PROGRAM_ID') && base && key
+    ? (current, phase) => (phase === 'locked' || phase === 'intermission' ? snapshotClosing(conn, restDb(base, key), current, phase).then(() => null) : captureJackpot(conn, restDb(base, key), current))
+    : undefined;
+  // with no player list there are no passes, but a finished motherlode round must still be captured
+  let captureNote: string | null = null;
+  if (listError && capture) {
+    const b = await conn.getAccountInfo(new PublicKey('BrcSxdp1nXFzou1YyDnQJcPNBNHgoypZmTsyKBSLLXzi')).catch(() => null);
+    if (b) captureNote = await captureJackpot(conn, restDb(base!, key!), Buffer.from(b.data).readBigUInt64LE(8)).catch((e) => `capture failed: ${String((e as Error)?.message ?? e).slice(0, 100)}`);
+  }
+  const passes = listError ? [] : await run(conn, signer, 50_000, 4000, Date.now, (ms) => new Promise((r) => setTimeout(r, ms)), onScore, allow, capture);
   const sent = passes.reduce((n, p) => n + p.sent, 0);
   const failed = passes.reduce((n, p) => n + p.failed, 0);
-  const report = { executor: signer.publicKey.toBase58(), passes: passes.length, sent, failed, rounds: [...new Set(passes.map((p) => p.round))], players: players.size, skipped_expensive: skipNow.size, skip: skipNote, errors: [...(listError ? [listError] : []), ...passes.flatMap((p) => p.errors)].slice(0, 8).map(noKey) };
+  const report = { executor: signer.publicKey.toBase58(), passes: passes.length, sent, failed, rounds: [...new Set(passes.map((p) => p.round))], players: players.size, skipped_expensive: skipNow.size, skip: skipNote, jackpot: [captureNote, ...passes.map((p) => p.jackpot)].filter(Boolean).join('; ') || undefined, errors: [...(listError ? [listError] : []), ...passes.flatMap((p) => p.errors)].slice(0, 8).map(noKey) };
   console.log(JSON.stringify(report));
   return json(200, report);
 });

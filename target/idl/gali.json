@@ -8,6 +8,387 @@
   },
   "instructions": [
     {
+      "name": "accept_authority",
+      "docs": [
+        "Step 2: the proposed authority signs to take over."
+      ],
+      "discriminator": [
+        107,
+        86,
+        198,
+        91,
+        33,
+        12,
+        107,
+        160
+      ],
+      "accounts": [
+        {
+          "name": "new_authority",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "buy_gear",
+      "docs": [
+        "Buy a gear item with SKR. `max_price` is the most raw SKR the buyer accepts;",
+        "see `buy_gear_ore`."
+      ],
+      "discriminator": [
+        202,
+        140,
+        42,
+        43,
+        206,
+        81,
+        8,
+        28
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "player",
+          "writable": true
+        },
+        {
+          "name": "skr_mint"
+        },
+        {
+          "name": "user_ata",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "motherlode",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "item",
+          "type": "u8"
+        },
+        {
+          "name": "max_price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "buy_gear_ore",
+      "docs": [
+        "Buy a gear item with $ORE instead of SKR. Same items, same USD prices, same",
+        "one-per-player rule. `ore_motherlode_bps` of the ORE goes to Gali's ORE jackpot",
+        "pool and the rest to the treasury, so ORE spent on cosmetics comes back to winners.",
+        "",
+        "`max_price` is the most raw ORE the buyer accepts. A rate change landing",
+        "between the buyer seeing a price and their transaction executing makes the",
+        "sale fail with `PriceAboveMax` instead of charging more."
+      ],
+      "discriminator": [
+        48,
+        48,
+        241,
+        192,
+        47,
+        251,
+        76,
+        78
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "player",
+          "writable": true
+        },
+        {
+          "name": "ore_mint"
+        },
+        {
+          "name": "user_ata",
+          "writable": true
+        },
+        {
+          "name": "ore_treasury",
+          "writable": true
+        },
+        {
+          "name": "ore_motherlode",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "item",
+          "type": "u8"
+        },
+        {
+          "name": "max_price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "claim_jackpot",
+      "docs": [
+        "Pay one Gali player their share of a round's jackpot. Only Gali's attester may send it."
+      ],
+      "discriminator": [
+        28,
+        214,
+        134,
+        248,
+        249,
+        81,
+        206,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "writable": true,
+          "signer": true,
+          "docs": [
+            "Gali's server key, the only one allowed to claim."
+          ]
+        },
+        {
+          "name": "attester",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116,
+                  101,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "config",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "round_id"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "jackpot",
+          "writable": true
+        },
+        {
+          "name": "skr_mint"
+        },
+        {
+          "name": "ore_mint"
+        },
+        {
+          "name": "motherlode",
+          "writable": true
+        },
+        {
+          "name": "ore_motherlode",
+          "writable": true
+        },
+        {
+          "name": "owner_skr",
+          "docs": [
+            "Created on the spot if the winner has never held SKR, so a hit is never lost to a missing account."
+          ],
+          "writable": true
+        },
+        {
+          "name": "owner_ore",
+          "docs": [
+            "The same for ORE."
+          ],
+          "writable": true
+        },
+        {
+          "name": "ore_board"
+        },
+        {
+          "name": "ore_round"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program"
+        },
+        {
+          "name": "system_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "round_id",
+          "type": "u64"
+        },
+        {
+          "name": "stake",
+          "type": "u64"
+        },
+        {
+          "name": "gali_total",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_motherlode",
+      "docs": [
+        "Anyone (team, sponsors, partners) can add SKR to the Motherlode Pool."
+      ],
+      "discriminator": [
+        31,
+        167,
+        176,
+        17,
+        72,
+        194,
+        1,
+        87
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "skr_mint"
+        },
+        {
+          "name": "funder_ata",
+          "writable": true
+        },
+        {
+          "name": "motherlode",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_ore",
+      "docs": [
+        "Top up the $ORE pool. Anyone may: the team, ORE themselves, a sponsor, a player.",
+        "The pool has no withdraw path, so what goes in can only leave as a payout."
+      ],
+      "discriminator": [
+        124,
+        127,
+        96,
+        93,
+        252,
+        172,
+        200,
+        6
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "ore_mint"
+        },
+        {
+          "name": "funder_ata",
+          "writable": true
+        },
+        {
+          "name": "ore_motherlode",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "init_config",
       "discriminator": [
         23,
@@ -94,253 +475,35 @@
       ]
     },
     {
-      "name": "set_token_prices",
-      "docs": [
-        "Set what one whole SKR and one whole ORE cost, in millionths of a dollar.",
-        "",
-        "Gear is priced in dollars, so this is the only thing that decides how many",
-        "tokens an item costs. It is admin-only and stamped with the time, and",
-        "`price_max_age_secs` is what stops a forgotten rate from selling a $270 item",
-        "for pennies after the token moves.",
-        "",
-        "Each rate may move at most 50% up or down per call, so a fat-fingered or",
-        "compromised update cannot reprice the shop by orders of magnitude in one",
-        "transaction. Buyers are protected separately by `max_price` on each buy."
-      ],
+      "name": "init_player",
       "discriminator": [
-        99,
-        120,
-        198,
-        45,
-        165,
-        177,
-        173,
-        129
-      ],
-      "accounts": [
-        {
-          "name": "authority",
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true
-        }
-      ],
-      "args": [
-        {
-          "name": "skr_price_micro",
-          "type": "u64"
-        },
-        {
-          "name": "ore_price_micro",
-          "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "update_config",
-      "docs": [
-        "Change game settings. Only fields that are `Some` change. The SKR and ORE mints are fixed."
-      ],
-      "discriminator": [
-        29,
-        158,
-        252,
-        191,
-        10,
-        83,
+        114,
+        27,
         219,
-        99
-      ],
-      "accounts": [
-        {
-          "name": "authority",
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true
-        }
-      ],
-      "args": [
-        {
-          "name": "u",
-          "type": {
-            "defined": {
-              "name": "ConfigUpdate"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "set_paused",
-      "docs": [
-        "Stop (or restart) gear sales, round recording and jackpot claims. Staking and unstaking always work."
-      ],
-      "discriminator": [
-        91,
-        60,
-        125,
-        192,
-        176,
-        225,
-        166,
-        218
-      ],
-      "accounts": [
-        {
-          "name": "authority",
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true
-        }
-      ],
-      "args": [
-        {
-          "name": "paused",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "name": "fund_ore",
-      "docs": [
-        "Top up the $ORE pool. Anyone may: the team, ORE themselves, a sponsor, a player.",
-        "The pool has no withdraw path, so what goes in can only leave as a payout."
-      ],
-      "discriminator": [
-        124,
-        127,
-        96,
-        93,
-        252,
-        172,
-        200,
-        6
-      ],
-      "accounts": [
-        {
-          "name": "funder",
-          "signer": true
-        },
-        {
-          "name": "config"
-        },
-        {
-          "name": "ore_mint"
-        },
-        {
-          "name": "funder_ata",
-          "writable": true
-        },
-        {
-          "name": "ore_motherlode",
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        }
-      ],
-      "args": [
-        {
-          "name": "amount",
-          "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "withdraw_treasury_ore",
-      "docs": [
-        "The authority's share of ORE gear sales. The pools have no withdraw path, same as SKR."
-      ],
-      "discriminator": [
-        55,
-        154,
-        153,
-        98,
-        225,
-        122,
-        125,
-        172
-      ],
-      "accounts": [
-        {
-          "name": "authority",
-          "signer": true
-        },
-        {
-          "name": "config"
-        },
-        {
-          "name": "ore_mint"
-        },
-        {
-          "name": "ore_treasury",
-          "writable": true
-        },
-        {
-          "name": "destination",
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        }
-      ],
-      "args": [
-        {
-          "name": "amount",
-          "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "withdraw_treasury",
-      "docs": [
-        "Move SKR from the treasury (the protocol's cut of gear sales) to any SKR account."
-      ],
-      "discriminator": [
-        40,
-        63,
-        122,
-        158,
         144,
-        216,
-        83,
-        96
+        50,
+        15,
+        228,
+        66
       ],
       "accounts": [
         {
-          "name": "authority",
+          "name": "payer",
+          "writable": true,
           "signer": true
         },
         {
-          "name": "config"
+          "name": "owner"
         },
         {
-          "name": "skr_mint"
-        },
-        {
-          "name": "treasury",
+          "name": "player",
           "writable": true
         },
         {
-          "name": "destination",
-          "writable": true
-        },
-        {
-          "name": "token_program"
+          "name": "system_program"
         }
       ],
-      "args": [
-        {
-          "name": "amount",
-          "type": "u64"
-        }
-      ]
+      "args": []
     },
     {
       "name": "propose_authority",
@@ -372,110 +535,6 @@
         {
           "name": "new_authority",
           "type": "pubkey"
-        }
-      ]
-    },
-    {
-      "name": "accept_authority",
-      "docs": [
-        "Step 2: the proposed authority signs to take over."
-      ],
-      "discriminator": [
-        107,
-        86,
-        198,
-        91,
-        33,
-        12,
-        107,
-        160
-      ],
-      "accounts": [
-        {
-          "name": "new_authority",
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "init_player",
-      "discriminator": [
-        114,
-        27,
-        219,
-        144,
-        50,
-        15,
-        228,
-        66
-      ],
-      "accounts": [
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "player",
-          "writable": true
-        },
-        {
-          "name": "system_program"
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "set_session",
-      "docs": [
-        "Authorise a device-held session key to deploy SOL (and pay rent) for this player,",
-        "so the phone doesn't ask the wallet to sign every round. Optionally funds it with SOL to deploy."
-      ],
-      "discriminator": [
-        156,
-        135,
-        126,
-        111,
-        184,
-        206,
-        194,
-        141
-      ],
-      "accounts": [
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "player",
-          "writable": true
-        },
-        {
-          "name": "session",
-          "writable": true
-        },
-        {
-          "name": "system_program"
-        }
-      ],
-      "args": [
-        {
-          "name": "session",
-          "type": "pubkey"
-        },
-        {
-          "name": "expires_at",
-          "type": "i64"
-        },
-        {
-          "name": "fund_lamports",
-          "type": "u64"
         }
       ]
     },
@@ -554,110 +613,6 @@
       ]
     },
     {
-      "name": "claim_jackpot",
-      "docs": [
-        "Take this player's share of Gali's jackpot for an ORE round that hit ORE's",
-        "motherlode.",
-        "",
-        "ORE pays its own motherlode in ORE, split across the winning square by each",
-        "miner's slice of it. Gali pays both its pools on top of that same event, to",
-        "the same people, in the same proportions. One hit, three assets in the",
-        "wallet, and Gali mints none of them: the pools are what players put in",
-        "buying gear.",
-        "",
-        "Both pools are paid in one call rather than two, so a winner cannot take the",
-        "SKR and leave the ORE behind for someone else's share to grow into.",
-        "",
-        "Signed by the player, because it moves value to them. Everything it decides",
-        "comes out of ORE-owned accounts.",
-        "",
-        "Claims go in round order, like `record_ore_round`: claiming a later jackpot",
-        "first refuses every earlier one. The winner's SKR and ORE token accounts are",
-        "created here if they do not exist yet, paid for by the winner."
-      ],
-      "discriminator": [
-        28,
-        214,
-        134,
-        248,
-        249,
-        81,
-        206,
-        198
-      ],
-      "accounts": [
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true
-        },
-        {
-          "name": "player",
-          "writable": true
-        },
-        {
-          "name": "jackpot",
-          "writable": true
-        },
-        {
-          "name": "skr_mint"
-        },
-        {
-          "name": "ore_mint"
-        },
-        {
-          "name": "motherlode",
-          "writable": true
-        },
-        {
-          "name": "ore_motherlode",
-          "writable": true
-        },
-        {
-          "name": "owner_skr",
-          "docs": [
-            "Created on the spot if the winner has never held SKR, so a hit is never lost to a missing account."
-          ],
-          "writable": true
-        },
-        {
-          "name": "owner_ore",
-          "docs": [
-            "The same for ORE."
-          ],
-          "writable": true
-        },
-        {
-          "name": "ore_board"
-        },
-        {
-          "name": "ore_round"
-        },
-        {
-          "name": "ore_miner"
-        },
-        {
-          "name": "token_program"
-        },
-        {
-          "name": "associated_token_program"
-        },
-        {
-          "name": "system_program"
-        }
-      ],
-      "args": [
-        {
-          "name": "round_id",
-          "type": "u64"
-        }
-      ]
-    },
-    {
       "name": "release_jackpot",
       "docs": [
         "Hand a jackpot's unclaimed remainder back to the pools.",
@@ -702,70 +657,127 @@
       ]
     },
     {
-      "name": "fund_motherlode",
+      "name": "set_attester",
       "docs": [
-        "Anyone (team, sponsors, partners) can add SKR to the Motherlode Pool."
+        "Name the key allowed to send jackpot claims."
       ],
       "discriminator": [
-        31,
-        167,
-        176,
-        17,
-        72,
-        194,
-        1,
-        87
+        56,
+        199,
+        234,
+        175,
+        198,
+        241,
+        83,
+        29
       ],
       "accounts": [
         {
-          "name": "funder",
-          "signer": true
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
         },
         {
-          "name": "config"
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
-          "name": "skr_mint"
+          "name": "attester",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116,
+                  101,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
         },
         {
-          "name": "funder_ata",
-          "writable": true
-        },
-        {
-          "name": "motherlode",
-          "writable": true
-        },
-        {
-          "name": "token_program"
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
         {
-          "name": "amount",
-          "type": "u64"
+          "name": "attester",
+          "type": "pubkey"
         }
       ]
     },
     {
-      "name": "buy_gear_ore",
+      "name": "set_paused",
       "docs": [
-        "Buy a gear item with $ORE instead of SKR. Same items, same USD prices, same",
-        "one-per-player rule. `ore_motherlode_bps` of the ORE goes to Gali's ORE jackpot",
-        "pool and the rest to the treasury, so ORE spent on cosmetics comes back to winners.",
-        "",
-        "`max_price` is the most raw ORE the buyer accepts. A rate change landing",
-        "between the buyer seeing a price and their transaction executing makes the",
-        "sale fail with `PriceAboveMax` instead of charging more."
+        "Stop (or restart) gear sales, round recording and jackpot claims. Staking and unstaking always work."
       ],
       "discriminator": [
-        48,
-        48,
-        241,
+        91,
+        60,
+        125,
         192,
-        47,
-        251,
-        76,
-        78
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_session",
+      "docs": [
+        "Authorise a device-held session key to deploy SOL (and pay rent) for this player,",
+        "so the phone doesn't ask the wallet to sign every round. Optionally funds it with SOL to deploy."
+      ],
+      "discriminator": [
+        156,
+        135,
+        126,
+        111,
+        184,
+        206,
+        194,
+        141
       ],
       "accounts": [
         {
@@ -774,38 +786,73 @@
           "signer": true
         },
         {
-          "name": "config"
-        },
-        {
           "name": "player",
           "writable": true
         },
         {
-          "name": "ore_mint"
-        },
-        {
-          "name": "user_ata",
+          "name": "session",
           "writable": true
         },
         {
-          "name": "ore_treasury",
-          "writable": true
-        },
-        {
-          "name": "ore_motherlode",
-          "writable": true
-        },
-        {
-          "name": "token_program"
+          "name": "system_program"
         }
       ],
       "args": [
         {
-          "name": "item",
-          "type": "u8"
+          "name": "session",
+          "type": "pubkey"
         },
         {
-          "name": "max_price",
+          "name": "expires_at",
+          "type": "i64"
+        },
+        {
+          "name": "fund_lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_token_prices",
+      "docs": [
+        "Set what one whole SKR and one whole ORE cost, in millionths of a dollar.",
+        "",
+        "Gear is priced in dollars, so this is the only thing that decides how many",
+        "tokens an item costs. It is admin-only and stamped with the time, and",
+        "`price_max_age_secs` is what stops a forgotten rate from selling a $270 item",
+        "for pennies after the token moves.",
+        "",
+        "Each rate may move at most 50% up or down per call, so a fat-fingered or",
+        "compromised update cannot reprice the shop by orders of magnitude in one",
+        "transaction. Buyers are protected separately by `max_price` on each buy."
+      ],
+      "discriminator": [
+        99,
+        120,
+        198,
+        45,
+        165,
+        177,
+        173,
+        129
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "skr_price_micro",
+          "type": "u64"
+        },
+        {
+          "name": "ore_price_micro",
           "type": "u64"
         }
       ]
@@ -848,6 +895,53 @@
         },
         {
           "name": "ore_vault",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "stake_skr",
+      "discriminator": [
+        1,
+        218,
+        232,
+        36,
+        151,
+        113,
+        160,
+        26
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "player",
+          "writable": true
+        },
+        {
+          "name": "skr_mint"
+        },
+        {
+          "name": "user_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
           "writable": true
         },
         {
@@ -922,53 +1016,6 @@
       ]
     },
     {
-      "name": "stake_skr",
-      "discriminator": [
-        1,
-        218,
-        232,
-        36,
-        151,
-        113,
-        160,
-        26
-      ],
-      "accounts": [
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "config"
-        },
-        {
-          "name": "player",
-          "writable": true
-        },
-        {
-          "name": "skr_mint"
-        },
-        {
-          "name": "user_ata",
-          "writable": true
-        },
-        {
-          "name": "vault",
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        }
-      ],
-      "args": [
-        {
-          "name": "amount",
-          "type": "u64"
-        }
-      ]
-    },
-    {
       "name": "unstake_skr",
       "discriminator": [
         110,
@@ -1022,47 +1069,73 @@
       ]
     },
     {
-      "name": "buy_gear",
+      "name": "update_config",
       "docs": [
-        "Buy a gear item with SKR. `max_price` is the most raw SKR the buyer accepts;",
-        "see `buy_gear_ore`."
+        "Change game settings. Only fields that are `Some` change. The SKR and ORE mints are fixed."
       ],
       "discriminator": [
-        202,
-        140,
-        42,
-        43,
-        206,
-        81,
-        8,
-        28
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
       ],
       "accounts": [
         {
-          "name": "owner",
-          "writable": true,
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "u",
+          "type": {
+            "defined": {
+              "name": "ConfigUpdate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw_treasury",
+      "docs": [
+        "Move SKR from the treasury (the protocol's cut of gear sales) to any SKR account."
+      ],
+      "discriminator": [
+        40,
+        63,
+        122,
+        158,
+        144,
+        216,
+        83,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "authority",
           "signer": true
         },
         {
           "name": "config"
         },
         {
-          "name": "player",
-          "writable": true
-        },
-        {
           "name": "skr_mint"
-        },
-        {
-          "name": "user_ata",
-          "writable": true
         },
         {
           "name": "treasury",
           "writable": true
         },
         {
-          "name": "motherlode",
+          "name": "destination",
           "writable": true
         },
         {
@@ -1071,17 +1144,71 @@
       ],
       "args": [
         {
-          "name": "item",
-          "type": "u8"
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_treasury_ore",
+      "docs": [
+        "The authority's share of ORE gear sales. The pools have no withdraw path, same as SKR."
+      ],
+      "discriminator": [
+        55,
+        154,
+        153,
+        98,
+        225,
+        122,
+        125,
+        172
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
         },
         {
-          "name": "max_price",
+          "name": "config"
+        },
+        {
+          "name": "ore_mint"
+        },
+        {
+          "name": "ore_treasury",
+          "writable": true
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
           "type": "u64"
         }
       ]
     }
   ],
   "accounts": [
+    {
+      "name": "Attester",
+      "discriminator": [
+        145,
+        187,
+        162,
+        7,
+        215,
+        117,
+        215,
+        94
+      ]
+    },
     {
       "name": "Config",
       "discriminator": [
@@ -1106,6 +1233,19 @@
         85,
         23,
         131
+      ]
+    },
+    {
+      "name": "JackpotClaim",
+      "discriminator": [
+        201,
+        223,
+        141,
+        36,
+        70,
+        201,
+        135,
+        121
       ]
     },
     {
@@ -1483,9 +1623,35 @@
       "code": 6024,
       "name": "AlreadyReleased",
       "msg": "That jackpot has already been released"
+    },
+    {
+      "code": 6025,
+      "name": "NotAttester",
+      "msg": "Only Gali's server may send jackpot claims"
+    },
+    {
+      "code": 6026,
+      "name": "BadStake",
+      "msg": "Those stake numbers do not fit this round"
     }
   ],
   "types": [
+    {
+      "name": "Attester",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "key",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
     {
       "name": "AuthorityChanged",
       "type": {
@@ -1917,13 +2083,45 @@
             "type": "u8"
           },
           {
+            "name": "gali_total",
+            "type": "u64"
+          },
+          {
+            "name": "stake_claimed",
+            "type": "u64"
+          },
+          {
             "name": "reserved",
             "type": {
               "array": [
                 "u8",
-                32
+                16
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "JackpotClaim",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

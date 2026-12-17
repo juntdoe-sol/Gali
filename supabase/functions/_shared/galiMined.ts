@@ -70,3 +70,107 @@ export async function minedInGali(call: Call, wallet: string, k: Keys): Promise<
   }
   return false;
 }
+
+/* ---------- the jackpot's stricter check, for one round ---------- */
+
+const bitsOf = (m: bigint) => {
+  let n = 0n;
+  for (let i = 0n; i < 25n; i++) if (m & (1n << i)) n++;
+  return n;
+};
+const u64le = (d: Uint8Array, o: number) => {
+  let v = 0n;
+  for (let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(d[o + i] ?? 0);
+  return v;
+};
+/** Lamports this transaction sent from `wallet` to Gali's revenue wallet. */
+const paidToGali = (ixs: Ix[], wallet: string) =>
+  ixs.reduce((sum, ix) => sum + (ix.program === 'system' && ix.parsed?.type === 'transfer' && ix.parsed.info?.source === wallet && ix.parsed.info.destination === REVENUE_WALLET ? BigInt(ix.parsed.info.lamports ?? 0) : 0n), 0n);
+/**
+ * The least fee that counts as Gali's. Gali charges 1% now (app/src/chain/light.ts platformFee), 0.25% before
+ * 25 Nov 2026, and older app builds still in players' hands send 0.25%: the floor is the lowest rate Gali has charged.
+ */
+const GALI_FEE_FLOOR_BPS = 25n;
+const onePercent = (lamports: bigint) => (lamports * GALI_FEE_FLOOR_BPS) / 10_000n;
+
+/**
+ * Did this automation setup (or top-up) pay Gali's 1% on every round it funds? The app charges 1% of
+ * amount x squares x rounds, where rounds = deposit / (amount x squares + executor fee) (app/src/chain/ore/tx.ts).
+ * A Random automation's mask may be a count of squares or a bitmask: the smaller requirement of the two is used.
+ */
+export function setupPaid(ixData: string, ixs: Ix[], wallet: string): boolean {
+  let d: Uint8Array;
+  try { d = b58dec(ixData); } catch { return false; }
+  const amount = u64le(d, 1), deposit = u64le(d, 9), fee = u64le(d, 17), mask = u64le(d, 25), strategy = d[33];
+  const paid = paidToGali(ixs, wallet);
+  if (paid <= 0n) return false;
+  const counts = new Set([bitsOf(mask)]);
+  if (strategy === 0 && mask >= 1n && mask <= 25n) counts.add(mask);
+  let need: bigint | null = null;
+  for (const n of counts) {
+    const perRound = amount * n + fee;
+    const rounds = perRound > 0n ? deposit / perRound : 0n;
+    if (rounds < 1n) continue; // funds no whole round: nothing a fee could be 1% of
+    const r = onePercent(amount * n * rounds);
+    if (need === null || r < need) need = r;
+  }
+  return need !== null && paid >= need;
+}
+
+/** An automate instruction that closes the automation (the app's Stop): its executor is the default key. */
+export const closesAutomation = (accounts: string[] | undefined) => accounts?.[2] === '11111111111111111111111111111111';
+
+/**
+ * Was every deploy `wallet` made in this round made through Gali? For the jackpot, which pays real tokens, so it is
+ * stricter than minedInGali:
+ * - the player's own deploy must pay Gali's 1% of what the transaction deployed (a 1-lamport tip does not count);
+ * - a deploy pressed by an executor (Gali's server, the player's phone, anyone) counts only if the newest automation
+ *   setup or top-up at or before it paid Gali's 1% on every round it funds (`setupBefore`, from gali-ore's in-order
+ *   history: gali_auto_setups);
+ * - one deploy made elsewhere in the same round makes the answer no.
+ *
+ * `from`..`to` (unix seconds) must cover the round. True or false once known; null when the chain or the setup record
+ * could not answer yet (a transaction that could not be read, history too long to walk), and the caller asks again.
+ */
+export async function minedInGaliRound(
+  call: Call, wallet: string, k: Keys, from: number, to: number,
+  setupBefore: (slot: number) => Promise<boolean | null>,
+): Promise<boolean | null> {
+  const inWindow: (Sig & { blockTime?: number | null })[] = [];
+  let reached = false;
+  for (let before: string | undefined, i = 0; i < 10; i++) {
+    const p = (await call('getSignaturesForAddress', [k.miner, { limit: PAGE, ...(before ? { before } : {}), commitment: 'finalized' }])) as (Sig & { blockTime?: number | null })[];
+    for (const s of p) {
+      const t = s.blockTime ?? null;
+      if (t !== null && t < from) { reached = true; break; }
+      if (!s.err && (t === null || t <= to)) inWindow.push(s);
+    }
+    if (reached || p.length < PAGE) { reached = true; break; }
+    before = p[p.length - 1].signature;
+  }
+  if (!reached) return null;
+  let deploys = 0;
+  let unknown = false;
+  for (const s of inWindow) {
+    const tx = await read(call, s.signature);
+    if (!tx) { unknown = true; continue; }
+    const mine = tx.ixs.filter((x) => opOf(x) === 6 && x.accounts?.[1] === wallet && x.accounts?.[6] === k.round);
+    if (!mine.length) continue;
+    deploys++;
+    let gali: boolean | null;
+    if (tx.signers.includes(wallet)) {
+      // the player's own deploy: Gali's fee in the same transaction, at least 1% of everything it deployed
+      const deployed = mine.reduce((sum, ix) => {
+        const d = b58dec(ix.data ?? '');
+        return sum + u64le(d, 1) * bitsOf(u64le(d, 9) & 0x1ffffffn);
+      }, 0n);
+      const paid = paidToGali(tx.ixs, wallet);
+      gali = deployed > 0n && paid > 0n && paid >= onePercent(deployed);
+    } else if (tx.signers.includes(AI_EXECUTOR)) gali = true; // retired; it only ever played automations made in Gali
+    else gali = await setupBefore(s.slot);
+    if (gali === false) return false;
+    if (gali === null) unknown = true;
+  }
+  if (unknown || !deploys) return null;
+  return true;
+}

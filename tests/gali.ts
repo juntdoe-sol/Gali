@@ -1,3 +1,4 @@
+import * as path from 'path';
 /**
  * Gali's tests, against the ORE-backed program.
  *
@@ -23,7 +24,7 @@ import {
   mintTo,
   TOKEN_PROGRAM_ID,
 } from '@solana/spl-token';
-import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
 import galiIdl from '../target/idl/gali.json';
 import oreIdl from '../target/idl/ore_mock.json';
@@ -126,6 +127,7 @@ describe('gali on ORE', () => {
     await program.methods
       .initPlayer()
       .accountsStrict({
+        payer: kp.publicKey,
         owner: kp.publicKey,
         player: playerPda(kp.publicKey),
         systemProgram: SystemProgram.programId,
@@ -715,13 +717,30 @@ describe('gali on ORE', () => {
         .rpc();
     };
 
-    const claim = (owner: Keypair, skrAta: PublicKey, oreAta: PublicKey, roundId: number) =>
-      program.methods
-        .claimJackpot(new BN(roundId))
+    const attesterPda = find(Buffer.from('attester'));
+    const claimPda = (roundId: number, owner: PublicKey) => {
+      const b = Buffer.alloc(8);
+      b.writeBigUInt64LE(BigInt(roundId));
+      return find(Buffer.from('claim'), b, owner.toBuffer());
+    };
+    // Gali's records for each round: every Gali wallet's SOL on the winning square (the server's job in production)
+    const galiStakes = new Map<number, Map<string, number>>();
+    const galiTotal = (roundId: number) => [...(galiStakes.get(roundId)?.values() ?? [])].reduce((a, b) => a + b, 0);
+
+    before(async () => {
+      // the test wallet plays Gali's server
+      await program.methods.setAttester(admin.publicKey).accountsStrict({ authority: admin.publicKey, config, attester: attesterPda, systemProgram: SystemProgram.programId }).rpc();
+    });
+
+    const claimAs = (cranker: Keypair | null, owner: PublicKey, skrAta: PublicKey, oreAta: PublicKey, roundId: number, stake: number, total: number) => {
+      const m = program.methods
+        .claimJackpot(new BN(roundId), new BN(stake), new BN(total))
         .accountsStrict({
-          owner: owner.publicKey,
+          cranker: cranker ? cranker.publicKey : admin.publicKey,
+          attester: attesterPda,
+          owner,
           config,
-          player: playerPda(owner.publicKey),
+          receipt: claimPda(roundId, owner),
           jackpot: jackpotPda(roundId),
           skrMint,
           oreMint,
@@ -731,49 +750,35 @@ describe('gali on ORE', () => {
           ownerOre: oreAta,
           oreBoard: oreBoardPda(),
           oreRound: oreRoundPda(roundId),
-          oreMiner: oreMinerPda(owner.publicKey),
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           systemProgram: SystemProgram.programId,
-        })
-        .signers([owner])
-        .rpc();
+        });
+      return cranker ? m.signers([cranker]).rpc() : m.rpc();
+    };
+    /** Gali's server pays `owner` their recorded share of the round. */
+    const claim = (owner: Keypair, skrAta: PublicKey, oreAta: PublicKey, roundId: number) =>
+      claimAs(null, owner.publicKey, skrAta, oreAta, roundId, galiStakes.get(roundId)?.get(owner.publicKey.toBase58()) ?? 0, galiTotal(roundId));
 
-    /** A round where ORE's motherlode hit and `stakes` (lamports) sat on the winning square. */
-    const motherlodeRound = async (roundId: number, square: number, stakes: PublicKey[], lamports: number[]) => {
+    /**
+     * A round where ORE's motherlode hit. `stakes` are Gali players with `lamports` on the winning square;
+     * `others` is SOL on that square from miners who did not play through Gali.
+     */
+    const motherlodeRound = async (roundId: number, square: number, stakes: PublicKey[], lamports: number[], others = 0) => {
       const deployed = zeros25();
-      deployed[square] = lamports.reduce((a, b) => a + b, 0);
+      deployed[square] = lamports.reduce((a, b) => a + b, 0) + others;
       await setBoard(roundId + 1);
       await setRound({ id: roundId, deployed, winningSquare: square, motherlode: whole(1, ORE_DECIMALS), endSlot: 10 });
-      for (let i = 0; i < stakes.length; i++) {
-        const mine = zeros25();
-        mine[square] = lamports[i];
-        await setMiner({ authority: stakes[i], roundId, deployed: mine });
-      }
+      galiStakes.set(roundId, new Map(stakes.map((k, i) => [k.toBase58(), lamports[i]])));
     };
 
-    it('splits by the same share of the square ORE used, from a pool frozen at the first claim', async () => {
+    it('splits among Gali players only, by their share of Gali SOL on the square, from a pool frozen at the first claim', async () => {
       const big = await fundedPlayer();
       const small = await fundedPlayer();
       const roundId = 2_000;
-      const deployed = zeros25();
-      deployed[9] = 4 * LAMPORTS_PER_SOL; // 3 SOL one, 1 SOL the other
-      await setBoard(roundId + 1);
-      await setRound({
-        id: roundId,
-        deployed,
-        winningSquare: 9,
-        motherlode: whole(5, ORE_DECIMALS),
-        endSlot: 10,
-      });
-      const a = zeros25();
-      a[9] = 3 * LAMPORTS_PER_SOL;
-      await setMiner({ authority: big.kp.publicKey, roundId, deployed: a });
-      const b = zeros25();
-      b[9] = 1 * LAMPORTS_PER_SOL;
-      await setMiner({ authority: small.kp.publicKey, roundId, deployed: b });
+      // 3 SOL and 1 SOL from Gali players, 6 SOL from miners elsewhere: Gali splits the whole jackpot 3:1
+      await motherlodeRound(roundId, 9, [big.kp.publicKey, small.kp.publicKey], [3 * LAMPORTS_PER_SOL, LAMPORTS_PER_SOL], 6 * LAMPORTS_PER_SOL);
 
-      // The snapshot is the part of each pool no other jackpot has already promised.
       const r0 = await reserved();
       const poolBefore = (await balance(motherlode)) - r0.skr;
       const orePoolBefore = (await balance(oreMotherlode)) - r0.ore;
@@ -782,51 +787,83 @@ describe('gali on ORE', () => {
       const bigOreBefore = await balance(big.oreAta);
 
       await claim(big.kp, big.skrAta, big.oreAta, roundId);
-      // Gear sales between the two claims must not change what the second is paid.
+      // Top-ups between the two claims must not change what the second is paid.
       await fundJackpot(1_000);
       await claim(small.kp, small.skrAta, small.oreAta, roundId);
 
-      const bigGot = (await balance(big.skrAta)) - bigBefore;
-      const smallGot = (await balance(small.skrAta)) - smallBefore;
-      expect(bigGot).to.equal((poolBefore * 3n) / 4n);
-      expect(smallGot).to.equal(poolBefore / 4n);
-      // One hit, both assets, the same share of the square.
-      const bigOreGot = (await balance(big.oreAta)) - bigOreBefore;
-      expect(bigOreGot).to.equal((orePoolBefore * 3n) / 4n);
+      expect((await balance(big.skrAta)) - bigBefore).to.equal((poolBefore * 3n) / 4n);
+      expect((await balance(small.skrAta)) - smallBefore).to.equal(poolBefore / 4n);
+      expect((await balance(big.oreAta)) - bigOreBefore).to.equal((orePoolBefore * 3n) / 4n);
+      const receipt = await (acc as any).jackpotClaim.fetch(claimPda(roundId, big.kp.publicKey));
+      expect(receipt.stake.toString()).to.equal(String(3 * LAMPORTS_PER_SOL));
     });
 
-    it('records and claims in the same transaction as the next deploy (as the app sends them)', async () => {
+    it('refuses a claim from anyone but Gali\'s server, even the winner', async () => {
       const p = await fundedPlayer();
-      await fundJackpot(10_000);
-      const roundId = 2_500;
-      await motherlodeRound(roundId, 3, [p.kp.publicKey], [LAMPORTS_PER_SOL]);
-      const before = await balance(p.skrAta);
-      // record + claim, then ORE's deploy moving the miner on to the next round (put_miner stands in for it here)
-      const next = zeros25();
-      next[4] = LAMPORTS_PER_SOL;
-      const tx = new Transaction().add(
-        await program.methods
-          .recordOreRound(new BN(roundId))
-          .accountsStrict({ cranker: p.kp.publicKey, config, player: playerPda(p.kp.publicKey), oreBoard: oreBoardPda(), oreRound: oreRoundPda(roundId), oreMiner: oreMinerPda(p.kp.publicKey) })
-          .instruction(),
-        await program.methods
-          .claimJackpot(new BN(roundId))
-          .accountsStrict({
-            owner: p.kp.publicKey, config, player: playerPda(p.kp.publicKey), jackpot: jackpotPda(roundId), skrMint, oreMint, motherlode, oreMotherlode,
-            ownerSkr: p.skrAta, ownerOre: p.oreAta, oreBoard: oreBoardPda(), oreRound: oreRoundPda(roundId), oreMiner: oreMinerPda(p.kp.publicKey),
-            tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-          })
-          .instruction(),
-        await ore.methods
-          .putMiner(p.kp.publicKey, Buffer.from(minerBytes({ authority: p.kp.publicKey, roundId: roundId + 1, deployed: next })))
-          .accountsStrict({ payer: admin.publicKey, account: oreMinerPda(p.kp.publicKey), systemProgram: SystemProgram.programId })
-          .instruction(),
-      );
-      await provider.sendAndConfirm(tx, [p.kp]);
-      const pl = await acc.player.fetch(playerPda(p.kp.publicKey));
-      expect(pl.lastOreRound.toNumber()).to.equal(roundId);
-      expect(pl.jackpotRound.toNumber()).to.equal(roundId);
-      expect((await balance(p.skrAta)) > before).to.equal(true);
+      const roundId = 2_005;
+      await fundJackpot(1_000);
+      await motherlodeRound(roundId, 4, [p.kp.publicKey], [LAMPORTS_PER_SOL]);
+      try {
+        await claimAs(p.kp, p.kp.publicKey, p.skrAta, p.oreAta, roundId, LAMPORTS_PER_SOL, LAMPORTS_PER_SOL);
+        expect.fail('only the attester may claim');
+      } catch (e) {
+        expect(String(e)).to.match(/NotAttester/);
+      }
+      // a miner who never played Gali has no record, so the server never sends theirs; and nobody else can
+      const outsider = Keypair.generate();
+      await conn.confirmTransaction(await conn.requestAirdrop(outsider.publicKey, LAMPORTS_PER_SOL), 'confirmed');
+      const oSkr = getAssociatedTokenAddressSync(skrMint, outsider.publicKey);
+      const oOre = getAssociatedTokenAddressSync(oreMint, outsider.publicKey);
+      try {
+        await claimAs(outsider, outsider.publicKey, oSkr, oOre, roundId, LAMPORTS_PER_SOL, LAMPORTS_PER_SOL);
+        expect.fail('an outsider cannot claim');
+      } catch (e) {
+        expect(String(e)).to.match(/NotAttester/);
+      }
+    });
+
+    it('refuses stake numbers that do not fit ORE\'s round, and a total that changes between claims', async () => {
+      const a = await fundedPlayer();
+      const b = await fundedPlayer();
+      const roundId = 2_015;
+      await fundJackpot(1_000);
+      await motherlodeRound(roundId, 5, [a.kp.publicKey, b.kp.publicKey], [LAMPORTS_PER_SOL, LAMPORTS_PER_SOL]); // 2 SOL on the square
+      const bad = async (stake: number, total: number, who = a) => {
+        try {
+          await claimAs(null, who.kp.publicKey, who.skrAta, who.oreAta, roundId, stake, total);
+          expect.fail(`stake ${stake} of ${total} should be refused`);
+        } catch (e) {
+          expect(String(e)).to.match(/BadStake/);
+        }
+      };
+      await bad(0, 2 * LAMPORTS_PER_SOL); // nothing staked
+      await bad(2 * LAMPORTS_PER_SOL, LAMPORTS_PER_SOL); // more than the Gali total
+      await bad(LAMPORTS_PER_SOL, 3 * LAMPORTS_PER_SOL); // more Gali SOL than the square holds
+      await claimAs(null, a.kp.publicKey, a.skrAta, a.oreAta, roundId, LAMPORTS_PER_SOL, 2 * LAMPORTS_PER_SOL);
+      await bad(LAMPORTS_PER_SOL, LAMPORTS_PER_SOL, b); // the round's total was fixed by the first claim
+    });
+
+    it('never pays out more stake than the round\'s Gali total, and pays later claims after ORE closes the round', async () => {
+      const a = await fundedPlayer();
+      const b = await fundedPlayer();
+      const c = await fundedPlayer();
+      const roundId = 2_017;
+      await fundJackpot(1_000);
+      await motherlodeRound(roundId, 8, [a.kp.publicKey, b.kp.publicKey], [3 * LAMPORTS_PER_SOL, LAMPORTS_PER_SOL]);
+      const total = 4 * LAMPORTS_PER_SOL;
+      await claimAs(null, a.kp.publicKey, a.skrAta, a.oreAta, roundId, 3 * LAMPORTS_PER_SOL, total);
+      // ORE closes its round account about a day later: here it no longer even shows a motherlode
+      const deployed = zeros25();
+      await setRound({ id: roundId, deployed, winningSquare: 8, endSlot: 10 });
+      await claimAs(null, b.kp.publicKey, b.skrAta, b.oreAta, roundId, LAMPORTS_PER_SOL, total);
+      expect((await acc.jackpot.fetch(jackpotPda(roundId))).stakeClaimed.toString()).to.equal(String(total));
+      // a third wallet cannot be paid out of a total the first two used up
+      try {
+        await claimAs(null, c.kp.publicKey, c.skrAta, c.oreAta, roundId, 1, total);
+        expect.fail('the stakes paid can never add up past the total');
+      } catch (e) {
+        expect(String(e)).to.match(/BadStake/);
+      }
     });
 
     it('pays nothing on a round where ORE did not hit its motherlode', async () => {
@@ -836,67 +873,113 @@ describe('gali on ORE', () => {
       deployed[11] = LAMPORTS_PER_SOL;
       await setBoard(roundId + 1);
       await setRound({ id: roundId, deployed, winningSquare: 11, endSlot: 10 });
-      const mine = zeros25();
-      mine[11] = LAMPORTS_PER_SOL;
-      await setMiner({ authority: p.kp.publicKey, roundId, deployed: mine });
-
       try {
-        await claim(p.kp, p.skrAta, p.oreAta, roundId);
+        await claimAs(null, p.kp.publicKey, p.skrAta, p.oreAta, roundId, LAMPORTS_PER_SOL, LAMPORTS_PER_SOL);
         expect.fail('there is no Gali jackpot without an ORE motherlode');
       } catch (e) {
         expect(String(e)).to.match(/NothingToClaim/);
       }
     });
 
-    it('pays nothing to someone who was not on the winning square', async () => {
+    it('refuses the live round', async () => {
       const p = await fundedPlayer();
-      const roundId = 2_020;
-      const deployed = zeros25();
-      deployed[12] = LAMPORTS_PER_SOL;
-      deployed[13] = LAMPORTS_PER_SOL;
-      await setBoard(roundId + 1);
-      await setRound({
-        id: roundId,
-        deployed,
-        winningSquare: 12,
-        motherlode: whole(1, ORE_DECIMALS),
-        endSlot: 10,
-      });
-      const mine = zeros25();
-      mine[13] = LAMPORTS_PER_SOL;
-      await setMiner({ authority: p.kp.publicKey, roundId, deployed: mine });
-
+      const roundId = 2_025;
+      await motherlodeRound(roundId, 6, [p.kp.publicKey], [LAMPORTS_PER_SOL]);
+      await setBoard(roundId);
       try {
         await claim(p.kp, p.skrAta, p.oreAta, roundId);
-        expect.fail('the jackpot follows the winning square');
+        expect.fail('a round still being played cannot pay');
       } catch (e) {
-        expect(String(e)).to.match(/NotOnWinningSquare/);
+        expect(String(e)).to.match(/OreRoundStillLive/);
       }
     });
 
     it('pays a round only once per player', async () => {
       const p = await fundedPlayer();
+      await fundJackpot(1_000);
       const roundId = 2_030;
-      const deployed = zeros25();
-      deployed[14] = LAMPORTS_PER_SOL;
-      await setBoard(roundId + 1);
-      await setRound({
-        id: roundId,
-        deployed,
-        winningSquare: 14,
-        motherlode: whole(1, ORE_DECIMALS),
-        endSlot: 10,
-      });
-      const mine = zeros25();
-      mine[14] = LAMPORTS_PER_SOL;
-      await setMiner({ authority: p.kp.publicKey, roundId, deployed: mine });
-
+      await motherlodeRound(roundId, 14, [p.kp.publicKey], [LAMPORTS_PER_SOL]);
       await claim(p.kp, p.skrAta, p.oreAta, roundId);
       try {
         await claim(p.kp, p.skrAta, p.oreAta, roundId);
         expect.fail('the jackpot should pay a player once per round');
       } catch (e) {
-        expect(String(e)).to.match(/OreRoundAlreadyRecorded/);
+        expect(String(e)).to.match(/already in use/);
+      }
+    });
+
+    it('pays nothing while the program is paused', async () => {
+      const p = await fundedPlayer();
+      await fundJackpot(1_000);
+      const roundId = 2_035;
+      await motherlodeRound(roundId, 7, [p.kp.publicKey], [LAMPORTS_PER_SOL]);
+      await program.methods.setPaused(true).accountsStrict({ authority: admin.publicKey, config }).rpc();
+      try {
+        await claim(p.kp, p.skrAta, p.oreAta, roundId);
+        expect.fail('a paused program pays nothing');
+      } catch (e) {
+        expect(String(e)).to.match(/Paused/);
+      } finally {
+        await program.methods.setPaused(false).accountsStrict({ authority: admin.publicKey, config }).rpc();
+      }
+    });
+
+    it("the server's own claim (supabase/functions/autopilot/jackpot.ts) lands, pays only the player, and is sent once", async () => {
+      // bundle the server module for node, swapping its Deno deps for node's (the test's own @solana/web3.js)
+      const out = path.join(__dirname, '../target/gali-jackpot-test.cjs'); // beside node_modules, so the external web3 resolves
+      const appDir = path.join(__dirname, '../app');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      await require(require.resolve('esbuild', { paths: [appDir] })).build({
+        entryPoints: [path.join(__dirname, '../supabase/functions/autopilot/jackpot.ts')],
+        bundle: true, platform: 'node', format: 'cjs', outfile: out, external: ['@solana/web3.js'], nodePaths: [path.join(__dirname, '../node_modules')], logLevel: 'error',
+        plugins: [{ name: 'deps', setup(b: any) {
+          b.onResolve({ filter: /deps\.ts$/ }, () => ({ path: 'deps', namespace: 'deps' }));
+          b.onLoad({ filter: /.*/, namespace: 'deps' }, () => ({ contents: "export { ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js'; export { Buffer } from 'node:buffer';", resolveDir: path.join(__dirname, '..') }));
+        } }],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const J = require(out);
+      const a = Keypair.generate().publicKey; // never signs, has no token accounts
+      const b = Keypair.generate().publicKey;
+      await fundJackpot(10_000);
+      const roundId = 2_540;
+      await motherlodeRound(roundId, 3, [a, b], [3 * LAMPORTS_PER_SOL, LAMPORTS_PER_SOL], 4 * LAMPORTS_PER_SOL);
+      const st = await J.programState(conn, program.programId, admin.publicKey);
+      expect(st.ok, st.why).to.equal(true);
+      expect((await J.programState(conn, program.programId, Keypair.generate().publicKey)).why).to.match(/not the attester/);
+      expect(await J.fixedTotal(conn, program.programId, BigInt(roundId))).to.equal(null);
+      const r0 = await reserved();
+      const pool = (await balance(motherlode)) - r0.skr;
+      const total = BigInt(4 * LAMPORTS_PER_SOL);
+      const ra = await J.sendClaim(conn, st.program, admin, a, BigInt(roundId), BigInt(3 * LAMPORTS_PER_SOL), total);
+      expect(ra.result, ra.note).to.equal('claimed');
+      expect(await J.fixedTotal(conn, program.programId, BigInt(roundId))).to.equal(total);
+      // a total that differs from the one the first claim fixed is refused
+      const rb = await J.sendClaim(conn, st.program, admin, b, BigInt(roundId), BigInt(LAMPORTS_PER_SOL), total + 1n);
+      expect(rb.result).to.equal('failed');
+      expect(rb.note).to.match(/BadStake|6026/);
+      const rb2 = await J.sendClaim(conn, st.program, admin, b, BigInt(roundId), BigInt(LAMPORTS_PER_SOL), total);
+      expect(rb2.result, rb2.note).to.equal('claimed');
+      expect(await balance(getAssociatedTokenAddressSync(skrMint, a))).to.equal((pool * 3n) / 4n);
+      expect(await balance(getAssociatedTokenAddressSync(skrMint, b))).to.equal(pool / 4n);
+      const again = await J.sendClaim(conn, st.program, admin, a, BigInt(roundId), BigInt(3 * LAMPORTS_PER_SOL), total);
+      expect(again.result).to.equal('already');
+      await program.methods.setPaused(true).accountsStrict({ authority: admin.publicKey, config }).rpc({ commitment: 'confirmed', preflightCommitment: 'confirmed' });
+      try {
+        expect((await J.programState(conn, program.programId, admin.publicKey)).why).to.equal('program paused');
+      } finally {
+        await program.methods.setPaused(false).accountsStrict({ authority: admin.publicKey, config }).rpc({ commitment: 'confirmed', preflightCommitment: 'confirmed' });
+      }
+    });
+
+    it('lets only the upgrade authority name the server key', async () => {
+      const intruder = Keypair.generate();
+      await conn.confirmTransaction(await conn.requestAirdrop(intruder.publicKey, LAMPORTS_PER_SOL), 'confirmed');
+      try {
+        await program.methods.setAttester(intruder.publicKey).accountsStrict({ authority: intruder.publicKey, config, attester: attesterPda, systemProgram: SystemProgram.programId }).signers([intruder]).rpc();
+        expect.fail('only the config authority may set the attester');
+      } catch (e) {
+        expect(String(e)).to.match(/ConstraintHasOne|has_one|2001/);
       }
     });
 
