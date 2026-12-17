@@ -6,6 +6,9 @@ solana_version = "2.1.21"
 resolution = true
 skip-lint = false
 
+[programs.mainnet]
+gali = "GALiFdQmBbj9NJFHSs89JSQYoUjMJk4E22YnJWedNF34"
+
 [programs.devnet]
 gali = "GamTh2wWNNGU6CB5G3aF7Xeu1m7fQEtd9caRGtgPcMmV"
 

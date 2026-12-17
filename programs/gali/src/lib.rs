@@ -42,7 +42,7 @@ use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, Tran
 
 pub mod ore;
 
-declare_id!("GamTh2wWNNGU6CB5G3aF7Xeu1m7fQEtd9caRGtgPcMmV");
+declare_id!("GALiFdQmBbj9NJFHSs89JSQYoUjMJk4E22YnJWedNF34");
 
 pub const BLOCKS: u32 = 25;
 pub const SECONDS_PER_DAY: i64 = 86_400;
