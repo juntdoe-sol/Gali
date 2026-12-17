@@ -22,6 +22,11 @@ export interface LobbyRef extends DOMImperativeFactory {
   jump: (...args: any[]) => void;
   ride: (...args: any[]) => void;
   grab: (...args: any[]) => void;
+  /** a line over your miner's head */
+  note: (...args: any[]) => void;
+  /** Christmas: throw a snowball, or play another miner's */
+  snowball: (...args: any[]) => void;
+  peerSnowball: (...args: any[]) => void;
 }
 
 export default function LobbyView({ ref, onEvent, atlas, look, opts }: { ref: Ref<LobbyRef>; onEvent: (e: LobbyEvent) => void; atlas: string; look: Look; opts: LobbyOpts; dom?: DOMProps }) {
@@ -50,6 +55,10 @@ export default function LobbyView({ ref, onEvent, atlas, look, opts }: { ref: Re
       jump: () => engine.current?.jump(),
       ride: () => engine.current?.ride(),
       grab: () => engine.current?.grab(),
+      note: (text: unknown, color: unknown) => engine.current?.note(String(text), String(color)),
+      snowball: () => engine.current?.snowball(),
+      peerSnowball: (from: unknown, x0: unknown, y0: unknown, x1: unknown, y1: unknown, target: unknown) =>
+        engine.current?.peerSnowball(String(from), Number(x0), Number(y0), Number(x1), Number(y1), typeof target === 'string' ? target : null),
     }),
     [],
   );

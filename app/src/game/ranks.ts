@@ -12,7 +12,7 @@ import { create } from 'zustand';
 import { playReport, playWallet } from './play';
 import { publicKey, restBase } from './world';
 
-/** Which stretch of time a board counts: today, this month, this year, or everything. Days start at midnight Malaysia time. */
+/** Which stretch of time a board counts: today, this month, this year, or everything. Days start at 00:00 UTC. */
 export type Period = 'day' | 'month' | 'year' | 'all';
 export const PERIODS: [Period, string][] = [
   ['day', 'TODAY'],
@@ -242,7 +242,7 @@ export async function fetchMiner(wallet: string): Promise<{ xp: number; points: 
   }
 }
 
-/* ---------------- Player of the Week: the most XP gained since Monday (Malaysia time) ---------------- */
+/* ---------------- Player of the Week: the most XP gained since Monday 00:00 UTC ---------------- */
 export interface Potw {
   name: string;
   level: number;

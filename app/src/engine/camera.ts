@@ -38,6 +38,13 @@ export class Camera {
   /** a pinch while following scales the follow zoom by this */
   userK = 1;
   private resume = false;
+  // how many 60 Hz frames the last update covered: the easing below is tuned per 60 Hz frame, so a 30 fps phone
+  // takes two steps' worth each frame and the camera follows just as fast
+  private steps = 1;
+  private lastAt = 0;
+  private ease(k: number) {
+    return 1 - Math.pow(1 - k, this.steps);
+  }
 
   /**
    * The follow zoom: what the lobby uses (about 200 art pixels across a phone, up to 520 on a big screen),
@@ -59,10 +66,10 @@ export class Camera {
     this.fitZ = fit;
     if (wasFit) {
       // ease toward the new fit rather than jump when the dock opens or closes
-      this.z += (fit - this.z) * 0.3;
+      this.z += (fit - this.z) * this.ease(0.3);
       if (Math.abs(fit - this.z) < 0.002) this.z = fit;
-      this.cx += (FX + FW / 2 - this.cx) * 0.3;
-      this.cy += (FY + FH / 2 - this.cy) * 0.3;
+      this.cx += (FX + FW / 2 - this.cx) * this.ease(0.3);
+      this.cy += (FY + FH / 2 - this.cy) * this.ease(0.3);
     }
   }
 
@@ -102,12 +109,14 @@ export class Camera {
   }
 
   update(now: number) {
+    this.steps = this.lastAt ? Math.max(0.25, Math.min(6, (now - this.lastAt) / (1000 / 60))) : 1;
+    this.lastAt = now;
     if (this.follow && !this.fly) {
-      this.cx += (this.focus[0] - this.cx) * 0.14;
-      this.cy += (this.focus[1] - this.cy) * 0.14;
+      this.cx += (this.focus[0] - this.cx) * this.ease(0.14);
+      this.cy += (this.focus[1] - this.cy) * this.ease(0.14);
       if (this.mode === 'follow') {
         const tz = this.followZ;
-        this.z += (tz - this.z) * 0.12;
+        this.z += (tz - this.z) * this.ease(0.12);
         if (Math.abs(tz - this.z) < 0.002) this.z = tz;
       }
       this.clamp();

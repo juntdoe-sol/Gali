@@ -10,6 +10,7 @@
  * how deep you got, and that you want to leave.
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { pacer } from './pace';
 import { draw, makeCanvas, ctx2d, text, textCentered, textWidth, loadAtlas, type Ctx } from './art';
 import { drawMiner, drawPet, frameAt, petFlies } from './actors';
 import { Particles } from './particles';
@@ -230,8 +231,10 @@ export class CaveEngine {
   async start(atlasUrl: string) {
     await loadAtlas(atlasUrl);
     this.last = performance.now();
+    const due = pacer('action'); // a fast run: 60, like Fight Club
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (!due(t)) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);

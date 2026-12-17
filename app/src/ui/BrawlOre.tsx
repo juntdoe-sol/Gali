@@ -138,8 +138,13 @@ export function BrawlOreScreen() {
   const omatch = useOnline((s) => s.match);
   const solo = useOnline((s) => s.solo);
   const touch = !L.desktop || LANDSCAPE_APP;
-  // a phone held sideways is short: a smaller menu that scrolls
+  // a phone held sideways is short
   const short = L.h < 480;
+  // the phone app, or any small window: the menu drops its extra words so it fits without scrolling
+  const fit = PHONE_APP || L.h < 760;
+  // sideways on a phone: two columns, your gear on the left and the match on the right
+  const twoCol = fit && L.w >= 640 && L.w > L.h * 1.25;
+  const upright = fit && !twoCol;
 
   useEffect(() => {
     if (open && !atlas) atlasSource().then(setAtlas, () => setAtlas('/pixel/atlas.png'));
@@ -297,85 +302,107 @@ export function BrawlOreScreen() {
           <Btn small kind="ghost" label={stage === 'fight' ? 'QUIT' : 'LOBBY'} onPress={stage === 'fight' ? () => onEvent({ t: 'menu' }) : exit} />
         </View>
         {stage === 'menu' && !calling ? (
-          <ScrollView style={styles.scroll} contentContainerStyle={[styles.center, { paddingVertical: short ? 6 : 12 }]}>
-            <StreetCard style={[styles.card, short && { gap: 6, padding: 10 }]}>
-              <View style={styles.head}>
-                <T v="label" style={{ color: COLORS.teal, letterSpacing: 3, fontSize: short ? 9 : 11 }}>
-                  BACK OF THE WAREHOUSE · NO REFS
-                </T>
-                <View style={styles.brandRow}>
-                  <Image source={GALI_PIXEL} style={[styles.galiMark, short && { width: 30, height: 29 }]} resizeMode="contain" accessibilityLabel="Gali" />
-                  <View>
-                    <Neon size={short ? 15 : 20} color={COLORS.teal}>
-                      GALI
-                    </Neon>
-                    <Neon size={short ? 26 : 38}>FIGHTCLUB</Neon>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.center,
+              fit && { padding: 8 },
+              { paddingVertical: short ? 4 : 12 },
+              // the LOBBY key and the mining chip own the top-left corner: sideways the card sits right of them, upright below them
+              twoCol ? { paddingLeft: 132 } : fit ? { paddingTop: insets.top + 106 } : null,
+            ]}
+          >
+            <StreetCard style={[styles.card, fit && { gap: 6, padding: short ? 8 : 10 }, twoCol && { width: 780, flexDirection: 'row', gap: 12 }]}>
+              <View style={[{ gap: short ? 5 : fit ? 6 : 10 }, twoCol && { flex: 1 }]}>
+                {/* upright on a phone the brand and your rank share one line, so the card fits under the mining chip */}
+                <View style={[styles.head, upright && { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }]}>
+                  {fit ? null : (
+                    <T v="label" style={{ color: COLORS.teal, letterSpacing: 3, fontSize: 11 }}>
+                      BACK OF THE WAREHOUSE · NO REFS
+                    </T>
+                  )}
+                  <View style={[styles.brandRow, fit && { gap: 8, marginVertical: 0 }, short && { marginTop: -2 }]}>
+                    {upright ? null : <Image source={GALI_PIXEL} style={[styles.galiMark, fit && { width: 26, height: 25 }]} resizeMode="contain" accessibilityLabel="Gali" />}
+                    <View>
+                      <Neon size={fit ? 12 : 20} color={COLORS.teal}>
+                        GALI
+                      </Neon>
+                      <Neon size={fit ? 22 : 38}>FIGHTCLUB</Neon>
+                    </View>
+                    {upright ? null : <Image source={GALI_PIXEL} style={[styles.galiMark, fit && { width: 26, height: 25 }, { transform: [{ scaleX: -1 }] }]} resizeMode="contain" />}
                   </View>
-                  <Image source={GALI_PIXEL} style={[styles.galiMark, short && { width: 30, height: 29 }, { transform: [{ scaleX: -1 }] }]} resizeMode="contain" />
+                  <View style={upright ? { flexShrink: 1 } : null}>
+                    <RankChip rating={rank?.rating ?? null} games={rank?.games ?? 0} place={rank?.place ?? null} signedIn={Boolean(owner)} />
+                  </View>
+                  {fit ? null : (
+                    <T v="muted" style={{ textAlign: 'center', fontSize: 12 }}>
+                      Knock miners out of the ring. Every hit raises their %, and the higher it gets, the further they fly. 3 lives each.
+                    </T>
+                  )}
                 </View>
-                <RankChip rating={rank?.rating ?? null} games={rank?.games ?? 0} place={rank?.place ?? null} signedIn={Boolean(owner)} />
-                {short ? null : (
-                  <T v="muted" style={{ textAlign: 'center', fontSize: 12 }}>
-                    Knock miners out of the ring. Every hit raises their %, and the higher it gets, the further they fly. 3 lives each.
+                <CupCard compact={fit} signedIn={Boolean(owner)} onPlay={(room) => setReady(() => () => find(`code:${room}`))} />
+                <SpecialCard name={wpn.info.name} line={wpn.info.line} item={wpn.item.name} color={wpn.info.color} keyHint={touch ? 'SP button' : 'I or E'} short={short || fit} />
+                <SkillRow touch={touch} />
+              </View>
+              <View style={[{ gap: fit ? 6 : 10 }, twoCol && { flex: 1, justifyContent: 'center' }]}>
+                <View style={styles.tabs}>
+                  <Tab label="FIGHT ONLINE" on={tab === 'online'} onPress={() => setTab('online')} />
+                  <Tab label="PRACTICE VS BOTS" on={tab === 'bots'} onPress={() => setTab('bots')} />
+                </View>
+                {fit ? null : (
+                  <T v="label" style={styles.lbl}>
+                    MATCH
+                  </T>
+                )}
+                <View style={styles.row}>
+                  <Choice label="1 V 1" sub={tab === 'online' ? 'You and one miner' : 'You and one bot'} on={mode === '1v1'} onPress={() => setMode('1v1')} />
+                  <Choice label="FREE FOR ALL" sub={tab === 'online' ? 'Up to 4, bots fill in' : 'You and 3 bots'} on={mode === 'ffa'} onPress={() => setMode('ffa')} />
+                </View>
+                {tab === 'bots' ? (
+                  <>
+                    <T v="label" style={styles.lbl}>
+                      BOTS
+                    </T>
+                    <View style={styles.row}>
+                      {DIFF.map(([d, l, s]) => (
+                        <Choice key={d} label={l} sub={s} on={diff === d} onPress={() => setDiff(d)} />
+                      ))}
+                    </View>
+                    <Btn kind="gold" label="FIGHT" onPress={() => setReady(() => fight)} />
+                  </>
+                ) : (
+                  <>
+                    <Btn kind="gold" label="FIND A MATCH" onPress={() => setReady(() => () => find(mode))} />
+                    <Btn kind="red" label="CALL OUT A MINER" sub={fit ? undefined : 'Challenge a Gali miner or a friend on X'} onPress={() => setCalling(true)} />
+                    {fit ? null : (
+                      <T v="label" style={styles.lbl}>
+                        PRIVATE ROOM
+                      </T>
+                    )}
+                    <View style={[styles.row, { alignItems: 'center' }]}>
+                      <Btn kind="plain" label="NEW ROOM" onPress={() => setReady(() => () => find(`code:${newCode()}`, 0, true))} style={{ flex: 1 }} />
+                      <TextInput
+                        value={code}
+                        onChangeText={(t) => setCode(cleanCode(t))}
+                        placeholder="CODE"
+                        placeholderTextColor={COLORS.muted}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        maxLength={4}
+                        style={styles.code}
+                      />
+                      <Btn kind="plain" label="JOIN" disabled={code.length !== 4} onPress={() => setReady(() => () => find(`code:${code}`))} />
+                    </View>
+                  </>
+                )}
+                {fit ? null : (
+                  <T v="muted" style={{ fontSize: 11, textAlign: 'center' }}>
+                    {touch
+                      ? 'Left thumb: move. Right: JUMP, LIGHT, HEAVY, DODGE, SP, SKILL. Hold side or down + SKILL for your other skills. HEAVY in the air without down flies you up.'
+                      : 'A/D move · W or Space jump · S down · J light · K heavy · L or Shift dodge · I or E special · U or Q skill (+ A/D or S for the others). Heavy in the air flies you up; down + heavy slams.'}
                   </T>
                 )}
               </View>
-              <CupCard signedIn={Boolean(owner)} onPlay={(room) => setReady(() => () => find(`code:${room}`))} />
-              <SpecialCard name={wpn.info.name} line={wpn.info.line} item={wpn.item.name} color={wpn.info.color} keyHint={touch ? 'SP button' : 'I or E'} short={short} />
-              <SkillRow touch={touch} />
-              <View style={styles.tabs}>
-                <Tab label="FIGHT ONLINE" on={tab === 'online'} onPress={() => setTab('online')} />
-                <Tab label="PRACTICE VS BOTS" on={tab === 'bots'} onPress={() => setTab('bots')} />
-              </View>
-              <T v="label" style={styles.lbl}>
-                MATCH
-              </T>
-              <View style={styles.row}>
-                <Choice label="1 V 1" sub={tab === 'online' ? 'You and one miner' : 'You and one bot'} on={mode === '1v1'} onPress={() => setMode('1v1')} />
-                <Choice label="FREE FOR ALL" sub={tab === 'online' ? 'Up to 4, bots fill in' : 'You and 3 bots'} on={mode === 'ffa'} onPress={() => setMode('ffa')} />
-              </View>
-              {tab === 'bots' ? (
-                <>
-                  <T v="label" style={styles.lbl}>
-                    BOTS
-                  </T>
-                  <View style={styles.row}>
-                    {DIFF.map(([d, l, s]) => (
-                      <Choice key={d} label={l} sub={s} on={diff === d} onPress={() => setDiff(d)} />
-                    ))}
-                  </View>
-                  <Btn kind="gold" label="FIGHT" onPress={() => setReady(() => fight)} />
-                </>
-              ) : (
-                <>
-                  <Btn kind="gold" label="FIND A MATCH" onPress={() => setReady(() => () => find(mode))} />
-                  <Btn kind="red" label="CALL OUT A MINER" sub="Challenge a Gali miner or a friend on X" onPress={() => setCalling(true)} />
-                  <T v="label" style={styles.lbl}>
-                    PRIVATE ROOM
-                  </T>
-                  <View style={[styles.row, { alignItems: 'center' }]}>
-                    <Btn kind="plain" label="NEW ROOM" onPress={() => setReady(() => () => find(`code:${newCode()}`, 0, true))} style={{ flex: 1 }} />
-                    <TextInput
-                      value={code}
-                      onChangeText={(t) => setCode(cleanCode(t))}
-                      placeholder="CODE"
-                      placeholderTextColor={COLORS.muted}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      maxLength={4}
-                      style={styles.code}
-                    />
-                    <Btn kind="plain" label="JOIN" disabled={code.length !== 4} onPress={() => setReady(() => () => find(`code:${code}`))} />
-                  </View>
-                </>
-              )}
-              <T v="muted" style={{ fontSize: 11, textAlign: 'center' }}>
-                {PHONE_APP
-                  ? 'Left thumb: move. Right: HIT, JUMP, HEAVY, DODGE, SP and your three skills. HEAVY in the air without down flies you up.'
-                  : touch
-                  ? 'Left thumb: move. Right: JUMP, LIGHT, HEAVY, DODGE, SP, SKILL. Hold side or down + SKILL for your other skills. HEAVY in the air without down flies you up.'
-                  : 'A/D move · W or Space jump · S down · J light · K heavy · L or Shift dodge · I or E special · U or Q skill (+ A/D or S for the others). Heavy in the air flies you up; down + heavy slams.'}
-              </T>
             </StreetCard>
           </ScrollView>
         ) : null}
@@ -639,9 +666,9 @@ function Tab({ label, on, onPress }: { label: string; on: boolean; onPress: () =
 /** Your special move: what your weapon brings to the fight. */
 function SpecialCard({ name, line, item, color, keyHint, short }: { name: string; line: string; item: string; color: string; keyHint: string; short: boolean }) {
   return (
-    <View style={[styles.sp, { borderColor: color }]}>
-      <View style={[styles.spBadge, { borderColor: color, backgroundColor: color + '22' }]}>
-        <T v="display" style={{ color, fontSize: 16, transform: [{ rotate: '-45deg' }] }}>
+    <View style={[styles.sp, { borderColor: color }, short && { paddingVertical: 5 }]}>
+      <View style={[styles.spBadge, { borderColor: color, backgroundColor: color + '22' }, short && { width: 30, height: 30 }]}>
+        <T v="display" style={{ color, fontSize: short ? 13 : 16, transform: [{ rotate: '-45deg' }] }}>
           SP
         </T>
       </View>

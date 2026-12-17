@@ -16,6 +16,7 @@ import { PixelBox, T } from './kit';
 import { PixIcon } from './PixIcon';
 import { TOP_H, useLayout } from './layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { appActive } from '../game/appActive';
 
 interface Lode { roundId: number; ore: number; miners: number; at: string; gali: { wallet: string; name: string | null; ore: number | null }[] }
 const SEEN_KEY = 'gali:lode-seen';
@@ -73,7 +74,7 @@ export function MotherlodeAlert() {
       }
     };
     const first = setTimeout(check, 3000);
-    const id = setInterval(check, POLL_MS);
+    const id = setInterval(() => appActive() && void check(), POLL_MS);
     return () => {
       alive = false;
       clearTimeout(first);

@@ -60,6 +60,7 @@ export const PIX = {
   paw: require('../../assets/icons/paw.png'),
   crown: require('../../assets/icons/crown.png'),
   sparkle: require('../../assets/icons/sparkle.png'),
+  snowball: require('../../assets/icons/snowball.png'),
   bat: require('../../assets/icons/bat.png'),
   mole: require('../../assets/icons/mole.png'),
   firefly: require('../../assets/icons/firefly.png'),

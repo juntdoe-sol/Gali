@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand';
 import { publicKey, restBase } from './world';
+import { appActive } from './appActive';
 
 interface Verified {
   wallet: string | null;
@@ -28,7 +29,7 @@ export async function loadVerified(wallet: string | null) {
   if (poll) clearInterval(poll);
   poll = null;
   if (!wallet) return;
-  poll = setInterval(() => void read(), 60_000);
+  poll = setInterval(() => appActive() && void read(), 60_000);
   await read();
 }
 

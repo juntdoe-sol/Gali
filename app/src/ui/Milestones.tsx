@@ -322,7 +322,7 @@ export function MilestoneQuests() {
   const pass = useDm((s) => s.pass);
   const [signing, setSigning] = useState(false);
   const fmGot = cert?.claim?.status === 'minted';
-  const fmBtn = !owner ? 'Wallet' : fmGot ? 'Done' : cert?.eligible ? 'Claim' : cert?.counting ? '...' : 'Beta only';
+  const fmBtn = !owner ? 'Wallet' : fmGot ? 'Done' : 'Ended';
   const got = [fmGot, ...MILESTONE_KINDS.map((k) => ms?.[k]?.claim?.status === 'minted')];
   const n = got.filter(Boolean).length;
   const all = n === got.length;
@@ -332,17 +332,17 @@ export function MilestoneQuests() {
   const rows = [
       <CollectRow
         key="fm"
-        art={<ItemShow ids={JARL} hue={COLORS.gold} locked={!fmGot && !cert?.eligible} />}
+        art={<ItemShow ids={JARL} hue={COLORS.gold} locked={!fmGot} />}
         title="Founding Miner"
         rarity="Legendary"
         hue={COLORS.gold}
-        status={fmGot ? `#${pad4(cert!.claim!.serial)} in your wallet · ${cert!.rounds.toLocaleString()} beta rounds` : cert?.eligible ? `You mined ${cert.rounds.toLocaleString()} ORE rounds in the closed beta.` : 'Closed beta miners only. Gone for good.'}
+        status={fmGot ? `#${pad4(cert!.claim!.serial)} in your wallet · ${cert!.rounds.toLocaleString()} beta rounds` : 'Closed beta miners only. Claims ended 15 Dec 2026.'}
         rewards={JARL}
         random={false}
         got={fmGot}
-        locked={!fmGot && !cert?.eligible}
+        locked={!fmGot}
         btn={fmBtn}
-        onPress={openPopup}
+        onPress={fmGot ? openPopup : () => {}}
       />,
       ...MILESTONE_KINDS.map((k) => {
         const m = MILESTONE[k];

@@ -8,6 +8,7 @@
  * and rate-limited per sender, and one sender cannot fill the room with invented players.
  */
 import { remoteSkill } from './skillFx';
+import { heardSnowball, snowballPayload } from './snowball';
 import { boundWallet, idFor } from './peerId';
 import { playReport } from './play';
 import { isHidden } from './reports';
@@ -192,6 +193,11 @@ export const useLobby = create<LobbyState>((set, get) => ({
 }));
 
 /** Tell the lobby you used a skill, so everyone's canvas plays it on your miner (game/skillFx.ts). */
+/** Christmas: tell the lobby room we threw a snowball (one small message; game/snowball.ts). */
+export function sendSnowball(a: [number, number, number, number], target: string | null) {
+  if (!channel || useLobby.getState().status !== 'online') return;
+  void channel.send({ type: 'broadcast', event: 'sb', payload: snowballPayload(useLobby.getState().me, a, target) });
+}
 export function sendLobbySkill(k: string) {
   void channel?.send({ type: 'broadcast', event: 'skfx', payload: { id: useLobby.getState().me, k } });
 }
@@ -199,6 +205,10 @@ export function sendLobbySkill(k: string) {
 /* ---------------- transport ---------------- */
 let channel: RealtimeChannel | null = null;
 let chatChannel: RealtimeChannel | null = null;
+/** the connection chatChannel rides; when the world reconnects it is a new one and the chat must join again */
+let chatClient: unknown = null;
+let chatRetry: ReturnType<typeof setTimeout> | null = null;
+let chatWatch = false;
 let chatJoining = false;
 let joining = false;
 let pruneTimer: ReturnType<typeof setInterval> | null = null;
@@ -472,15 +482,40 @@ function onBye(p: any) {
   });
 }
 
+// Local preview only (localhost, ?lobby=local): tabs of this browser meet in their own lobby room over a
+// BroadcastChannel, never the live one, so two windows can test walking, emotes and snowballs without real players.
+const LOCAL_LOBBY =
+  typeof window !== 'undefined' &&
+  typeof window.location !== 'undefined' &&
+  typeof BroadcastChannel === 'function' &&
+  /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
+  new URLSearchParams(window.location.search).get('lobby') === 'local';
+function localClient() {
+  return {
+    channel: (name: string) => {
+      const bc = new BroadcastChannel(`gali-local-${name}`);
+      const on = new Map<string, (m: { payload: unknown }) => void>();
+      bc.onmessage = (m) => on.get(m.data?.event)?.({ payload: m.data?.payload });
+      const ch = {
+        on: (_t: string, f: { event: string }, cb: (m: { payload: unknown }) => void) => (on.set(f.event, cb), ch),
+        subscribe: (cb: (st: string) => void) => (setTimeout(() => cb('SUBSCRIBED'), 50), ch),
+        send: async (m: { event: string; payload: unknown }) => (bc.postMessage({ event: m.event, payload: m.payload }), 'ok'),
+        unsubscribe: async () => (bc.close(), 'ok'),
+      };
+      return ch as unknown as RealtimeChannel;
+    },
+  };
+}
+
 /** Join the lobby room. Safe to call again: it joins once and waits for the world's connection. */
 export function joinLobby() {
   if (channel || joining) return;
   // no realtime server configured in this build: say so, instead of waiting for ever
-  if (!worldReady) {
+  if (!worldReady && !LOCAL_LOBBY) {
     useLobby.setState({ status: 'off' });
     return;
   }
-  const client = worldClient();
+  const client = LOCAL_LOBBY ? localClient() : worldClient();
   if (!client) {
     // the world connection is still starting; try again when it is up
     useLobby.setState({ status: 'joining' });
@@ -498,6 +533,8 @@ export function joinLobby() {
   ch.on('broadcast', { event: 'state' }, ({ payload }) => onState(payload))
     .on('broadcast', { event: 'emote' }, ({ payload }) => onEmote(payload))
     .on('broadcast', { event: 'skfx' }, ({ payload }) => remoteSkill('lobby', payload))
+    // Christmas snowballs (game/snowball.ts; XMAS_END)
+    .on('broadcast', { event: 'sb' }, ({ payload }) => heardSnowball(payload))
     .on('broadcast', { event: 'bye' }, ({ payload }) => onBye(payload))
     .on('broadcast', { event: 'bx' }, ({ payload }) => roomHooks.onBx?.('lobby', payload))
     .on('broadcast', { event: 'rd' }, ({ payload }) => rideHooks.onRd?.(payload))
@@ -548,6 +585,19 @@ export function joinChat() {
     // the phone's own copy first (it knows which lines were mine), then the saved table
     void loadChatHistory().then(loadServerHistory, loadServerHistory);
   }
+  // a channel left over from an earlier connection (the world reconnected, or the app came back from the
+  // background) is dead: drop it, or the chat would stay "not connected" until the app restarts
+  if (chatChannel && chatClient !== worldClient()) {
+    chatChannel = null;
+    useLobby.setState({ chatStatus: 'off' });
+  }
+  if (!chatWatch) {
+    // join again whenever the world comes back online
+    chatWatch = true;
+    useWorld.subscribe((w, prev) => {
+      if (w.status === 'online' && prev.status !== 'online') joinChat();
+    });
+  }
   if (chatChannel || chatJoining || !worldReady) return;
   const client = worldClient();
   if (!client) {
@@ -578,10 +628,17 @@ export function joinChat() {
       void ch.send({ type: 'broadcast', event: 'hist?', payload: { id: useLobby.getState().me, q: histAsk } });
     }
     else if (st === 'CLOSED' || st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') {
-      if (chatChannel === ch) useLobby.setState({ chatStatus: 'off' });
+      if (chatChannel === ch) {
+        useLobby.setState({ chatStatus: 'off' });
+        // drop the dead channel and try again shortly
+        chatChannel = null;
+        void Promise.resolve().then(() => ch.unsubscribe()).catch(() => {});
+        if (!chatRetry) chatRetry = setTimeout(() => { chatRetry = null; joinChat(); }, 4000);
+      }
     }
   });
   chatChannel = ch;
+  chatClient = client;
   chatJoining = false;
 }
 

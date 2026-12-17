@@ -2,10 +2,10 @@ import { useBrawl } from '../game/brawl';
 import { PixSwitch } from './PixSwitch';
 import { FEATURE_GALI_PROGRAM } from '../config/features';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { BackHandler, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ACHIEVEMENTS, BOOST_TIERS, COLORS, levelFromXp, localDay, MOTHERLODE_ODDS, MOTHERLODE_POINTS,
+  ACHIEVEMENTS, BOOST_TIERS, COLORS, levelFromXp, galiDay, MOTHERLODE_ODDS, MOTHERLODE_POINTS,
   BLOCKS, MOTHERLODE_POOL_SHARE, QUESTS, usd, SEASON,
 } from '../game/constants';
 import { isLive, isOnChain, useGame, useLevelXp, usePoints } from '../game/store';
@@ -26,6 +26,8 @@ import { BackPill } from './Lobby';
 import { Inventory } from './Inventory';
 import { RoundNowList } from './Dock';
 import { MilestoneQuests } from './Milestones';
+import { RewardsRow } from './Rewards';
+import { OneOreRow } from './OneOre';
 import { useNft } from '../game/nft';
 import { useOreHits, type OreHit } from '../game/oreHits';
 import { MyWalletBtn } from './MyWallet';
@@ -35,6 +37,7 @@ import { InviteFriends } from './InviteFriends';
 import { Grid, Pager, TabPage, UPRIGHT, useFit } from './phone';
 import { refreshMarket, useOreStats } from '../game/oreStats';
 import { useName, useRename } from '../game/username';
+import { OneOreBadge } from './OneOreBadge';
 
 const ORE_PROGRAM_STR = 'oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv';
 
@@ -43,6 +46,15 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
   const insets = useSafeAreaInsets();
   const { desktop, w, h } = useLayout();
   const close = () => onTab(null);
+  // the sideways phone draws its pages in the game's own window (no Modal), so Android's back button closes them here
+  useEffect(() => {
+    if (!LANDSCAPE_APP || tab === null) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onTab(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab, onTab]);
   const head = (
     <View style={[styles.sheetHead, LANDSCAPE_APP && { paddingTop: 0, paddingBottom: 4 }]}>
       {tab ? <PixIcon name={TAB_PIX[tab]} size={LANDSCAPE_APP ? 22 : 32} /> : null}
@@ -69,10 +81,13 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
   if (desktop) {
     // a window beside the rail; the map stays visible to its right
     const width = LANDSCAPE_APP ? Math.min(660, w - RAIL_W - GUTTER * 3) : Math.min(600, w - RAIL_W - GUTTER * 3);
-    // a phone held sideways: a card in the middle, as tall as its page needs
-    if (LANDSCAPE_APP)
+    // a phone held sideways: a card in the middle, as tall as its page needs. Drawn in the game's own window, not a
+    // Modal: a Modal is a second Android window that ignores the camera-cutout inset the game window keeps, so its copy
+    // of the rail sat beside the game's rail as a ghost. In the same window the copy lands exactly on top of it.
+    if (LANDSCAPE_APP) {
+      if (tab === null) return null;
       return (
-        <Modal visible={tab !== null} animationType="fade" transparent onRequestClose={close}>
+        <View style={[StyleSheet.absoluteFill, styles.landLayer]} pointerEvents="box-none">
           <Pressable style={styles.deskScrim} onPress={close} accessibilityLabel="Close" />
           <View style={styles.landAt} pointerEvents="box-none">
             <Frame style={{ width, maxHeight: Math.floor(h * POP_H), paddingTop: 6 }}>
@@ -81,8 +96,9 @@ export function Sheet({ tab, onTab }: { tab: SheetTab | null; onTab: (t: SheetTa
             </Frame>
           </View>
           <TabBar active={tab} onTab={onTab} inSheet />
-        </Modal>
+        </View>
       );
+    }
     return (
       <Modal visible={tab !== null} animationType="fade" transparent onRequestClose={close}>
         <Pressable style={styles.deskScrim} onPress={close} accessibilityLabel="Close" />
@@ -122,7 +138,7 @@ function Quests() {
   useEffect(() => {
     void refreshNft(owner);
   }, [owner, refreshNft]);
-  const today = save.questDay === localDay();
+  const today = save.questDay === galiDay();
   const days = Math.max(0, Math.ceil((SEASON.endsAt - Date.now()) / 86_400_000));
   const [page, setPage] = useState<'daily' | 'items' | 'badges'>('daily');
   const questFit = useFit(QUESTS.length, LANDSCAPE_APP ? 49 : 54, LANDSCAPE_APP ? 20 : 24, 2);
@@ -138,7 +154,7 @@ function Quests() {
   const daily = (
     <>
       <T v="label" style={{ marginTop: 6 }}>
-        Daily quests · {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at midnight
+        Daily quests · {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at 00:00 UTC
       </T>
       <Grid gap={LANDSCAPE_APP ? 6 : 12}>
       {QUESTS.map((q) => {
@@ -168,8 +184,10 @@ function Quests() {
   // upright phone: one line a quest, so the whole day fits on one page
   const dailySlim = (
     <>
+      <RewardsRow />
+      <OneOreRow />
       <T v="label">
-        {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at midnight
+        {QUESTS.filter((q) => today && save.questClaimed.includes(q.id)).length}/{QUESTS.length} done · new ones at 00:00 UTC
       </T>
       <Pager
         items={QUESTS}
@@ -248,6 +266,8 @@ function Quests() {
   return (
     <>
       {season}
+      <RewardsRow />
+      <OneOreRow />
       <MilestoneQuests />
       {daily}
       <T v="label" style={{ marginTop: 6 }}>
@@ -733,10 +753,13 @@ function Ranks() {
                 <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.rank, PHONE_APP && { paddingVertical: 4, minHeight: 44 }]}>
                   <RankNo k={k} />
                   <View style={{ flex: 1 }}>
-                    <T v="bold" numberOfLines={1}>
-                      {r.name || short(r.wallet)}
-                      {r.wallet === owner ? '  (you)' : ''}
-                    </T>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <T v="bold" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {r.name || short(r.wallet)}
+                        {r.wallet === owner ? '  (you)' : ''}
+                      </T>
+                      <OneOreBadge wallet={r.wallet} size={10} />
+                    </View>
                     <T v="muted" style={{ fontSize: 11 }}>
                       {r.games} rated · {r.wins} W
                     </T>
@@ -765,10 +788,13 @@ function Ranks() {
               <PixelBox key={r.wallet} fill={r.wallet === owner ? 'rgba(255,201,60,0.12)' : 'rgba(9,14,34,0.9)'} hi={r.wallet === owner ? COLORS.gold : '#22356f'} lo="#04060f" style={[styles.rank, PHONE_APP && { paddingVertical: 4, minHeight: 44 }]}>
                 <RankNo k={k} />
                 <View style={{ flex: 1 }}>
-                  <T v="bold" numberOfLines={1}>
-                    {r.name || short(r.wallet)}
-                    {r.wallet === owner ? '  (you)' : ''}
-                  </T>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <T v="bold" numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {r.name || short(r.wallet)}
+                      {r.wallet === owner ? '  (you)' : ''}
+                    </T>
+                    <OneOreBadge wallet={r.wallet} size={10} />
+                  </View>
                   {r.name ? (
                     <T v="muted" style={{ fontSize: 11 }}>
                       {short(r.wallet)}
@@ -1127,6 +1153,7 @@ function Me() {
 }
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(4,6,15,0.35)' },
+  landLayer: { zIndex: 100, elevation: 100 },
   deskScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(4,6,15,0.45)' },
   landAt: { position: 'absolute', left: RAIL_W, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   deskSheet: { position: 'absolute', top: GUTTER, bottom: GUTTER },

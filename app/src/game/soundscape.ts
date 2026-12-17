@@ -9,6 +9,7 @@ import { useCave } from './caveStore';
 import { useLobby } from './lobby';
 import { announce, bark, onAudioReady, play, setMusic, setMusicOff, type Track } from './sfx';
 import { useGame } from './store';
+import { isXmas, useXmasSwitch } from './xmas';
 import { useName } from './username';
 
 /** Hollow Night: the lobby plays the haunted theme for the Halloween season (Malaysia time). */
@@ -19,9 +20,12 @@ const NEW_ROUND_GAP_MS = 5 * 60_000;
 const sex = () => (useName.getState().sex === 'f' ? 'f' : 'm');
 
 function place(): Track {
-  if (useArena.getState().open) return 'arena';
+  // Christmas: carols in the Fightclub, the town and on the island (the cave keeps its own track)
+  const xmas = isXmas();
+  if (useArena.getState().open) return xmas ? 'xmas-fight' : 'arena';
   if (useCave.getState().open) return 'cave';
-  if (useLobby.getState().where === 'island') return 'island';
+  if (useLobby.getState().where === 'island') return xmas ? 'xmas-island' : 'island';
+  if (xmas) return 'xmas-town';
   const now = Date.now();
   return now >= HOLLOW_FROM && now <= HOLLOW_TO ? 'hollow-night' : 'lobby';
 }
@@ -39,9 +43,9 @@ function tryWelcome() {
   setTimeout(() => announce('welcome'), 1200);
 }
 
-function syncPlace() {
+function syncPlace(door = true) {
   const p = place();
-  if (here && p !== here) play('door');
+  if (door && here && p !== here) play('door');
   here = p;
   setMusic(p);
 }
@@ -58,6 +62,10 @@ export function startSoundscape() {
 
   useLobby.subscribe((s, o) => {
     if (s.where !== o.where) syncPlace();
+  });
+  // the Christmas switch lands from the server a moment after start: swap the track (no door sound)
+  useXmasSwitch.subscribe((s, o) => {
+    if (s.on !== o.on) syncPlace(false);
   });
   useCave.subscribe((s, o) => {
     if (s.open !== o.open) syncPlace();

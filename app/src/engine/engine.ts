@@ -8,6 +8,7 @@
  * effects down on its own if a phone can't keep up.
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { capFps, pacer } from './pace';
 import { wheelZoom } from './screen';
 import { BannerPlane } from './plane';
 import { ACTORS, ISLE, blit, draw, drawCanvas, has, makeCanvas, ctx2d, sprite, text, textCentered, textWidth, loadAtlas, type Ctx } from './art';
@@ -21,6 +22,8 @@ import { findPath } from './path';
 import { Sky } from './sky';
 import { drawPumpkin, flicker, PUMPKIN_LIGHT } from './hollow';
 import { IS_HOLLOW } from '../game/season';
+import { isXmas } from '../game/xmas';
+import { drawGift, drawSnowy, drawXmasTree, ISLE_GIFTS, ISLE_TREE, ISLE_TREE_K, Snow, snowyIsleGround, TREE_REACH } from './xmasArt';
 import type { EngineEvent, Look, PeerView, Pose, Snapshot } from './types';
 import { Water } from './water';
 import { drawBillboard } from './marketArt';
@@ -151,6 +154,8 @@ export class Engine {
   private sky = new Sky();
   private water: Water | null = null;
   private parts = new Particles();
+  /** Christmas: the falling snow (made the first time it is needed) */
+  private snow: Snow | null = null;
   private me: Me = { x: HOME[0], y: HOME[1], path: [], pose: 'idle', since: 0, facing: 1, target: -1, hitCycle: -1, swings: 0, manualUntil: 0 };
   private petPos = { x: HOME[0] - 12, y: HOME[1] + 2 };
   private peers = new Map<string, PeerDisp>();
@@ -298,10 +303,12 @@ export class Engine {
       this.boot.water = performance.now() - w0;
     }
     this.last = performance.now();
+    const due = pacer('world');
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
       // hidden behind the lobby on a phone: four frames a second keep it ready without slowing what you see
       if (this.snap?.covered && t - this.last < 250) return;
+      if (!due(t)) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
@@ -1186,8 +1193,12 @@ export class Engine {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     const now = Date.now();
+    const w0 = this.canvas.width;
+    const h0 = this.canvas.height;
     this.resize();
-    this.perf(dt);
+    // a resize clears the canvas: paint that frame even when hidden, so the world never shows blank
+    const resized = this.canvas.width !== w0 || this.canvas.height !== h0;
+    if (!this.snap?.covered) this.perf(dt); // the 4-a-second covered pace is not a slow phone
     const s = this.snap;
     const top = Math.min(s?.view.top ?? 200, this.H * 0.45);
     const bottom = Math.min(s?.view.bottom ?? 150, this.H * 0.55);
@@ -1198,8 +1209,11 @@ export class Engine {
     this.followMe();
     this.cam.update(t);
     this.sky.update(dt, now, this.quality);
+    if (isXmas()) (this.snow ??= new Snow()).update(dt, this.sky.wind);
     let t0 = performance.now();
-    this.water?.update(now, 1 + this.sky.wind * 0.5, this.quality);
+    // hidden behind the lobby: keep the world thinking, skip the paint (the first uncovered frame draws it whole)
+    const hidden = !!s?.covered && this.ready && !resized;
+    if (!hidden) this.water?.update(now, 1 + this.sky.wind * 0.5, this.quality);
     this.prof('water', t0);
     this.parts.budget = this.quality ? 1 : 0.4;
     this.parts.update(dt, this.sky.wind);
@@ -1209,6 +1223,7 @@ export class Engine {
     c.imageSmoothingEnabled = false;
     const el = this.revealEl(now);
     this.think(dt, now, el);
+    if (hidden) return;
 
     t0 = performance.now();
     if (this.mode === 'island') this.drawIsland(c, now, dt, el);
@@ -1234,7 +1249,7 @@ export class Engine {
     const fps = this.fpsAcc.n / this.fpsAcc.t;
     this.fpsAcc = { n: 0, t: 0 };
     // two slow windows in a row, not one hiccup, before stepping the effects down
-    this.lowWindows = fps < 40 ? this.lowWindows + 1 : 0;
+    this.lowWindows = fps < capFps('world') * 0.67 ? this.lowWindows + 1 : 0;
     if (this.lowWindows >= 2 && this.quality === 1) {
       this.quality = 0;
       this.emit({ t: 'perf', fps, quality: 0 });
@@ -1603,8 +1618,11 @@ export class Engine {
 
     this.prof('sea', tIs);
     tIs = performance.now();
-    // the land
-    blit(c, 'ground', OX, OY, MAP_W * S, MAP_H * S);
+    // the land (at Christmas with a dusting of snow on the open ground)
+    const xmas = isXmas();
+    const snowGround = xmas ? snowyIsleGround(ISLE.grid as string, ISLE.cols, ISLE.block) : null;
+    if (snowGround) c.drawImage(snowGround, 0, 0, snowGround.width, snowGround.height, OX, OY, MAP_W * S, MAP_H * S);
+    else blit(c, 'ground', OX, OY, MAP_W * S, MAP_H * S);
     water?.drawRiver(c, now, OX, OY, S);
 
     // heat: the more SOL on a claim, the warmer it glows
@@ -1671,7 +1689,7 @@ export class Engine {
         f = Math.min(p.n - 1, Math.round(v * (p.n - 1)));
       } else if (p.ms) f = Math.floor(now / p.ms) % p.n;
       const name = `${p.s}-${f}`;
-      items.push({ z: p.y, f: () => draw(c, name, OX + p.x * S, OY + p.y * S, S) });
+      items.push({ z: p.y, f: () => (xmas ? drawSnowy(c, name, OX + p.x * S, OY + p.y * S, S) : draw(c, name, OX + p.x * S, OY + p.y * S, S)) });
     }
     for (let i = 0; i < BLOCKS; i++) {
       const cl = CLAIMS[i];
@@ -1747,6 +1765,15 @@ export class Engine {
     if (BILLBOARD && on(BILLBOARD[0], BILLBOARD[1], 80)) {
       const [bx, by] = BILLBOARD;
       items.push({ z: by, f: () => drawBillboard(c, OX + bx * S, OY + by * S, A, now, bbLights, 1) });
+    }
+    // Christmas: a tree in the corner of the helipad with gifts at its foot, a little under the miners' scale;
+    // see-through while you stand behind it
+    if (xmas && on(ISLE_TREE[0], ISLE_TREE[1], 60)) {
+      const [tx, ty] = ISLE_TREE;
+      const k = ACT * ISLE_TREE_K;
+      const behind = Math.abs(me.x - tx) < TREE_REACH * k && me.y < ty && me.y > ty - 80 * k;
+      items.push({ z: ty, f: () => drawXmasTree(c, OX + tx * S, OY + ty * S, S * k, now, bbLights, 1, behind ? 0.5 : 1) });
+      for (const [gx, gy, v] of ISLE_GIFTS) items.push({ z: ty + gy * k, f: () => drawGift(c, v, OX + (tx + gx * k) * S, OY + (ty + gy * k) * S, S * k) });
     }
     // pots, crates and barrels (at the miners' scale), the ones in the air, and the one we hold
     for (let i = 0; i < this.props2.length; i++) {
@@ -1934,6 +1961,7 @@ export class Engine {
     const parting = el >= 1400 ? Math.max(0.1, 1 - (el - 1400) / 600) : 1;
     this.sky.drawClouds(c, OX, OY, S, Math.max(0, Math.min(1, 1.6 - zoomK * 0.6)) * parting);
     this.sky.drawRain(c, DW, DH, Math.max(1, Math.round(dpr)));
+    if (xmas && this.snow) this.snow.draw(c, DW, DH, S, OX, OY, this.quality, this.sky.night);
     this.sky.drawHollow(c, DW, DH, now, dpr, { right: Math.min(s?.view.right ?? 0, this.W * 0.45) * dpr, top: Math.min(s?.view.top ?? 0, this.H * 0.3) * dpr });
     if (this.sky.lightning > 0.3) {
       c.fillStyle = `rgba(255,255,255,${(this.sky.lightning - 0.3) * 0.5})`;
@@ -2032,30 +2060,42 @@ export class Engine {
     c.globalAlpha = 1;
     // name tags
     const bsT = s?.brawl;
-    const tag = (label: string, x: number, y: number, col: string, emoji: string | null, lift = false) => {
+    const ORE1 = 'OWN 1 ORE';
+    const tag = (label: string, x: number, y: number, col: string, emoji: string | null, lift = false, ore1 = false) => {
       const w = (textWidth(label) + 4) * fs;
-      const X = Math.round(OX + x * S - w / 2);
+      // the "Own at least 1 ORE" badge: a gold pill after the name, the pair centred over the miner
+      const bw = ore1 ? (textWidth(ORE1) + 4) * fs : 0;
+      const gap = ore1 ? fs : 0;
+      const X = Math.round(OX + x * S - (w + gap + bw) / 2);
       const Y = Math.round(OY + (y - (lift ? 34 : 31) * ACT) * S - 9 * fs);
       c.fillStyle = 'rgba(7,13,32,0.85)';
       c.fillRect(X, Y, w, 8 * fs);
       c.fillStyle = col;
       c.fillRect(X, Y + 8 * fs, w, Math.max(1, fs / 2));
       text(c, label, X + 2 * fs, Y + Math.round(1.5 * fs), fs, col);
+      if (ore1) {
+        const BX = X + w + gap;
+        c.fillStyle = '#2a1400';
+        c.fillRect(BX - Math.max(1, fs / 2), Y - Math.max(1, fs / 2), bw + 2 * Math.max(1, fs / 2), 8 * fs + 2 * Math.max(1, fs / 2));
+        c.fillStyle = '#ffcf4a';
+        c.fillRect(BX, Y, bw, 8 * fs);
+        text(c, ORE1, BX + 2 * fs, Y + Math.round(1.5 * fs), fs, '#070d20');
+      }
       if (emoji) {
         c.font = `${Math.round(10 * fs)}px sans-serif`;
         c.textAlign = 'center';
-        c.fillText(emoji, X + w / 2, Y - 2 * fs);
+        c.fillText(emoji, X + (w + gap + bw) / 2, Y - 2 * fs);
       }
     };
     const me = this.me;
-    tag('YOU', me.x, me.y, '#ffcf4a', s && now - s.me.emoteAt < 2500 ? s.me.emoji : null, Boolean(bsT?.on && bsT.me.on));
+    tag('YOU', me.x, me.y, '#ffcf4a', s && now - s.me.emoteAt < 2500 ? s.me.emoji : null, Boolean(bsT?.on && bsT.me.on), Boolean(s?.me.ore1));
     for (const p of s?.peers ?? []) {
       const d = this.peers.get(p.id);
       if (!d) continue;
       // other people's names only once you've zoomed in, or when they wave
       if (zoomK < 1.5 && !p.emoji) continue;
       const near = Math.hypot(d.x - me.x, d.y - me.y) < 28;
-      tag(`${p.name}${near ? ' - TAP' : ''}`, d.x, d.y, p.tone === 'bot' ? '#8ea2cc' : p.tone === 'verified' ? '#14f195' : '#f2f5ff', p.emoji, Boolean(bsT?.on && bsT.peers[p.id]?.on));
+      tag(`${p.name}${near ? ' - TAP' : ''}`, d.x, d.y, p.tone === 'bot' ? '#8ea2cc' : p.tone === 'verified' ? '#14f195' : '#f2f5ff', p.emoji, Boolean(bsT?.on && bsT.peers[p.id]?.on), Boolean(p.ore1));
     }
   }
 

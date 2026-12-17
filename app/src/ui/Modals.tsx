@@ -14,6 +14,7 @@ import { PixIcon } from './PixIcon';
 import type { PixName } from './pixIcons';
 import { LANDSCAPE_APP, useLayout, PHONE_APP } from './layout';
 import { HollowBadge } from './Season';
+import { shareable, useWinShare, WinShare } from './WinShare';
 
 const isWeb = Platform.OS === 'web';
 
@@ -67,7 +68,17 @@ function Rays({ color }: { color: string }) {
   );
 }
 
+/** The round result, plus the share card a win can open (it stays after the popup goes). */
 export function ResultPop() {
+  return (
+    <>
+      <ResultPopup />
+      <WinShare />
+    </>
+  );
+}
+
+function ResultPopup() {
   const res = useGame((s) => s.lastResult);
   const at = useGame((s) => s.resultAt);
   const quiet = useGame((s) => (s.lastResult ? quietPop(s.lastResult, s.save) : false));
@@ -75,7 +86,7 @@ export function ResultPop() {
   const scale = usePop(at);
   useEffect(() => {
     if (!at) return;
-    const id = setTimeout(() => setHidden(at), res?.motherlode ? 6500 : 3600);
+    const id = setTimeout(() => setHidden(at), res?.motherlode || shareable(res) ? 6500 : 3600);
     return () => clearTimeout(id);
   }, [at, res]);
   if (!res || hidden === at || !at || quiet) return null;
@@ -149,6 +160,18 @@ export function ResultPop() {
             )}
           </PixelBox>
         </Pressable>
+        {shareable(res) ? (
+          <Btn
+            label="Share win"
+            kind="teal"
+            small
+            style={{ marginTop: 10 }}
+            onPress={() => {
+              useWinShare.getState().open(res);
+              setHidden(at);
+            }}
+          />
+        ) : null}
       </Animated.View>
     </View>
   );

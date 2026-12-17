@@ -220,7 +220,7 @@ export function ArenaScreen() {
         const g = useGame.getState();
         if (!p) break;
         if (!g.wallet.owner) g.toast('Connect a wallet to message or tip players', 'info');
-        else if (!p.wallet) g.toast(`${p.name} has no wallet connected`, 'info');
+        else if (!p.wallet) g.toast(`${p.name}'s profile is hidden`, 'info');
         else if (p.wallet === g.wallet.owner) break;
         else if (dmReady()) openDm(p.wallet, p.name);
         else setTipTo({ id: p.id, name: p.name, wallet: p.wallet });

@@ -9,7 +9,8 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, type ImageStyle, type LayoutChangeEvent } from 'react-native';
-import { ACHIEVEMENTS, COLORS, GEAR, RARITY_COLOR, type GearKind } from '../game/constants';
+import { ACHIEVEMENTS, COLORS, GEAR, NFT_GEAR, RARITY_COLOR, gearByKey, type GearKind } from '../game/constants';
+import { mayWear, NFT_GEAR_ITEM, useNftGear } from '../game/nftGear';
 import { useMarket } from '../game/market';
 import { PART, PARTS, PARTS_H, PARTS_W, partCell } from '../game/minerParts';
 import { fmtDay, MILESTONE_KINDS, useNft } from '../game/nft';
@@ -18,6 +19,7 @@ import { play } from '../game/sfx';
 import { useGame, useOwnedMask } from '../game/store';
 import { useName } from '../game/username';
 import { CertCard, postOnX, saveCert } from './CertClaim';
+import { XmasRow } from './XmasClaim';
 import { CertRow, MilestoneVault } from './Milestones';
 import { BagCards } from './MiningCards';
 import { SkillLoadout } from './SkillShop';
@@ -29,6 +31,7 @@ import type { PixName } from './pixIcons';
 import { alpha, Corners, HoloStage, Led, Materialize, Meter, Prompt, Readout, stageGeo, TECH, TechBtn, TechPanel, useTick } from './tech';
 
 const PIX = { imageRendering: 'pixelated' } as ImageStyle;
+const NONE: string[] = [];
 
 type Slot = 'head' | 'clothes' | 'shoes' | 'weapon' | 'pet';
 const SLOTS: { id: Slot; label: string; kind: GearKind | null; icon: PixName; market: 'head' | 'clothes' | 'shoes' | 'weapons' | 'pets' }[] = [
@@ -55,7 +58,9 @@ function Part({ k, scale, style, icon }: { k: string; scale: number; style?: obj
 
 function useEquipped() {
   const save = useGame((s) => s.save);
-  return { head: save.helmet || 'hat-yellow', clothes: save.outfit || 'fit-blue', shoes: null, weapon: save.pickaxe || 'pick-wood', pet: save.pet ?? null } as Record<Slot, string | null>;
+  const owner = useGame((s) => s.wallet.owner);
+  useNftGear((s) => s.held); // re-render when the NFT read lands
+  return { head: (mayWear(save.helmet, owner) && save.helmet) || 'hat-yellow', clothes: save.outfit || 'fit-blue', shoes: null, weapon: save.pickaxe || 'pick-wood', pet: save.pet ?? null } as Record<Slot, string | null>;
 }
 
 /** Renders its child with the box's width once laid out. */
@@ -97,7 +102,7 @@ function Figure({ eq, width, feet, sex }: { eq: Record<Slot, string | null>; wid
 }
 
 function SlotCell({ s, item, on, size, onPress }: { s: (typeof SLOTS)[number]; item: string | null; on: boolean; size: number; onPress: () => void }) {
-  const g = item ? GEAR.find((x) => x.key === item) : null;
+  const g = item ? gearByKey(item) : null;
   const hue = g ? RARITY_COLOR[g.rarity] : TECH.dim;
   return (
     <Pressable
@@ -183,9 +188,15 @@ function Bay({ width: full, phone }: { width: number; phone?: boolean }) {
   const stageW = width - slotW * 2 - gap * 2;
   const geo = stageGeo(stageW, colH, 0.62);
   const ys = [0, 1, 2].map((i) => i * (slotH + gap) + Math.round(slotH / 2 / U) * U);
-  const owned = def.kind ? GEAR.filter((g) => g.kind === def.kind && mask & (1 << g.id)) : [];
-  const allOfKind = def.kind ? GEAR.filter((g) => g.kind === def.kind).length : 0;
-  const totalOwned = GEAR.filter((g) => mask & (1 << g.id)).length;
+  // NFT gear the wallet holds (Christmas 2026: the Santa Hat) sits in the list with the shop gear
+  const owner = useGame((s) => s.wallet.owner);
+  const heldAll = useNftGear((s) => s.held);
+  const heldOk = useNftGear((s) => s.wallet === owner && s.checked);
+  const held = heldOk ? heldAll : NONE;
+  const nftOwned = NFT_GEAR.filter((g) => held.includes(NFT_GEAR_ITEM[g.key]));
+  const owned = def.kind ? [...GEAR.filter((g) => g.kind === def.kind && mask & (1 << g.id)), ...nftOwned.filter((g) => g.kind === def.kind)] : [];
+  const allOfKind = def.kind ? [...GEAR, ...NFT_GEAR].filter((g) => g.kind === def.kind).length : 0;
+  const totalOwned = GEAR.filter((g) => mask & (1 << g.id)).length + nftOwned.length;
   const worn = [eq.head, eq.clothes, eq.weapon, eq.pet].filter(Boolean).length;
   const cell = (id: Slot) => {
     const s = SLOTS.find((x) => x.id === id)!;
@@ -429,6 +440,7 @@ function Certificates() {
       ) : loading && !cert ? (
         <T v="muted">Opening the vault...</T>
       ) : null}
+      {owner ? <XmasRow /> : null}
       {owner ? <MilestoneVault /> : null}
       {owner && !loading && !has && !levelOwned ? <T v="muted">No certificates yet.</T> : null}
       {owner ? (

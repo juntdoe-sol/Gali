@@ -3,14 +3,14 @@
     "name": "Gali",
     "slug": "gali",
     "scheme": "gali",
-    "version": "1.10.2",
+    "version": "1.10.5",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070d20",
     "android": {
       "package": "gali.play.app",
-      "versionCode": 39,
+      "versionCode": 42,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1b1426"
@@ -70,7 +70,8 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
-      "react-native-quick-crypto"
+      "react-native-quick-crypto",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

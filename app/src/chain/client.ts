@@ -475,16 +475,30 @@ export async function sendWithWallet(build: (owner: PublicKey) => Promise<Transa
 }
 
 /**
- * What a server-built transaction may hold (the certificate mints): compute budget, Metaplex Core, and at most one
- * small SOL fee to Gali's revenue wallet. Anything else (a token transfer, SOL to another wallet) is refused unsigned.
+ * What a server-built transaction may hold (the certificate and gear mints): compute budget, a Metaplex Core
+ * CreateV1/CreateV2 that mints the new asset to the fee payer, and at most one small SOL fee to Gali's revenue wallet.
+ * Anything else (any other Core instruction such as a transfer or burn, a token transfer, SOL to another wallet) is
+ * refused unsigned.
  */
-const PREBUILT_OK = new Set(['ComputeBudget111111111111111111111111111111', 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d']);
+const COMPUTE_BUDGET_PROGRAM = 'ComputeBudget111111111111111111111111111111';
+const MPL_CORE_PROGRAM = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d';
+// mpl-core instruction discriminators (first data byte): CreateV1 = 0, CreateV2 = 20.
+const CORE_CREATE_V1 = 0, CORE_CREATE_V2 = 20;
+// Account order for both creates: asset, collection, authority, payer, owner, updateAuthority, systemProgram, logWrapper.
+const CORE_CREATE_OWNER = 4;
 const PREBUILT_MAX_FEE = 0.1 * LAMPORTS_PER_SOL;
-function checkPrebuilt(tx: Transaction) {
+export function checkPrebuilt(tx: Transaction) {
   let fees = 0;
+  const payer = tx.feePayer;
   for (const ix of tx.instructions) {
     const prog = ix.programId.toBase58();
-    if (PREBUILT_OK.has(prog)) continue;
+    if (prog === COMPUTE_BUDGET_PROGRAM) continue;
+    if (prog === MPL_CORE_PROGRAM) {
+      const kind = ix.data[0];
+      const owner = ix.keys[CORE_CREATE_OWNER]?.pubkey;
+      if ((kind === CORE_CREATE_V1 || kind === CORE_CREATE_V2) && payer && owner?.equals(payer)) continue;
+      throw new Error('This transaction does something unexpected. Not signed.');
+    }
     if (ix.programId.equals(SystemProgram.programId) && ix.data.length === 12 && ix.data.readUInt32LE(0) === 2) {
       const lamports = Number(ix.data.readBigUInt64LE(4));
       if (ix.keys[1]?.pubkey.toBase58() === REVENUE_WALLET && lamports <= PREBUILT_MAX_FEE && ++fees === 1) continue;

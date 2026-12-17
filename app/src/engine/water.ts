@@ -12,6 +12,8 @@
 import { ISLE, makeCanvas, ctx2d, type Ctx } from './art';
 import { BLOCK } from './island';
 
+import { isPhone } from './pace';
+
 const [MW, MH] = ISLE.size as [number, number];
 const TILE = 64;
 const FRAMES = 8;
@@ -161,7 +163,8 @@ export class Water {
 
   /** Recompute the shallows. Cheap enough at 15 fps on a phone. */
   update(t: number, calm: number, quality = 1) {
-    const step = Math.floor(t / (quality ? 66 : 132));
+    // phones step at the low-quality pace: the swell is slow, and this pixel loop is the island's biggest CPU cost
+    const step = Math.floor(t / (quality && !isPhone ? 66 : 132));
     if (step === this.lastT) return;
     this.lastT = step;
     const data = this.img.data;

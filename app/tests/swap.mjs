@@ -43,6 +43,9 @@ for (const { q, p } of list) {
   bad('another signer', (c) => jup(c).accounts.push(key(thief, true)));
   const mint = { SOL: 'So11111111111111111111111111111111111111112', ORE: 'oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp', SKR: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3' }[q.to];
   bad('paid out elsewhere', (c) => jup(c).accounts.forEach((a) => { if (a.pubkey === mine(mint)) a.pubkey = thief; }));
+  bad('unknown Jupiter instruction', (c) => { const d = Buffer.from(jup(c).data, 'base64'); d[0] ^= 1; jup(c).data = d.toString('base64'); });
+  bad('second destination set to someone else', (c) => { const j = jup(c), d = Buffer.from(j.data, 'base64').subarray(0, 8).toString('hex'); if (d === 'e517cb977ae3ad2a') j.accounts[4] = key(thief); else j.accounts[6] = key(thief); });
+  bad('player account kept but moved out of the destination slot', (c) => { const j = jup(c), d = Buffer.from(j.data, 'base64').subarray(0, 8).toString('hex'), at = d === 'e517cb977ae3ad2a' ? 3 : 6; j.accounts.push({ ...j.accounts[at] }); j.accounts[at] = key(thief); });
   bad('other amount', () => undefined, { ...q, inRaw: String(BigInt(q.inRaw) - 1n) });
   bad('other price', () => undefined, { ...q, outRaw: String(BigInt(q.outRaw) + 1n) });
   bad('huge speed fee', (c) => {

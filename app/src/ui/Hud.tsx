@@ -19,6 +19,7 @@ import { openHelp } from '../game/help';
 import { useSkills } from '../game/skills';
 import { LODE_WORD, lodeTier, useLodeGrowth } from '../game/motherlode';
 import { refreshMarket, useOreStats } from '../game/oreStats';
+import { appActive } from '../game/appActive';
 
 /** the landscape app's top bar is narrow: numbers keep their width, labels and the address go */
 const TIGHT = LANDSCAPE_APP;
@@ -157,7 +158,7 @@ function XpNugsBtn() {
     if (!owner) return;
     void useSkills.getState().refresh();
     // XP keeps coming in while you play, and NUGS with it
-    const id = setInterval(() => void useSkills.getState().refresh(), 60_000);
+    const id = setInterval(() => appActive() && void useSkills.getState().refresh(), 60_000);
     return () => clearInterval(id);
   }, [owner]);
   return (

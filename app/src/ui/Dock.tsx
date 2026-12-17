@@ -381,6 +381,20 @@ function RunButton({ ready, label, sub, onStart }: { ready: boolean; label: stri
   }, [ready]);
   const stop = useGame((s) => s.stopRun);
   const busy = useGame((s) => s.wallet.busy);
+  const live = useGame(isLive);
+  const autopilot = useGame((s) => s.autopilot);
+  // autopilot holds the player's SOL: the main button stops it and returns the balance, so it is never hidden in a row
+  if (!run && live && autopilot)
+    return (
+      <Btn
+        kind="red"
+        label={busy ?? (autopilot.ai ? 'STOP BOT & WITHDRAW' : 'STOP AUTOPILOT & WITHDRAW')}
+        sub={busy ? undefined : `${fmtSol(autopilot.balance)} SOL goes back to your wallet`}
+        onPress={() => void useGame.getState().stopAutopilot()}
+        disabled={Boolean(busy)}
+        style={{ marginTop: LANDSCAPE_APP ? 0 : 10, minHeight: LANDSCAPE_APP ? 44 : 54 }}
+      />
+    );
   if (run)
     return (
       <Btn
@@ -466,25 +480,29 @@ function AutopilotRow() {
   const [top, setTop] = useState(false);
   if (!live || !autopilot) return null;
   return (
-    <Row
-      icon="bot"
-      label={autopilot.ai ? 'Bot on' : 'Autopilot on'}
-      info={
-        autopilot.ai
-          ? "Your SOL sits in ORE's automation. Your bot picks the spots and plays them for you, at most your limit per spot, and can't take the SOL out. Stopping closes it and sends what is left back to your wallet."
-          : "Your SOL sits in ORE's automation and is deployed round by round, even with the app closed (0.00001 SOL a round covers the network fee). Stopping closes it and sends what is left back to your wallet."
-      }
-      right={
-        <>
-          <T v="num" style={{ fontSize: 15, color: COLORS.teal, marginRight: 6 }}>
+    <>
+      <Row
+        icon="bot"
+        label={autopilot.ai ? 'Bot on' : 'Autopilot on'}
+        info={
+          autopilot.ai
+            ? "Your SOL sits in ORE's automation. Your bot picks the spots and plays them for you, at most your limit per spot, and can't take the SOL out. Stopping closes it and sends what is left back to your wallet."
+            : "Your SOL sits in ORE's automation and is deployed round by round, even with the app closed (0.00001 SOL a round covers the network fee). Stopping closes it and sends what is left back to your wallet."
+        }
+        right={
+          <T v="num" numberOfLines={1} style={{ fontSize: 15, color: COLORS.teal }}>
             {fmtSol(autopilot.balance)} SOL left
           </T>
-          {autopilot.ai || autopilot.runnable ? <Chip label="TOP UP" onPress={() => setTop(true)} disabled={Boolean(busy)} /> : null}
-          <Chip label="STOP" onPress={() => void useGame.getState().stopAutopilot()} disabled={Boolean(busy)} />
-          <TopUpCard open={top} onClose={() => setTop(false)} ai={Boolean(autopilot.ai)} />
-        </>
-      }
-    />
+        }
+      />
+      {/* its own full-width line, so a narrow phone never pushes it off the screen; STOP is the panel's main button */}
+      {autopilot.ai || autopilot.runnable ? (
+        <View style={[styles.lineRight, { marginTop: 6, marginBottom: 4 }]}>
+          <Chip grow label="TOP UP" onPress={() => setTop(true)} disabled={Boolean(busy)} />
+        </View>
+      ) : null}
+      <TopUpCard open={top} onClose={() => setTop(false)} ai={Boolean(autopilot.ai)} />
+    </>
   );
 }
 
@@ -573,9 +591,7 @@ function DeskLite({ frame }: { frame?: PanelFrame } = {}) {
       ? `MIN ${LITE_PER_ROUND} SOL`
       : !enough
         ? 'NOT ENOUGH SOL'
-        : live && autopilot
-          ? 'STOP AUTOPILOT FIRST'
-          : `DEPLOY ${fmtSol(total)} SOL`;
+        : `DEPLOY ${fmtSol(total)} SOL`;
   const lock = Boolean(run);
   const controls = (
     <>
@@ -764,11 +780,9 @@ function DeskPro({ frame }: { frame?: PanelFrame } = {}) {
         ? `MIN ${trim(MIN_SOL_PER_BLOCK * tiles)} SOL A ROUND`
         : !enough
           ? 'NOT ENOUGH SOL'
-          : live && autopilot
-            ? 'STOP AUTOPILOT FIRST'
-            : pending
-              ? 'WAIT FOR THIS ROUND'
-                  : `DEPLOY ${fmtSol(per * rounds)} SOL`;
+          : pending
+            ? 'WAIT FOR THIS ROUND'
+            : `DEPLOY ${fmtSol(per * rounds)} SOL`;
   const solo = useGame((s) => soloOf(s, s.roundId));
   const picked = p.blocks === 'all' ? [...Array(BLOCKS).keys()] : selected;
   const soloCount = picked.filter((i) => solo & (1 << i)).length;
@@ -1026,11 +1040,9 @@ function ProPanel({ compact }: { compact: boolean }) {
         ? `MIN ${MIN_SOL_PER_BLOCK} SOL PER SPOT`
         : !enough
           ? 'NOT ENOUGH SOL'
-          : live && autopilot
-            ? 'STOP AUTOPILOT FIRST'
-            : pending
-              ? 'WAIT FOR THIS ROUND'
-              : `DEPLOY ${fmtSol(per)} SOL${rounds > 1 ? ` × ${rounds}` : ''}`;
+          : pending
+            ? 'WAIT FOR THIS ROUND'
+            : `DEPLOY ${fmtSol(per)} SOL${rounds > 1 ? ` × ${rounds}` : ''}`;
   const solo = useGame((s) => soloOf(s, s.roundId));
   const picked = p.blocks === 'manual' || p.blocks === 'smart' ? selected : [...Array(BLOCKS).keys()];
   const soloCount = picked.filter((i) => solo & (1 << i)).length;

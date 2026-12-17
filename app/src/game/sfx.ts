@@ -137,6 +137,9 @@ const SOURCES = {
   hit_gold: require('../../assets/sfx/hit-gold.wav'),
   hit_rock: require('../../assets/sfx/hit-rock.wav'),
   hit_cut: require('../../assets/sfx/hit-cut.wav'),
+  // Christmas 2026 lobby snowballs (scripts/sfx/snow-poof.py; XMAS_END)
+  snow_poof: require('../../assets/sfx/snow-poof.wav'),
+  snow_toss: require('../../assets/sfx/snow-toss.wav'),
 } as const;
 export type Sound = keyof typeof SOURCES;
 
@@ -179,6 +182,10 @@ const MUSIC = {
   arena: require('../../assets/music/arena.mp3'),
   cave: require('../../assets/music/cave.mp3'),
   'hollow-night': require('../../assets/music/hollow-night.mp3'),
+  // Christmas (game/xmas.ts): chiptune carols made by scripts/xmas-music/make.py
+  'xmas-town': require('../../assets/music/xmas-town.mp3'),
+  'xmas-island': require('../../assets/music/xmas-island.mp3'),
+  'xmas-fight': require('../../assets/music/xmas-fight.mp3'),
 } as const;
 export type Track = keyof typeof MUSIC;
 
@@ -187,6 +194,23 @@ const VOICE_VOL = 0.9;
 const MUSIC_VOL = 0.32;
 
 const players = new Map<Sound, AudioPlayer>();
+// Native players are made when a sound first plays, not all 80 at start: each one is a prepared ExoPlayer with its own
+// status loop. The ones a miner hears in the first minute are made at start so they never come in late. Nothing here
+// reads player status, so the status loop runs once a minute instead of twice a second.
+const OPTS = { updateInterval: 60_000 };
+const WARM = ['select', 'deselect', 'tick', 'rumble', 'claim', 'win', 'pop', 'door', 'dig', 'dirt0', 'dirt1', 'dirt2', 'bonk', 'crack', 'lose', 'levelup', 'mint', 'hit', 'ko', 'jump', 'button', 'step', 'motherlode'];
+function sfxPlayer(k: Sound): AudioPlayer | undefined {
+  let p = players.get(k);
+  if (p) return p;
+  try {
+    p = createAudioPlayer(SOURCES[k], OPTS);
+    p.volume = SFX_VOL;
+    players.set(k, p);
+    return p;
+  } catch {
+    return undefined; // audio unavailable
+  }
+}
 const voices = new Map<string, AudioPlayer>();
 const tracks = new Map<Track, AudioPlayer>();
 let muted = false;
@@ -215,15 +239,7 @@ export function initAudio() {
     return;
   }
   setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => undefined);
-  (Object.keys(SOURCES) as Sound[]).forEach((k) => {
-    try {
-      const p = createAudioPlayer(SOURCES[k]);
-      p.volume = SFX_VOL;
-      players.set(k, p);
-    } catch {
-      /* audio unavailable */
-    }
-  });
+  WARM.filter((k): k is Sound => k in SOURCES).forEach((k) => void sfxPlayer(k));
   syncMusic();
   fireReady();
 }
@@ -259,7 +275,8 @@ export function playDirt() {
 export function play(s: Sound) {
   if (muted) return;
   if (WEB) return webShot(`s:${s}`, SOURCES[s], busSfx);
-  const p = players.get(s);
+  if (!ready) return;
+  const p = sfxPlayer(s);
   if (p) start(p);
 }
 
@@ -269,7 +286,7 @@ function voice(key: string, src: number) {
   let p = voices.get(key);
   if (!p) {
     try {
-      p = createAudioPlayer(src);
+      p = createAudioPlayer(src, OPTS);
       p.volume = VOICE_VOL;
       voices.set(key, p);
     } catch {
@@ -341,7 +358,7 @@ function syncMusic() {
   let p = tracks.get(next);
   if (!p) {
     try {
-      p = createAudioPlayer(MUSIC[next]);
+      p = createAudioPlayer(MUSIC[next], OPTS);
       p.loop = true;
       p.volume = MUSIC_VOL;
       tracks.set(next, p);

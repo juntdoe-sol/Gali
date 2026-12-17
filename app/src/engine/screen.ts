@@ -7,10 +7,14 @@
  *
  * reducedMotion: the player has asked their system for less motion, so screen shake stays off.
  */
+import { isPhone } from './pace';
+
 const BUDGET = 6_000_000;
+// a phone screen is small and sharp already: past 2 device pixels per CSS pixel pixel art looks the same, only hotter
+const PHONE_CAP = 2;
 
 export function canvasDpr(cssW: number, cssH: number, cap: number): number {
-  const want = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, cap);
+  const want = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, isPhone ? Math.min(cap, PHONE_CAP) : cap);
   const fit = Math.sqrt(BUDGET / Math.max(1, cssW * cssH));
   return Math.max(1, Math.min(want, fit));
 }

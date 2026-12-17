@@ -14,6 +14,7 @@
  * door, and a few sounds.
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { capFps, pacer } from './pace';
 import { wheelZoom } from './screen';
 import { draw, has, makeCanvas, ctx2d, rect, sprite, text, textCentered, textWidth, loadAtlas, type Ctx } from './art';
 import { drawMiner, drawPet, frameAt, lampOf, stepBody, type Body , drawDancer, isDance } from './actors';
@@ -21,9 +22,13 @@ import { Particles } from './particles';
 import { Sky } from './sky';
 import { drawPumpkin, flicker, PUMPKIN_LIGHT } from './hollow';
 import { IS_HOLLOW } from '../game/season';
+import { isXmas } from '../game/xmas';
+import { XMAS_GIFTS, GIFT_BACK_MS } from '../game/xmasGifts';
+import { drawCandyCane, drawGift, drawSnowy, drawXmasTree, LOBBY_AIR_STRINGS, LOBBY_CANES, LOBBY_GIFTS, LOBBY_ROOF_STRINGS, LOBBY_TREE, lobbyXmasLayer, Snow, TREE_REACH } from './xmasArt';
 import type { BrawlSnap, Look, Pose, RideKindView, RideView } from './types';
 import { drawRide, RIDE_LIFT } from './rideArt';
 import { drawFlight, drawProp, isProp, THROW_MS, type Flight, type PropKind } from './carry';
+import { drawSnowball, drawSnowPile, SNOW_CD_MS, SNOW_PILE_MS, SNOW_RANGE, snowballAt, snowFlightMs, type Snowball } from './snowball';
 import { drawBillboard, drawVending } from './marketArt';
 import { drawHp, drawKo, drawShield, FightFx, hitFlash, jumpLift, koAge, pickTarget, swingTilt } from './brawlfx';
 import { paintFightclubStreet, STREET_H, STREET_LIGHTS, STREET_W } from './fightclubStreet';
@@ -36,7 +41,9 @@ export type LobbyEvent =
   | { t: 'door'; id: DoorId }
   | { t: 'dance-off' }
   | { t: 'peer'; id: string }
-  | { t: 'sfx'; name: 'step' | 'door' | 'pop' | 'swing' }
+  | { t: 'sfx'; name: 'step' | 'door' | 'pop' | 'swing' | 'poof' | 'toss' }
+  /** Christmas: we threw a snowball (target: the miner it hits, or null), for the room to see it fly */
+  | { t: 'snowball'; x0: number; y0: number; x1: number; y1: number; target: string | null }
   /** your miner swung its pickaxe; target is the player it hit, if any */
   | { t: 'swing'; target: string | null; x: number; y: number }
   /** your miner jumped */
@@ -45,6 +52,8 @@ export type LobbyEvent =
   | { t: 'heal'; hp: number }
   /** your miner broke a pot or crate (for the daily quest) */
   | { t: 'smash' }
+  /** Christmas: your miner smashed a town gift (the app asks the server for the candy cane) */
+  | { t: 'gift'; id: string }
   /** your miner cracked an ore vein: this much XP */
   | { t: 'xp'; n: number }
   /** E: get on the nearest ride, or off the one you're on */
@@ -70,9 +79,13 @@ export interface LobbyPeerView {
   emoji: string | null;
   /** the ride they are on */
   rd?: number | null;
+  /** shows the "Own at least 1 ORE" badge (game/oneOre.ts) */
+  o1?: boolean;
 }
 export interface LobbySnap {
   peers: LobbyPeerView[];
+  /** my own "Own at least 1 ORE" badge */
+  meO1?: boolean;
   say: string | null;
   emoji: string | null;
   dance?: number;
@@ -102,6 +115,8 @@ export interface LobbyOpts {
   /** true while another screen (the arena, Cave Run, a mini game) is open over the lobby: it hears no keys
    * and walks through no doors, so keys meant for that screen cannot walk the hidden miner into a door */
   away?: boolean;
+  /** Christmas gifts: gift id -> when it comes back for you (ms), from the server */
+  gifts?: Record<string, number>;
 }
 
 const SPEED = 58;
@@ -113,7 +128,7 @@ const seeded = (n: number) => {
 };
 /** Anything a swing can break, with where its feet are (map px) and what breaking it gives. */
 interface Tgt {
-  kind: 'pot' | 'crate' | 'barrel' | 'bush' | 'stone' | 'boulder' | 'vein';
+  kind: 'pot' | 'crate' | 'barrel' | 'bush' | 'stone' | 'boulder' | 'vein' | 'gift';
   x: number;
   y: number;
   hp: number;
@@ -133,6 +148,9 @@ interface Tgt {
   /** the structure's tile, for ore veins */
   sx?: number;
   sy?: number;
+  /** Christmas gifts: which one, and its paper */
+  gift?: string;
+  paper?: number;
 }
 const decorKind = (s: string): 'bush' | 'stone' | 'boulder' | null => (s.includes('bush') ? 'bush' : s.includes('boulder') ? 'boulder' : s.includes('stone') ? 'stone' : null);
 /** Every smashable in the lobby: the placed pots and crates, the small bushes and stones, and the ore veins. */
@@ -150,12 +168,16 @@ function buildTargets(): Tgt[] {
   }
   for (const st of STRUCTURES)
     if (st.kind === 'ore-vein') out.push({ ...base, kind: 'vein', x: (st.at[0] + 0.5) * LT, y: (st.at[1] + 1) * LT - 1, hp: 5, maxHp: 5, back: 120_000, heal: 0, xp: [1, 10], sx: st.at[0], sy: st.at[1] });
+  // Christmas: the town gifts (shown only while the Christmas look is on). Two hits: a shake, then they burst.
+  for (const g of XMAS_GIFTS) out.push({ ...base, kind: 'gift', x: g.x * LT + 8, y: g.y * LT + 14, hp: 2, maxHp: 2, back: GIFT_BACK_MS, heal: 0, xp: null, gift: g.id, paper: g.paper });
   return out;
 }
 
 const SMASH_HEAL_OF: Record<PropKind, number> = { pot: SMASH_HEAL.pot, crate: SMASH_HEAL.crate, barrel: SMASH_HEAL.barrel };
 /** how long a smashed pot or crate stays rubble before it grows back (ms) */
 const SMASH_BACK_MS = 18000;
+/** the lobby's terrain by tile, for painting its Christmas snow layer */
+const xmasTerrainAt = (tx: number, ty: number) => (tx < 0 || ty < 0 || tx >= LCOLS || ty >= LROWS ? WATER : lobbyMap().terrain[lidx(tx, ty)]);
 /** The Gali Fightclub stands where the arena was (`?oldarena=1` on the web brings the colosseum back, see ui/BrawlOre.tsx). */
 const FIGHTCLUB = !(typeof window !== 'undefined' && /[?&]oldarena=1\b/.test(window.location?.search ?? ''));
 /**
@@ -225,6 +247,8 @@ export class LobbyEngine {
   private lastEmitKey = '';
   private lastBeat = 0;
   private quality = 1;
+  /** Christmas: the falling snow (made the first time it is needed) */
+  private snow: Snow | null = null;
   private fpsAcc = { n: 0, t: 0 };
   private minimapRect = { x: 0, y: 0, w: 1, h: 1 };
   private flagFrames = 1;
@@ -250,6 +274,12 @@ export class LobbyEngine {
   private held: number | null = null;
   private flights: Flight[] = [];
   private seenThrows = new Set<string>();
+  /** Christmas snowballs in the air (ours and other miners'), who wears snow on their head since when ('me' is us) */
+  private snowballs: Snowball[] = [];
+  private snowHeads = new Map<string, number>();
+  private lastSnowball = 0;
+  /** the mouse over the map (PC), where Z aims a snowball */
+  private hover: { x: number; y: number } | null = null;
   private carryShown = '';
   private carryCheck = 0;
   private lungeUntil = 0;
@@ -283,10 +313,27 @@ export class LobbyEngine {
   }
   setOpts(o: Partial<LobbyOpts>) {
     this.opts = { ...this.opts, ...o };
+    if (o.gifts) this.syncGifts(o.gifts);
     if (o.away) {
       this.keys.clear();
       this.me.path = [];
     }
+  }
+  /** The server's word on which gifts are still away for you, and until when. */
+  private syncGifts(back: Record<string, number>) {
+    const now = Date.now();
+    for (const st of this.smash) {
+      if (st.kind !== 'gift' || !st.gift) continue;
+      const at = back[st.gift] ?? 0;
+      if (at > now) st.broke = at - st.back;
+      else if (st.broke > 0 && now < st.broke + st.back) st.broke = 0;
+    }
+  }
+  /** A line over your miner's head (the app's answer to a gift: "+1 candy cane"). */
+  note(text: string, color: string) {
+    const now = Date.now();
+    this.fx.say(this.me.x, this.me.y - 50, text, color, now);
+    if (color === '#ff6a8a') this.parts.burst('star', this.me.x, this.me.y - 30, 8, 16, 24, ['#ff4a5a', '#ffffff', '#ffd24a'], 0.7);
   }
   push(s: LobbySnap) {
     this.snap = s;
@@ -499,6 +546,114 @@ export class LobbyEngine {
     }
   }
 
+  private peerById(id: string) {
+    return this.peers.get(id) ?? [...this.peers.values()].find((q) => q.view.id === id);
+  }
+
+  /**
+   * Christmas: throw a snowball (Z on a PC, the SNOW button on a phone). On a PC it goes where the mouse points;
+   * otherwise at the nearest miner ahead, or a few steps the way we face. Fun only: no damage, nothing to win.
+   */
+  snowball() {
+    if (!isXmas() || this.opts.away || this.leaving || this.held !== null) return;
+    const wall = Date.now();
+    if (wall - this.lastSnowball < SNOW_CD_MS) return;
+    const b = this.snap.brawl;
+    if (b && koAge(b.me, wall) >= 0) return;
+    this.lastSnowball = wall;
+    const me = this.me;
+    let target: string | null = null;
+    let x1 = me.x + me.facing * 90;
+    let y1 = me.y;
+    const aim = this.hover ? this.worldAt(this.hover.x, this.hover.y) : null;
+    if (aim) {
+      // a miner under the mouse is hit; otherwise it lands on the spot (as far as a snowball reaches)
+      let best = 26;
+      for (const p of this.peers.values()) {
+        const d = Math.hypot(aim[0] - p.x, aim[1] - (p.y - 12));
+        if (d < best && Math.hypot(p.x - me.x, p.y - me.y) <= SNOW_RANGE + 20) {
+          best = d;
+          target = p.view.id;
+          x1 = p.x;
+          y1 = p.y;
+        }
+      }
+      if (!target) {
+        const dx = aim[0] - me.x;
+        const dy = aim[1] - me.y;
+        const k = Math.min(1, SNOW_RANGE / Math.max(1, Math.hypot(dx, dy)));
+        x1 = me.x + dx * k;
+        y1 = me.y + dy * k;
+      }
+    } else {
+      let best = Infinity;
+      for (const p of this.peers.values()) {
+        const dx = p.x - me.x;
+        const dy = p.y - me.y;
+        const d = Math.hypot(dx, dy);
+        if (d > SNOW_RANGE || Math.abs(dy) > 70 || (Math.abs(dx) > 8 && Math.sign(dx) !== me.facing)) continue;
+        const score = d + Math.abs(dy) * 0.5;
+        if (score < best) {
+          best = score;
+          target = p.view.id;
+          x1 = p.x;
+          y1 = p.y;
+        }
+      }
+    }
+    x1 = Math.max(8, Math.min(LW - 8, x1));
+    y1 = Math.max(8, Math.min(LH - 8, y1));
+    if (Math.abs(x1 - me.x) > 2) me.facing = x1 > me.x ? 1 : -1;
+    const x0 = me.x + me.facing * 4;
+    const y0 = me.y;
+    this.snowballs.push({ x0, y0, x1, y1, at: wall, dur: snowFlightMs(Math.hypot(x1 - x0, y1 - y0)), target, done: false });
+    me.pose = 'swing';
+    me.since = performance.now();
+    this.swingUntil = performance.now() + 300;
+    this.emit({ t: 'snowball', x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1), target });
+    this.emit({ t: 'sfx', name: 'toss' });
+  }
+
+  /** Another miner threw a snowball (they told the room). `target` is 'me', another miner's id, or null. */
+  peerSnowball(from: string, x0: number, y0: number, x1: number, y1: number, target: string | null) {
+    if (!isXmas() || this.snowballs.length > 40) return;
+    const p = this.peerById(from);
+    // start from where we see them, so the throw leaves their hands
+    if (p) {
+      x0 = p.x + p.facing * 4;
+      y0 = p.y;
+      p.pose = 'swing';
+      p.since = performance.now();
+    }
+    const wall = Date.now();
+    this.snowballs.push({ x0, y0, x1, y1, at: wall, dur: snowFlightMs(Math.hypot(x1 - x0, y1 - y0)), target, done: false });
+  }
+
+  /** Where a snowball lands now: on its target as we see them, or the spot it was thrown at. */
+  private snowTo(s: Snowball): { x: number; y: number; hit: boolean } {
+    if (s.target === 'me') return { x: this.me.x, y: this.me.y, hit: true };
+    const p = s.target ? this.peerById(s.target) : undefined;
+    return p ? { x: p.x, y: p.y, hit: true } : { x: s.x1, y: s.y1, hit: false };
+  }
+
+  private landSnowballs() {
+    if (!this.snowballs.length && !this.snowHeads.size) return;
+    const wall = Date.now();
+    for (const s of this.snowballs) {
+      if (s.done || wall < s.at + s.dur) continue;
+      s.done = true;
+      const to = this.snowTo(s);
+      const y = to.y - (to.hit ? 16 : 0);
+      this.parts.burst('dust', to.x, y, 12, 26, 18, ['#ffffff', '#e8f4ff', '#cfe6ff'], 0.7);
+      this.parts.burst('star', to.x, y - 2, 6, 18, 22, ['#ffffff', '#bfe2ff'], 0.5);
+      if (to.hit && s.target) this.snowHeads.set(s.target === 'me' ? 'me' : this.peerById(s.target)?.view.id ?? s.target, wall);
+      // a soft poof, only for throws near us
+      if (Math.hypot(to.x - this.me.x, to.y - this.me.y) < 260) this.emit({ t: 'sfx', name: 'poof' });
+    }
+    this.snowballs = this.snowballs.filter((s) => !s.done);
+    for (const [id, at] of this.snowHeads) if (wall - at > SNOW_PILE_MS) this.snowHeads.delete(id);
+  }
+
   /** Another miner used a skill (they told the room): the same flourish on them, without a swing. */
   peerSkill(id: string, move: 'jump' | 'dash' | 'burst' | 'guard', color: string) {
     const p = [...this.peers.values()].find((q) => q.view.id === id) ?? this.peers.get(id);
@@ -606,8 +761,10 @@ export class LobbyEngine {
     const now = Date.now();
     let best = -1;
     let bd = Infinity;
+    const xmas = isXmas();
     this.smash.forEach((st, i) => {
       if (st.held || (st.broke > 0 && now < st.broke + st.back)) return;
+      if (st.kind === 'gift' && !xmas) return;
       const dx = st.x - me.x;
       const dy = (st.y - 2 - me.y) * 1.4;
       const reach = st.kind === 'vein' ? 30 : 27;
@@ -644,9 +801,11 @@ export class LobbyEngine {
     this.buildGround();
     this.born = performance.now();
     this.last = performance.now();
+    const due = pacer('world');
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
       if (this.opts.rest && t - this.last < 250) return;
+      if (!due(t)) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
@@ -1241,6 +1400,7 @@ export class LobbyEngine {
       }
     });
     cv.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') this.hover = pos(e);
       if (this.stick && this.stick.id === e.pointerId) {
         const sp = pos(e);
         this.stickMove(sp.x, sp.y);
@@ -1309,6 +1469,7 @@ export class LobbyEngine {
       this.tapMark = { x: wx, y: wy, at: performance.now() };
     };
     cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointerleave', () => (this.hover = null));
     cv.addEventListener('pointercancel', up);
     cv.addEventListener(
       'wheel',
@@ -1417,6 +1578,11 @@ export class LobbyEngine {
       e.preventDefault();
       return;
     }
+    if (k === 'z' && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && isXmas()) {
+      this.snowball();
+      e.preventDefault();
+      return;
+    }
     if (k === 't' && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       this.grab();
       e.preventDefault();
@@ -1465,10 +1631,15 @@ export class LobbyEngine {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     const now = Date.now();
+    const w0 = this.canvas.width;
+    const h0 = this.canvas.height;
     this.resize();
-    this.perf(dt);
+    // a resize clears the canvas: paint that frame even when hidden, so the world never shows blank
+    const resized = this.canvas.width !== w0 || this.canvas.height !== h0;
+    if (!this.opts.rest) this.perf(dt); // the 4-a-second resting pace is not a slow phone
     // the same living sky as the island: a turning day, drifting clouds, passing showers and lightning
     this.sky.update(dt, now, this.quality);
+    if (isXmas()) (this.snow ??= new Snow()).update(dt, this.sky.wind);
     this.parts.budget = this.quality ? 1 : 0.4;
     this.parts.update(dt, 0.2 + this.sky.wind * 0.5);
     this.think(dt, now);
@@ -1478,6 +1649,9 @@ export class LobbyEngine {
       for (const h of due) this.smashHit(h.i, h.dir);
     }
     this.landFlights();
+    this.landSnowballs();
+    // resting behind a full screen: keep thinking, skip the paint (the first frame back draws it whole)
+    if (this.opts.rest && this.ready && !resized) return;
     this.draw(now);
     if (!this.ready && this.ground) {
       this.ready = true;
@@ -1493,7 +1667,7 @@ export class LobbyEngine {
     if (this.fpsAcc.t < 2.5) return;
     const fps = this.fpsAcc.n / this.fpsAcc.t;
     this.fpsAcc = { n: 0, t: 0 };
-    if (fps < 45 && this.quality === 1) this.quality = 0;
+    if (fps < capFps('world') * 0.75 && this.quality === 1) this.quality = 0;
   }
 
   private think(dt: number, now: number) {
@@ -1613,6 +1787,7 @@ export class LobbyEngine {
   }
 
   /* ------------------------------------------------------------------ */
+  private camAt = 0;
   private draw(now: number) {
     const c = this.c;
     const { W, H, dpr } = this;
@@ -1641,9 +1816,13 @@ export class LobbyEngine {
       this.cam.x = this.director.x;
       this.cam.y = this.director.y;
     } else {
-      this.cam.x += (tx - this.cam.x) * Math.min(1, 0.12 + 0.0);
-      this.cam.y += (ty - this.cam.y) * Math.min(1, 0.12);
+      // tuned per 60 Hz frame: a 30 fps phone takes two steps' worth, so the camera follows just as fast
+      const steps = this.camAt ? Math.max(0.25, Math.min(6, (now - this.camAt) / (1000 / 60))) : 1;
+      const k = 1 - Math.pow(1 - 0.12, steps);
+      this.cam.x += (tx - this.cam.x) * k;
+      this.cam.y += (ty - this.cam.y) * k;
     }
+    this.camAt = now;
     const [shx, shy] = this.fx.offset(Date.now(), reducedMotion());
     const ox = Math.round((this.centreX() - (this.cam.x + shx) * z) * dpr) / dpr;
     const oy = Math.round((cy - (this.cam.y + shy) * z) * dpr) / dpr;
@@ -1656,6 +1835,13 @@ export class LobbyEngine {
     const vx1 = Math.min(LW, Math.ceil((W - ox) / z));
     const vy1 = Math.min(LH, Math.ceil((H - oy) / z));
     if (vx1 > vx0 && vy1 > vy0) c.drawImage(this.ground, vx0, vy0, vx1 - vx0, vy1 - vy0, ox + vx0 * z, oy + vy0 * z, (vx1 - vx0) * z, (vy1 - vy0) * z);
+    // Christmas (checked every frame: the switch can turn on after the lobby opens): snow on the ground and the roofs,
+    // the wires of the roof lights and a wreath on the hall, all in one layer painted once over the ground
+    const xmas = isXmas();
+    if (xmas && vx1 > vx0 && vy1 > vy0) {
+      const snowLayer = lobbyXmasLayer(xmasTerrainAt, LCOLS, LROWS);
+      c.drawImage(snowLayer, vx0, vy0, vx1 - vx0, vy1 - vy0, ox + vx0 * z, oy + vy0 * z, (vx1 - vx0) * z, (vy1 - vy0) * z);
+    }
 
     // the water moves
     const sh = Math.max(1, Math.round(z));
@@ -1674,13 +1860,25 @@ export class LobbyEngine {
     const items: Item[] = [];
     const lights: { x: number; y: number; r: number; c: string; k: number }[] = [];
     const inView = (wx: number, wy: number, pad = 40) => wx > vx0 - pad && wx < vx1 + pad && wy > vy0 - pad && wy < vy1 + pad + 30;
+    if (xmas) {
+      // Christmas: the bulbs on the roof edges (their wires are in the ground), the tree with its gifts, candy canes
+      for (const st of LOBBY_ROOF_STRINGS) if (inView(st.x0 + st.w / 2, st.y0, st.w / 2 + 20)) st.draw(c, ox, oy, z, now, lights, dpr, false);
+      const [tx0, ty0] = LOBBY_TREE;
+      if (inView(tx0, ty0, 60)) {
+        // see-through while you stand behind it, so you never lose your miner
+        const behind = Math.abs(this.me.x - tx0) < TREE_REACH && this.me.y < ty0 && this.me.y > ty0 - 80;
+        items.push({ y: ty0, draw: () => drawXmasTree(c, sx(tx0), sy(ty0), z, now, lights, dpr, behind ? 0.5 : 1) });
+        for (const [gx, gy, v] of LOBBY_GIFTS) items.push({ y: ty0 + gy, draw: () => drawGift(c, v, sx(tx0 + gx), sy(ty0 + gy), z) });
+      }
+      for (const [cx0, cy0, flip] of LOBBY_CANES) if (inView(cx0, cy0)) items.push({ y: cy0, draw: () => drawCandyCane(c, sx(cx0), sy(cy0), z, flip) });
+    }
     for (const t of m.trees) {
       const wx = t.x * LT + 8;
       const wy = t.y * LT + 14;
       if (!inView(wx, wy, 24)) continue;
       const name = `prop-${t.kind}-${'abc'[t.v]}-0`;
       const sway = Math.sin(now / 900 + t.x * 1.3 + t.y) * 0.4;
-      items.push({ y: wy, draw: () => draw(c, name, sx(wx + sway), sy(wy), z * 2) });
+      items.push({ y: wy, draw: () => (xmas ? drawSnowy(c, name, sx(wx + sway), sy(wy), z * 2) : draw(c, name, sx(wx + sway), sy(wy), z * 2)) });
     }
     for (const [lx, ly] of m.lamps) {
       const wx = lx * LT + 8;
@@ -1755,6 +1953,12 @@ export class LobbyEngine {
       if (f.done) continue;
       items.push({ y: f.y0 + (f.y1 - f.y0) * Math.min(1, (Date.now() - f.at) / THROW_MS) + 2, draw: () => drawFlight(c, f, Date.now(), sx, sy, z, 26) });
     }
+    // Christmas snowballs in the air
+    for (const s of this.snowballs) {
+      if (s.done) continue;
+      const at = snowballAt(s, Date.now(), this.snowTo(s));
+      items.push({ y: at.y + 1, draw: () => drawSnowball(c, sx(at.x), sy(at.y), at.h, z) });
+    }
     if (this.held !== null) {
       const hk = this.smash[this.held].kind as PropKind;
       const me = this.me;
@@ -1771,12 +1975,12 @@ export class LobbyEngine {
     const meSay = this.snap.say && now - this.mySayAt < 6000 ? this.snap.say : null;
     const meEmoji = this.snap.emoji && now - this.myEmojiAt < 3000 ? this.snap.emoji : null;
     const near: { id: string; d: number }[] = [];
-    const people: { id: string; b: Walker; look: Look; name: string; say: string | null; emoji: string | null; emojiAt: number; mine: boolean }[] = [];
-    people.push({ id: 'me', b: this.me, look: this.look, name: 'YOU', say: meSay, emoji: meEmoji, emojiAt: this.myEmojiAt, mine: true });
+    const people: { id: string; b: Walker; look: Look; name: string; say: string | null; emoji: string | null; emojiAt: number; mine: boolean; o1?: boolean }[] = [];
+    people.push({ id: 'me', b: this.me, look: this.look, name: 'YOU', say: meSay, emoji: meEmoji, emojiAt: this.myEmojiAt, mine: true, o1: this.snap.meO1 });
     const others: typeof people = [];
     for (const p of this.peers.values()) {
       if (!inView(p.x, p.y, 30)) continue;
-      others.push({ id: p.view.id, b: p, look: p.view.look, name: p.view.name, say: p.view.say, emoji: p.view.emoji, emojiAt: now - 1000, mine: false });
+      others.push({ id: p.view.id, b: p, look: p.view.look, name: p.view.name, say: p.view.say, emoji: p.view.emoji, emojiAt: now - 1000, mine: false, o1: p.view.o1 });
       near.push({ id: p.view.id, d: Math.hypot(p.x - this.me.x, p.y - this.me.y) });
     }
     // names only for the nearest few, so a crowd stays readable
@@ -1835,10 +2039,13 @@ export class LobbyEngine {
             if (bv.sh) drawShield(c, X, Y - lift * z, z, wall, bv.sh);
             if (ko < 0) drawHp(c, bv, X, Y, z, wall, pr.mine);
           }
+          // Christmas: snow on the head of a miner a snowball hit (over the HP bar: it sits on the helmet)
+          const snowAt = this.snowHeads.get(pr.id);
+          if (snowAt !== undefined && ko < 0) drawSnowPile(c, X, Y - (lift + (rideKind ? RIDE_LIFT[rideKind] : 0) + 25) * z, z, wall - snowAt);
           const lamp = lampOf(pr.look, b.pose as never, f, b.facing);
           if (lamp && (this.quality || pr.mine)) lights.push({ x: (X + lamp[0] * z) * dpr, y: (Y + lamp[1] * z) * dpr, r: 34 * z * dpr, c: '#ffe3a0', k: 1 });
           const show = pr.mine || pr.say || named.has(pr.id);
-          if (show) labels.push(() => this.tag(c, pr.name, pr.say, pr.emoji, now - pr.emojiAt, X, Y - (bs?.on && bv?.on ? 33 : 30) * z, z, pr.mine));
+          if (show) labels.push(() => this.tag(c, pr.name, pr.say, pr.emoji, now - pr.emojiAt, X, Y - (bs?.on && bv?.on ? 33 : 30) * z, z, pr.mine, Boolean(pr.o1)));
         },
       });
     }
@@ -1848,6 +2055,8 @@ export class LobbyEngine {
     // footstep dust, coins and so on
     this.parts.draw(c, ox, oy, z);
     this.fx.draw(c, ox, oy, z, Date.now());
+    // Christmas: lights strung through the air between the plaza's lamps, above everyone
+    if (xmas) for (const st of LOBBY_AIR_STRINGS) if (inView(st.x0 + st.w / 2, st.y0, st.w / 2 + 20)) st.draw(c, ox, oy, z, now, lights, dpr, true);
 
     // cloud shadows slide over the ground (the sky's clouds are sized for the island, so spread them over this bigger map)
     if (this.quality) {
@@ -1893,6 +2102,7 @@ export class LobbyEngine {
     for (const cl of this.sky.clouds) c.drawImage(cl.cv, Math.round((ox + cl.x * CLOUD_KX * z) * dpr), Math.round((oy + cl.y * CLOUD_KY * z) * dpr), cl.w * CLOUD_S * z * dpr, cl.cv.height * CLOUD_S * z * dpr);
     c.globalAlpha = 1;
     this.sky.drawRain(c, this.canvas.width, this.canvas.height, Math.max(1, Math.round(dpr)));
+    if (xmas && this.snow) this.snow.draw(c, this.canvas.width, this.canvas.height, z * dpr, ox * dpr, oy * dpr, this.quality, this.sky.night);
     this.sky.drawHollow(c, this.canvas.width, this.canvas.height, now, dpr, { right: (this.opts.right ?? 0) * dpr, top: (this.opts.top ?? 0) * dpr });
     if (this.sky.lightning > 0.3) {
       c.fillStyle = `rgba(255,255,255,${(this.sky.lightning - 0.3) * 0.5})`;
@@ -2024,6 +2234,7 @@ export class LobbyEngine {
   private drawSmash(c: Ctx, i: number, X: number, Y: number, z: number, now: number) {
     const st = this.smash[i];
     if (st.held) return;
+    if (st.kind === 'gift') return this.drawGiftBox(c, st, X, Y, z, now);
     if (st.away) {
       // thrown: no rubble at home, it just grows back there
       if (st.broke > 0 && now < st.broke + st.back) return;
@@ -2053,6 +2264,36 @@ export class LobbyEngine {
     }
     c.restore();
   }
+  /** A town gift: bigger than the tree's, a glint so you spot it, a shake on the first hit, scraps once smashed. */
+  private drawGiftBox(c: Ctx, st: Tgt, X: number, Y: number, z: number, now: number) {
+    if (!isXmas()) return;
+    const q = this.squash(st, now);
+    if (q.broken) {
+      // torn paper on the snow
+      const cols = ['#d8283a', '#3a9c4a', '#ffd24a', '#f6f2ea'];
+      for (let n = 0; n < 5; n++) {
+        c.fillStyle = cols[(n + (st.paper ?? 0)) % cols.length];
+        c.fillRect(Math.round(X + (-7 + n * 3) * z), Math.round(Y - (1 + (n % 2)) * z), 2 * z, z);
+      }
+      return;
+    }
+    // a small hop now and then, so it reads as something to hit
+    const hop = Math.sin(now / 260 + st.x) > 0.97 ? 1 : 0;
+    c.save();
+    c.translate(Math.round(X), Math.round(Y - hop * z));
+    if (q.rot) c.rotate(q.rot);
+    c.scale(q.sxk, q.syk);
+    drawGift(c, st.paper ?? 0, 0, 0, z * 1.6);
+    c.restore();
+    const g = (now / 1400 + st.x * 0.01) % 1;
+    if (g < 0.12) {
+      c.fillStyle = '#ffffff';
+      const gx = Math.round(X + 5 * z);
+      const gy = Math.round(Y - 17 * z);
+      c.fillRect(gx - z, gy, 3 * z, z);
+      c.fillRect(gx, gy - z, z, 3 * z);
+    }
+  }
   /** An ore vein: shakes under each hit, crumbles to rubble on the last, and grows back much later. */
   private drawVein(c: Ctx, i: number, X: number, Y: number, z: number, now: number, lights: { x: number; y: number; r: number; c: string; k: number }[]) {
     const st = this.smash[i];
@@ -2081,7 +2322,7 @@ export class LobbyEngine {
     if (st.broke > 0 && now < st.broke + st.back) return;
     const x = st.x;
     const y = st.y - 2;
-    const cols = st.kind === 'bush' ? ['#3f8a3a', '#5aa84a', '#2e6a2c', '#ff6a8a'] : st.kind === 'stone' || st.kind === 'boulder' ? ['#8a8a96', '#6a6a76', '#a8a8b2'] : st.kind === 'vein' ? ['#ffd24a', '#f2a020', '#4a4458', '#6a6480'] : SMASH_COLORS[st.kind];
+    const cols = st.kind === 'gift' ? ['#d8283a', '#3a9c4a', '#ffd24a', '#3a7cff', '#f6f2ea'] : st.kind === 'bush' ? ['#3f8a3a', '#5aa84a', '#2e6a2c', '#ff6a8a'] : st.kind === 'stone' || st.kind === 'boulder' ? ['#8a8a96', '#6a6a76', '#a8a8b2'] : st.kind === 'vein' ? ['#ffd24a', '#f2a020', '#4a4458', '#6a6480'] : SMASH_COLORS[st.kind];
     st.hitAt = now;
     st.dir = dir;
     st.hp--;
@@ -2099,6 +2340,12 @@ export class LobbyEngine {
     if (st.kind === 'pot' && Math.random() < 0.5) this.parts.burst('coin', x, y - 6, 3, 18, 30, ['#ffd24a', '#ffe27a'], 0.9);
     this.fx.say(x, y - 22, st.kind === 'vein' ? 'CRACKED!' : 'SMASH!', '#ffcf4a', now);
     this.emit({ t: 'smash' });
+    if (st.kind === 'gift' && st.gift) {
+      // confetti and a puff of snow; the app asks the server for the candy cane
+      this.parts.burst('star', x, y - 10, 12, 34, 40, ['#ff4a5a', '#ffd24a', '#7cff6b', '#7fc8ff', '#ffffff'], 1);
+      this.parts.burst('dust', x, y - 4, 10, 26, 14, ['#ffffff', '#e8f2ff'], 0.8);
+      this.emit({ t: 'gift', id: st.gift });
+    }
     if (st.xp) {
       // an ore vein pays a little XP, more often a little than a lot
       const [lo, hi] = st.xp;
@@ -2414,14 +2661,27 @@ export class LobbyEngine {
   }
 
   /** A name, and what someone just said, above their head. */
-  private tag(c: Ctx, name: string, say: string | null, emoji: string | null, emojiAge: number, X: number, Y: number, z: number, mine: boolean) {
+  private tag(c: Ctx, name: string, say: string | null, emoji: string | null, emojiAge: number, X: number, Y: number, z: number, mine: boolean, o1 = false) {
     const fs = Math.max(1, Math.round(1.6 * this.dpr) / this.dpr);
     const w = textWidth(name) * fs;
     const padX = 3 * fs;
     let y = Y - 9 * fs;
+    // the "Own at least 1 ORE" badge: a gold pill after the name, the pair centred over the miner
+    const BADGE = 'OWN 1 ORE';
+    const bw = o1 ? textWidth(BADGE) * fs + padX * 2 : 0;
+    const gap = o1 ? 2 * fs : 0;
+    const nx = X - (bw + gap) / 2;
     c.fillStyle = mine ? 'rgba(60,40,0,0.78)' : 'rgba(7,13,32,0.72)';
-    c.fillRect(Math.round(X - w / 2 - padX), Math.round(y - 2 * fs), Math.round(w + padX * 2), Math.round(9 * fs));
-    text(c, name, Math.round(X - w / 2), Math.round(y), fs, mine ? '#ffd24a' : '#ffffff');
+    c.fillRect(Math.round(nx - w / 2 - padX), Math.round(y - 2 * fs), Math.round(w + padX * 2), Math.round(9 * fs));
+    text(c, name, Math.round(nx - w / 2), Math.round(y), fs, mine ? '#ffd24a' : '#ffffff');
+    if (o1) {
+      const bx = nx + w / 2 + padX + gap;
+      c.fillStyle = '#2a1400';
+      c.fillRect(Math.round(bx - fs), Math.round(y - 3 * fs), Math.round(bw + 2 * fs), Math.round(11 * fs));
+      c.fillStyle = '#ffcf4a';
+      c.fillRect(Math.round(bx), Math.round(y - 2 * fs), Math.round(bw), Math.round(9 * fs));
+      text(c, BADGE, Math.round(bx + padX), Math.round(y), fs, '#070d20');
+    }
     if (say) {
       const lines = wrap(say.toUpperCase(), 20);
       const lw = Math.max(...lines.map((l) => textWidth(l))) * fs;

@@ -6,6 +6,7 @@ import { clanAsk } from '../game/clans';
 import { depositSol, LAMPORTS, pickLogo, poolOre, poolViews, ROUND_CHOICES, type PoolView } from '../game/clanPool';
 import { fmtOreAmt } from '../game/pot';
 import { Btn, Choice, INPUT, PixelBox, T } from './kit';
+import { appActive } from '../game/appActive';
 
 const sol = (l: number) => (l / LAMPORTS).toLocaleString('en-US', { maximumFractionDigits: 4 });
 
@@ -57,7 +58,7 @@ export function ClanPools() {
   }, []);
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 15_000);
+    const t = setInterval(() => appActive() && void load(), 15_000);
     return () => clearInterval(t);
   }, [load]);
   return (

@@ -7,6 +7,7 @@
  * sees the sun go down. Night is moody, never so dark a claim can't be read.
  */
 import { makeCanvas, ctx2d, type Ctx } from './art';
+import { isPhone } from './pace';
 import { IS_HOLLOW } from '../game/season';
 
 export const DAY_MS = 8 * 60_000;
@@ -367,7 +368,8 @@ export class Sky {
     c.drawImage(this.light, 0, 0, lw, lh, 0, 0, W, H);
     c.restore();
     // a soft bloom so lamps read as bright, not just un-dark
-    if (dark > 0.2 && !paint && bloom) {
+    // phones skip it: a second full-screen blend for a soft glow the small screen barely shows
+    if (dark > 0.2 && !paint && bloom && !isPhone) {
       c.save();
       c.globalCompositeOperation = 'lighter';
       for (const l of lights) {

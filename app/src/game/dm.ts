@@ -22,6 +22,7 @@ import { useGame } from './store';
 import { useName } from './username';
 import { needPass, setPlayPass, setPlaySigner } from './play';
 import { publicKey, restBase } from './world';
+import { appActive } from './appActive';
 
 export interface DmMsg {
   id: number;
@@ -345,9 +346,9 @@ export function startDm() {
   });
   setInterval(() => {
     const s = useDm.getState();
-    if (!s.pass) return;
+    if (!s.pass || !appActive()) return;
     if (s.open && s.withWallet) void loadThread();
   }, 4000);
-  setInterval(() => void refreshInbox(), 25_000);
+  setInterval(() => appActive() && void refreshInbox(), 25_000);
   void restore().then(() => refreshInbox(true));
 }

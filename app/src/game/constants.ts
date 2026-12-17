@@ -71,8 +71,16 @@ export const GEAR_KINDS: { kind: GearKind; label: string }[] = [
   { kind: 'outfit', label: 'Outfits' },
   { kind: 'pet', label: 'Pets' },
 ];
+/**
+ * Gear you wear because the wallet holds its Gali Gear NFT, not bought in the shop (see game/nftGear.ts).
+ * Never in the on-chain gear mask or the SKR price table; the id is only a React key.
+ * Christmas 2026: the Santa Hat (Gear 555 item G587).
+ */
+export const NFT_GEAR: Gear[] = [
+  { id: 100, key: 'hat-santa', kind: 'helmet', name: 'Santa Hat', priceSkr: 0, color: '#d8283a', accent: '#f6f2ea', rarity: 'rare', perk: 'Christmas 2026 Gali Gear NFT' },
+];
 export const FREE_GEAR_MASK = GEAR.filter((g) => g.priceSkr === 0).reduce((m, g) => m | (1 << g.id), 0);
-export const gearByKey = (k: string | null | undefined) => GEAR.find((g) => g.key === k);
+export const gearByKey = (k: string | null | undefined) => GEAR.find((g) => g.key === k) ?? NFT_GEAR.find((g) => g.key === k);
 // SKR economy, priced at roughly 1 SKR = $0.018 (55 SKR = $1). The on-chain rate is set with set_token_prices.
 export const SKR_USD = 0.018;
 /** Practice mode only: how fast the simulated SKR pool grows between hits. On chain it grows from gear sales. */
@@ -160,10 +168,8 @@ export const levelFromXp = (xp: number) => {
 };
 export const xpForLevel = (lvl: number) => (100 * (lvl - 1) * lvl) / 2;
 
-export const localDay = (t = Date.now()) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** The Gali day as YYYY-MM-DD. Gali is UTC only: quests, Cave Runs and streaks roll over at 00:00 UTC, like the server. */
+export const galiDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
 export const COLORS = {
   // arena theme: deep navy panels, gold trim, cyan energy

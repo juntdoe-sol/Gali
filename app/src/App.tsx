@@ -43,7 +43,11 @@ import { CardHosts } from './ui/MiningCards';
 import { watchCardRun } from './game/cardRun';
 import { Coach } from './ui/Coach';
 import { CertClaimPopup } from './ui/CertClaim';
+import { XmasClaimPopup } from './ui/XmasClaim';
+import { RewardsPopup } from './ui/Rewards';
+import { OneOrePopup } from './ui/OneOre';
 import { useNft } from './game/nft';
+import { loadHeldGear } from './game/nftGear';
 import { useMarket } from './game/market';
 import { ClaimPanel } from './ui/ClaimPanel';
 import { MapHint } from './ui/MapHint';
@@ -64,6 +68,8 @@ import { useCave } from './game/caveStore';
 import { useArcade } from './game/arcade';
 import { HollowSplash } from './ui/Season';
 import { EmailHost } from './chain/nativeEmail';
+import { appActive } from './game/appActive';
+import { startOneOre } from './game/oneOre';
 
 
 // lets browser tests watch the game state
@@ -129,6 +135,8 @@ function Game() {
   useEffect(() => {
     if (questsAt) setSheet('quests');
   }, [questsAt]);
+  // "Own at least 1 ORE" campaign: switch and badge list
+  useEffect(() => startOneOre(), []);
 
   useEffect(() => {
     // Web: sound files wait for the first touch (browsers won't play before one
@@ -172,7 +180,7 @@ function Game() {
       checkIn();
     });
     const unName = useName.subscribe(checkIn);
-    const seenId = setInterval(checkIn, 60_000);
+    const seenId = setInterval(() => appActive() && checkIn(), 60_000);
     // the Explorer achievement: each place counts once
     const track = useGame.getState().track;
     const unWhere = useLobby.subscribe((s, p) => {
@@ -332,6 +340,7 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
   }, [sheet]);
   // Founding Miner status and the NFT inventory follow the connected wallet
   useEffect(() => {
+    void loadHeldGear(owner ?? null);
     if (!oreLive) return;
     const t = setTimeout(() => void useNft.getState().refresh(owner), 4000);
     return () => clearTimeout(t);
@@ -360,6 +369,9 @@ function Ui({ sheet, setSheet }: { sheet: SheetTab | null; setSheet: (t: SheetTa
         <Sheet tab={sheet} onTab={setSheet} />
         <MarketWindow />
         <CertClaimPopup />
+        <XmasClaimPopup />
+        <RewardsPopup />
+        <OneOrePopup />
       </>}
         <Toasts />
         {PHONE_APP ? <TxNotice /> : null}

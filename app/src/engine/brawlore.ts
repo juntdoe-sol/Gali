@@ -11,6 +11,7 @@
  * U or Q a skill (alone, with A / D for the side skill, with S for the down skill).
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { pacer } from './pace';
 import { padFight, setPadFight } from '../game/gamepad';
 import { ctx2d, loadAtlas, makeCanvas, text, textWidth, type Ctx } from './art';
 import { drawMiner, frameAt } from './actors';
@@ -19,7 +20,8 @@ import { Bots } from '../game/brawl2/bots';
 import { FPS, METER_FULL, SKILL_CD_F, SKILLS, STAGES, isSkill, isSkillMove, moveHitbox, moveOf, newMatch, NO_INPUT, poseOf, skillOf, step, STOCKS, type Difficulty, type Fighter, type Input, type Match, type MatchEvent, type Mode, type SkillId, type SpecialId, type Weapon } from '../game/brawl2/sim';
 import { SKILL_INFO, SPECIAL_INFO } from '../game/brawl2/specials';
 import { WH, WW, WX0, WY0, type Scene } from './fightclubArt';
-import { animateStreetScene, paintStreetScene } from './fightclubStreetStages';
+import { animateStreetScene } from './fightclubStreetStages';
+import { animateXmasFight, fightSceneKey, paintFightScene } from './xmasFightArt';
 import { paintStreetCard } from './fightclubStreetCard';
 import { SkillVfx } from './skillVfx';
 import { padIcon } from './padIcons';
@@ -278,8 +280,10 @@ export class BrawlEngine {
     await loadAtlas(atlasUrl);
     this.ready2 = true;
     this.last = performance.now();
+    const due = pacer('action');
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (!due(t)) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
@@ -354,6 +358,8 @@ export class BrawlEngine {
     this.vfx.clear();
     this.sent = false;
     this.acc = 0;
+    this.before.clear();
+    this.blend = 1;
     this.cam = { x: 240, y: 170, z: this.cam.z };
   }
   /** Leave the match (back to the menu). */
@@ -369,8 +375,8 @@ export class BrawlEngine {
   card(o: { me: { name: string; look: Look; special: SpecialId }; rival: { name: string; look?: Look | null }; code: string; link: string; when?: string | null }) {
     // always THE CAGE behind: the ring reads best at a glance
     const stage = STAGES.find((x) => x.id === 'pit') ?? STAGES[0];
-    let scene = this.scenes.get(stage.id);
-    if (!scene) this.scenes.set(stage.id, (scene = paintStreetScene(stage)));
+    let scene = this.scenes.get(fightSceneKey(stage));
+    if (!scene) this.scenes.set(fightSceneKey(stage), (scene = paintFightScene(stage)));
     const sp = SPECIAL_INFO[o.me.special];
     // the pixel font has no ? = or &: the card names the site, the post carries the full link
     const site = o.link.replace(/^https?:\/\//, '').split(/[/?]/)[0];
@@ -645,6 +651,10 @@ export class BrawlEngine {
     }
   }
 
+  /** where each fighter stood one sim step ago: the draw blends from there, so motion stays smooth when a screen
+   *  frame runs 0 or 2 steps (refresh rates that are not 60, the frame cap, a slow frame) */
+  private before = new Map<string, { x: number; y: number }>();
+  private blend = 1;
   private frame(t: number) {
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000));
     this.last = t;
@@ -657,6 +667,8 @@ export class BrawlEngine {
       while (this.acc >= 1 / FPS && n < 5) {
         this.acc -= 1 / FPS;
         n++;
+        this.before.clear();
+        for (const f of m.fighters) this.before.set(f.id, { x: f.x, y: f.y });
         if (this.demoSkill) {
           const di = this.demoInputs(m);
           if (this.match !== m) break;
@@ -682,6 +694,7 @@ export class BrawlEngine {
         this.react(m, guest ? m.events.filter((e) => (e.id === this.me && ['jump', 'dodge', 'land', 'swing', 'recover', 'special', 'grab', 'skill', 'blink'].includes(e.t)) || (e.t === 'hit' && e.by === this.me)) : m.events);
       }
       if (n === 5) this.acc = 0;
+      this.blend = Math.min(1, this.acc * FPS);
     }
     if (m) this.netTick(m, t);
     if (m) {
@@ -810,8 +823,8 @@ export class BrawlEngine {
     if (!this.ready2) return;
     const m = this.match;
     const stage = m?.stage ?? STAGES[0];
-    let scene = this.scenes.get(stage.id);
-    if (!scene) this.scenes.set(stage.id, (scene = paintStreetScene(stage)));
+    let scene = this.scenes.get(fightSceneKey(stage));
+    if (!scene) this.scenes.set(fightSceneKey(stage), (scene = paintFightScene(stage)));
     // the camera: everyone in play, and the main stage, in view
     let x0 = 120, x1 = 360, y0 = 120, y1 = 210;
     if (m) {
@@ -865,6 +878,7 @@ export class BrawlEngine {
     else {
       c.drawImage(scene.cv, sx(WX0), sy(WY0), WW * Z, WH * Z);
       animateStreetScene(c, stage, now, sx, sy, Z);
+      animateXmasFight(c, scene, now, sx, sy, Z);
       // mine lamps swing a little and flicker
       for (const [tx, ty] of scene.lamps) {
         const fl = 0.8 + 0.2 * Math.sin(now / 90 + tx) * Math.sin(now / 37 + ty);
@@ -909,7 +923,12 @@ export class BrawlEngine {
       // other online fighters glide along where they really were; your own (and the host's bots) draw as they are
       const p = f.id !== this.me && this.role !== 'solo' ? this.trailAt(f.id, now) : null;
       const o = p ? null : this.off.get(f.id);
-      this.drawFighter(c, p ? { ...f, x: p.x, y: p.y } : o ? { ...f, x: f.x + o.x, y: f.y + o.y } : f, m, sx, sy, Z, now);
+      // blend between the last two sim steps (not across a respawn or a blink: those jump on purpose)
+      const b = this.before.get(f.id);
+      const a = this.blend;
+      const lx = b && !m.over && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) < 40 ? b.x + (f.x - b.x) * a : f.x;
+      const ly = b && !m.over && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) < 40 ? b.y + (f.y - b.y) * a : f.y;
+      this.drawFighter(c, p ? { ...f, x: p.x, y: p.y } : o ? { ...f, x: lx + o.x, y: ly + o.y } : { ...f, x: lx, y: ly }, m, sx, sy, Z, now);
     }
     this.vfx.draw(c, sx, sy, Z);
     // effects

@@ -6,6 +6,8 @@
  * sheet beside it reads out rarity, set, supply and mint status. GRID: the whole category at a glance; a tap sends
  * that item to the stage. Buying opens with the Gali NFT market; until then each item says how many will drop.
  */
+import { useCandies } from '../game/candies';
+import { CANDY_NEED } from '../game/xmasGifts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -493,6 +495,10 @@ function Spec({ it, tryOn, setTryOn, n, of, style, book, onJump }: { it: GearIte
   const cert = useNft((s) => s.cert);
   const openClaim = useNft((s) => s.openPopup);
   const claimCert = useNft((s) => s.claim);
+  // Christmas 2026: the Santa Hat needs 10 candy canes (the lobby's fresher count when it is for this wallet)
+  const nftWallet = useNft((s) => s.wallet);
+  const candyStore = useCandies((s) => (s.wallet === nftWallet ? s.candies ?? 0 : 0));
+  const xmasCandies = Math.max(candyStore, cert?.xmas?.candies ?? 0);
   const claiming = useNft((s) => s.claiming);
   const jarl = it.supply === 'claim';
   // a Level 10 / Level 20 weapon: claimed at random with that milestone's certificate
@@ -596,12 +602,24 @@ function Spec({ it, tryOn, setTryOn, n, of, style, book, onJump }: { it: GearIte
               {`Reach ${MILESTONE[ms].title} for the certificate (Quest tab). It ${MILESTONE[ms].rewards.length > 1 ? `rolls ${MILESTONE[ms].reward}` : `claims the ${MILESTONE[ms].reward}`} when the market opens.`}
             </T>
           )
-        ) : jarl ? (
-          cert?.eligible ? (
-            <TechBtn primary color={COLORS.gold} label={cert.claim?.status === 'minted' ? 'YOUR CERTIFICATE' : 'CLAIM CERTIFICATE'} onPress={openClaim} />
+        ) : it.id === 'G587' ? (
+          cert?.xmas?.claim?.status === 'minted' ? (
+            <T v="muted" style={{ fontSize: 12 }}>
+              {`Your Santa Hat #${String(cert.xmas.claim.serial).padStart(4, '0')} is in your wallet. Wear it from BAG > HEAD.`}
+            </T>
+          ) : cert?.xmas?.live && cert.xmas.eligible && xmasCandies >= (cert.xmas.need ?? CANDY_NEED) ? (
+            <TechBtn primary color={COLORS.gold} label={!cert.xmas.open ? 'CLAIM OPENS SOON' : claiming ? 'CLAIMING...' : 'CLAIM SANTA HAT'} disabled={!cert.xmas.open || !!claiming} onPress={() => void claimCert('xmas')} />
           ) : (
             <T v="muted" style={{ fontSize: 12 }}>
-              Founding Miners mined ORE during the closed beta. Their certificate claims this helmet when the market opens.
+              {`Christmas 2026: collect ${CANDY_NEED} candy canes from the gift boxes in town${cert?.xmas?.eligible ? ` (you have ${Math.min(xmasCandies, CANDY_NEED)})` : ''}, then claim it as an NFT until 6 Jan 2027, 23:59 UTC.`}
+            </T>
+          )
+        ) : jarl ? (
+          cert?.claim?.status === 'minted' ? (
+            <TechBtn primary color={COLORS.gold} label="YOUR CERTIFICATE" onPress={openClaim} />
+          ) : (
+            <T v="muted" style={{ fontSize: 12 }}>
+              Founding Miners mined ORE during the closed beta. Their certificate claims this helmet when the market opens. Certificate claims ended 15 Dec 2026.
             </T>
           )
         ) : (

@@ -14,6 +14,7 @@ import { BLOCKS } from './constants';
 import { playCards } from './play';
 import { loadJson, saveJson } from './storage';
 import { useGame } from './store';
+import { appActive } from './appActive';
 
 const KEY = 'gali-card-run-v1';
 const LITE_PER_ROUND = 0.01;
@@ -129,5 +130,5 @@ export function watchCardRun() {
       useCardRun.setState({ summary: true });
     }
   });
-  setInterval(() => void checkPendingCard(), 60_000);
+  setInterval(() => appActive() && void checkPendingCard(), 60_000);
 }

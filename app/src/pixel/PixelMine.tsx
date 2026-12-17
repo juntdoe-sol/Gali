@@ -15,6 +15,7 @@ import { useName } from '../game/username';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BLOCKS, CAVE_IN_EVERY, GEAR, LOCK_MS, gearByKey, levelFromXp, type Gear } from '../game/constants';
+import { mayWear } from '../game/nftGear';
 import { play, playDirt, type Sound } from '../game/sfx';
 import { oreLive } from '../chain/light';
 import { isLive, isOnChain, levelXpNow, LIVE_LOCK_MS, roundEndsAt, soloOf, useGame } from '../game/store';
@@ -25,6 +26,7 @@ import type { EngineEvent, Look, PeerView, Snapshot } from '../engine/types';
 import { fx } from './fx';
 import { GUTTER, layoutNow, PHONE_APP, TOP_H } from '../ui/layout';
 import { atlasSource } from './atlasSource';
+import { hasOneOre, meHasOneOre, useOneOre } from '../game/oneOre';
 import GameView, { type GameRef } from './GameView';
 import { useView } from './view';
 import { islandRideMoved, startIslandRides, stopIslandRides, useIslandRides } from '../game/islandRides';
@@ -32,6 +34,7 @@ import { chadAt, nearChad, openUni } from '../ui/University';
 import { useLobby } from '../game/lobby';
 import { brawlSnap, enterScope, heal, initBrawl, jump, npcHit, sendThrow, setMyPos, swing, throwHit } from '../game/brawl';
 import { initArena, useArena } from '../game/arena';
+import { useMarket } from '../game/market';
 import { initFightHooks } from '../game/fightHooks';
 
 const STANDS = CLAIMS.map((c) => c.stand as unknown as [number, number]);
@@ -58,7 +61,7 @@ function lookOfPeer(p: Avatar): Look {
 function myGear() {
   const st = useGame.getState();
   const pick = gearByKey(st.save.pickaxe) ?? GEAR[0];
-  const hat = gearByKey(st.save.helmet) ?? GEAR[6];
+  const hat = (mayWear(st.save.helmet, st.wallet.owner) ? gearByKey(st.save.helmet) : null) ?? GEAR[6];
   const fit = gearByKey(st.save.outfit) ?? GEAR[12];
   const pet = gearByKey(st.save.pet) ?? null;
   return { pick, hat, fit, pet };
@@ -93,12 +96,14 @@ function islandRideSnap() {
 }
 
 /** The phone app in the lobby: the lobby fills the screen over the island. */
-const islandCovered = () => PHONE_APP && useLobby.getState().where === 'lobby' && !(oreLive && !useGame.getState().wallet.owner);
+const islandCovered = () =>
+  PHONE_APP && (useMarket.getState().open || (useLobby.getState().where === 'lobby' && !(oreLive && !useGame.getState().wallet.owner)));
 
 function snapshot(): Snapshot {
   const st = useGame.getState();
   const world = useWorld.getState();
   const now = Date.now();
+  const oneOre = useOneOre.getState();
   const { pick, hat, fit, pet } = myGear();
   const potNow = st.pot.roundId === st.roundId ? st.pot : null;
   const pend = st.pending;
@@ -121,6 +126,7 @@ function snapshot(): Snapshot {
     tone: p.bot ? 'bot' : p.wallet ? 'verified' : 'guest',
     emoji: emo(p.id),
     dance: p.dance ?? 0,
+    ore1: hasOneOre(oneOre, p.wallet),
   }));
   return {
     view: viewBand(focus),
@@ -146,6 +152,7 @@ function snapshot(): Snapshot {
       emoteAt: st.emote,
       name: 'You',
       dance: useLobby.getState().myDance,
+      ore1: meHasOneOre(oneOre, st.wallet.owner),
     },
     peers,
     practice: !isOnChain(st),

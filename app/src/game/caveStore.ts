@@ -5,7 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { localDay } from './constants';
+import { galiDay } from './constants';
 import { addRuns, freshCave, parseCave, recordDepth, rollCaveDay, ROUND_RUNS, spendRun, type CaveSave } from './cave';
 import { useGame } from './store';
 
@@ -31,12 +31,12 @@ const persist = (save: CaveSave) => {
 /** Read the save once. Every caller waits on the same read, so nothing can write over it early. */
 const load = () =>
   (loaded ??= AsyncStorage.getItem(KEY)
-    .then((raw) => useCave.setState({ save: parseCave(raw, localDay()), ready: true }))
+    .then((raw) => useCave.setState({ save: parseCave(raw, galiDay()), ready: true }))
     .catch(() => useCave.setState({ ready: true })));
 
 export const useCave = create<CaveStore>((set, get) => {
   const update = (fn: (s: CaveSave) => CaveSave) => {
-    const save = fn(rollCaveDay(get().save, localDay()));
+    const save = fn(rollCaveDay(get().save, galiDay()));
     set({ save });
     persist(save);
   };
@@ -44,7 +44,7 @@ export const useCave = create<CaveStore>((set, get) => {
     open: false,
     ready: false,
     spot: 0,
-    save: freshCave(localDay()),
+    save: freshCave(galiDay()),
     show: (spot) => {
       void load().then(() => {
         update((s) => s);
@@ -72,7 +72,7 @@ useGame.subscribe((s) => {
   if (!p || !p.onChain || p.roundId === lastRound) return;
   lastRound = p.roundId;
   void load().then(() => {
-    const save = addRuns(rollCaveDay(useCave.getState().save, localDay()), ROUND_RUNS);
+    const save = addRuns(rollCaveDay(useCave.getState().save, galiDay()), ROUND_RUNS);
     useCave.setState({ save });
     persist(save);
   });

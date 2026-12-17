@@ -52,6 +52,8 @@ export interface TableCfg {
   houseAta?: string;
   chips: string[];
   capUnits?: string;
+  /** Crash Cart: house tokens free to pay wins right now (base units); bets that could win more are refunded */
+  crashRoomUnits?: string;
   reason?: string;
 }
 export interface ArcadeCfg {
@@ -284,6 +286,10 @@ export const useArcade = create<ArcadeState>((set, get) => {
       const mine = get().stakes.filter((s) => s.game === game && s.token === token && s.round === round).reduce((n, s) => n + Number(s.amount), 0);
       const cap = (Number(tb.capUnits ?? '0') / 10 ** tb.decimals) || Infinity;
       if (mine + Number(amount) > cap) return g.toast(`Limit reached: ${cap} ${token.toUpperCase()} per round`, 'info');
+      if (game === 'crash' && tb.crashRoomUnits !== undefined) {
+        const room = Number(tb.crashRoomUnits) / 10 ** tb.decimals;
+        if ((Number(amount) * choice.crash) / 10 > room + Number(amount)) return g.toast(`The house can pay up to ${fmtAmt(room)} ${token.toUpperCase()} right now. Pick a lower cash-out or a smaller chip.`, 'info');
+      }
       const have = get().balance[token];
       if (have !== null && have < Number(amount) && txCard('Stake', new Error('insufficient balance'))) return;
       if (have !== null && have < Number(amount)) return g.toast(`Not enough ${token.toUpperCase()} (you have ${fmtAmt(have)})`, 'bad');

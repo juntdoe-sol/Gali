@@ -44,7 +44,7 @@ export function needPass(): Promise<string | null> {
 export const playPass = () => pass;
 
 /** One call that needs the answer (an arena ticket). Null without a pass or on any failure. */
-export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills' | 'refs' | 'cup', body: Record<string, unknown>): Promise<T | null> {
+export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills' | 'refs' | 'cup' | 'candies' | 'gift' | 'rewards', body: Record<string, unknown>): Promise<T | null> {
   const base = restBase();
   if (!base || !pass) return null;
   try {
@@ -60,7 +60,7 @@ export async function playCall<T>(a: 'ticket' | 'fight' | 'cards' | 'skills' | '
 }
 
 /** A call whose error message the player should see (University tips): { ok } or { error }. */
-export async function playAsk<T>(a: 'tip' | 'tipvote' | 'buyskill' | 'nugsquote' | 'nugsbuy' | 'cardquote' | 'cardbuy' | 'reflink' | 'prefs' | 'setprefs' | 'cupjoin' | 'cupleave', body: Record<string, unknown>): Promise<(T & { ok: true }) | { ok?: false; error: string }> {
+export async function playAsk<T>(a: 'tip' | 'tipvote' | 'buyskill' | 'nugsquote' | 'nugsbuy' | 'cardquote' | 'cardbuy' | 'reflink' | 'prefs' | 'setprefs' | 'cupjoin' | 'cupleave' | 'reward', body: Record<string, unknown>): Promise<(T & { ok: true }) | { ok?: false; error: string }> {
   const base = restBase();
   if (!base || !pass) return { error: 'Sign in first.' };
   try {

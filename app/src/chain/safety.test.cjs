@@ -225,6 +225,25 @@ test('claims bind to displayed account even when cached storage differs', async 
   await g.getState().claimRewards('sol');
   assert.equal(expected?.toBase58(), B.publicKey.toBase58());
 });
+test('prebuilt mint check: only a Core create to the fee payer passes; transfer, burn and other owners are refused', async () => {
+  const { c } = client();
+  const CORE = new web3.PublicKey('CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d');
+  const asset = web3.Keypair.generate().publicKey, coll = web3.Keypair.generate().publicKey, auth = web3.Keypair.generate().publicKey;
+  // create: asset, collection, authority, payer, owner, updateAuthority, systemProgram, logWrapper
+  const create = (kind, owner = A.publicKey) => new web3.TransactionInstruction({ programId: CORE, data: Buffer.from([kind, 1, 2, 3]), keys: [asset, coll, auth, A.publicKey, owner, CORE, web3.SystemProgram.programId, CORE].map((pubkey, i) => ({ pubkey, isSigner: i === 0 || i === 2 || i === 3, isWritable: i <= 1 || i === 3 })) });
+  const coreIx = (kind) => new web3.TransactionInstruction({ programId: CORE, data: Buffer.from([kind]), keys: [asset, coll, A.publicKey, A.publicKey, B.publicKey, web3.SystemProgram.programId, CORE].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true })) });
+  const budget = new web3.TransactionInstruction({ programId: new web3.PublicKey('ComputeBudget111111111111111111111111111111'), data: Buffer.from([2, 0, 0, 1, 0]), keys: [] });
+  const tx = (...ixs) => { const t = new web3.Transaction({ feePayer: A.publicKey, recentBlockhash: web3.PublicKey.default.toBase58() }); t.add(...ixs); return t; };
+  c.checkPrebuilt(tx(budget, create(0)));
+  c.checkPrebuilt(tx(budget, create(20)));
+  const refused = (t, why) => assert.throws(() => c.checkPrebuilt(t), /Not signed/, why);
+  refused(tx(budget, create(20, B.publicKey)), 'create to another owner');
+  refused(tx(budget, create(20), coreIx(14)), 'TransferV1');
+  refused(tx(budget, create(20), coreIx(12)), 'BurnV1');
+  refused(tx(coreIx(15)), 'UpdateV1');
+  refused(tx(coreIx(2)), 'AddPluginV1');
+  refused(tx(budget, new web3.TransactionInstruction({ programId: CORE, data: Buffer.alloc(0), keys: [] })), 'empty Core data');
+});
 (async () => {
   let failures = 0;
   for (const { name, run } of tests) {

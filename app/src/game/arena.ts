@@ -1180,3 +1180,6 @@ useBrawl.subscribe((b, prev) => {
 export const arenaMaxHp = MAX_HP;
 /** For tests. */
 export const _arenaTest = { hostTick, onMatch, onState, onGrab, onTook, onPickups, onEmote, onGrabbed, onGrabAnswer, onThrown, onRevived, finish: (w: string | null) => finish(w, Date.now()), setMyPos: (x: number, y: number) => (myPos = [x, y]), mobs: (on: boolean) => (mobsOn = on), mobsThink };
+
+// local preview only (localhost): window.__arena.getState().enter?.() or setState({ open: true }) opens Fight Club without a wallet
+if (typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname ?? '')) (window as unknown as { __arena: typeof useArena }).__arena = useArena;

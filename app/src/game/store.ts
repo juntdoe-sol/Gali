@@ -16,9 +16,10 @@ import {
   type ChainPlayer, type Claimable, type ShopConfig, type WebWalletInfo,
 } from '../chain/light';
 import {
-  ACHIEVEMENTS, BLOCKS, boostFor, FREE_GEAR_MASK, GEAR, LOCK_MS, localDay, levelFromXp, MOTHERLODE_ODDS,
+  ACHIEVEMENTS, BLOCKS, boostFor, FREE_GEAR_MASK, GEAR, LOCK_MS, NFT_GEAR, galiDay, levelFromXp, MOTHERLODE_ODDS,
   pointsFor, QUESTS, REVEAL_MIN_MS, ROUND_REWARD_ORE, ROUND_SECS, type Gear,
 } from './constants';
+import { holds } from './nftGear';
 import { addToPot, emptyPot, fmtOreAmt, idxOf, maskOf, MIN_SOL_PER_BLOCK, payoutFor, practiceMotherlode, practiceOreMotherlode, PRACTICE_SOL, randomPick, simPot, soloMask, DEFAULT_SMART, SMART_COUNTS, type PotView } from './pot';
 import { announce as say, haptic, play, setMuted } from './sfx';
 import { loadJson, saveJson } from './storage';
@@ -157,7 +158,7 @@ const freshSave = (): Save => ({
   bestStreak: 0,
   moles: 0,
   achievements: [],
-  questDay: localDay(),
+  questDay: galiDay(),
   questProgress: {},
   questClaimed: [],
   counts: {},
@@ -372,7 +373,7 @@ const errMsg = (e: unknown) => {
 };
 
 function rollDay(s: Save): Save {
-  const today = localDay();
+  const today = galiDay();
   let out = s;
   if (s.questDay !== today) out = { ...out, questDay: today, questProgress: {}, questClaimed: [] };
   return out;
@@ -647,8 +648,8 @@ export const useGame = create<GameState>((set, get) => {
 
   function recordRound(blocks: number, onChain: boolean) {
     updateSave((s) => {
-      const today = localDay();
-      const yesterday = localDay(Date.now() - 86_400_000);
+      const today = galiDay();
+      const yesterday = galiDay(Date.now() - 86_400_000);
       const dayStreak = s.lastDigDay === today ? s.dayStreak : s.lastDigDay === yesterday ? s.dayStreak + 1 : 1;
       const qp: Record<string, number> = { ...s.questProgress, dig5: (s.questProgress.dig5 ?? 0) + 1 };
       return { ...s, digs: s.digs + 1, dayStreak, lastDigDay: today, xp: onChain ? s.xp : s.xp + 10 + blocks, questProgress: qp };
@@ -754,10 +755,10 @@ export const useGame = create<GameState>((set, get) => {
   }
 
   /** Live mode: read ORE's board clock every couple of seconds. */
-  const LIVE_CLOCK_POLL_MS = 10_000;
+  const LIVE_CLOCK_POLL_MS = 4_000;
   const LIVE_CLOCK_RETRY_MS = 3_000;
   const LIVE_CLOCK_STUCK_MS = 20_000;
-  const LIVE_POT_POLL_MS = 6_000;
+  const LIVE_POT_POLL_MS = 3_000;
   let clockAt = 0;
   let clockBusy = false;
   let livePotBusy = false;
@@ -1147,10 +1148,11 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     equip: (key) => {
-      const g = GEAR.find((x) => x.key === key);
+      const nft = NFT_GEAR.find((x) => x.key === key);
+      const g = nft ?? GEAR.find((x) => x.key === key);
       if (!g) return;
       const mask = (get().wallet.player?.gearMask ?? 0) | FREE_GEAR_MASK;
-      if (!(mask & (1 << g.id))) return;
+      if (nft ? !holds(key, get().wallet.owner) : !(mask & (1 << g.id))) return;
       play('select');
       updateSave((s) => {
         if (g.kind === 'pickaxe') return { ...s, pickaxe: key };

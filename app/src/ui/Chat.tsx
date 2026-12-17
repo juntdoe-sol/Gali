@@ -6,6 +6,7 @@ import { chatReady, useChat, type ChatMsg } from '../game/chat';
 import { COLORS, usd } from '../game/constants';
 import { useGame } from '../game/store';
 import { Btn, F, T } from './kit';
+import { OneOreBadge } from './OneOreBadge';
 
 const TIP_AMOUNTS = [25, 100, 500, 1000];
 
@@ -133,6 +134,7 @@ function Bubble({ m, mine, onTip }: { m: ChatMsg; mine: boolean; onTip: () => vo
             <T v="black" style={{ fontSize: 12, color: COLORS.gold }}>
               {m.name}
             </T>
+            <OneOreBadge wallet={m.wallet} size={10} />
             <T v="muted" style={{ fontSize: 10 }}>
               tap to tip
             </T>

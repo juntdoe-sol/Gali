@@ -18,6 +18,7 @@ import { create } from 'zustand';
 import { loadChain } from '../chain/lazy';
 import { signIn, useDm } from './dm';
 import { play } from './sfx';
+import { heldNow, setHeldGear } from './nftGear';
 import { useGame } from './store';
 import { publicKey, restBase } from './world';
 
@@ -30,7 +31,7 @@ export interface CertClaim {
 }
 export type MilestoneKind = 'lv3' | 'lv6' | 'lv10' | 'lv15' | 'lv20' | 'lv30';
 export type MilestoneRarity = 'Uncommon' | 'Rare' | 'Legendary';
-export type ClaimKind = 'founding' | MilestoneKind;
+export type ClaimKind = 'founding' | MilestoneKind | 'xmas';
 export interface MilestoneClaim {
   kind: MilestoneKind;
   serial: number;
@@ -94,7 +95,9 @@ export const milestoneOfSet = (set: string): MilestoneKind | null => MILESTONE_K
 
 export interface CertStatus {
   eligible: boolean;
-  reason?: 'not-a-gali-miner' | 'no-beta-rounds' | null;
+  reason?: 'not-a-gali-miner' | 'no-beta-rounds' | 'joined-after-beta' | 'claim-closed' | null;
+  /** last moment to claim (ISO, UTC) */
+  claimEnd?: string;
   rounds: number;
   firstAt: string | null;
   name: string | null;
@@ -107,6 +110,25 @@ export interface CertStatus {
   milestones?: Milestones | null;
   /** the claim fee per certificate in SOL, paid in the mint transaction (0 = none) */
   fee?: number;
+  /** Christmas 2026: the free Santa Hat gear NFT (null when the server could not read it) */
+  xmas?: GearEventStatus | null;
+}
+export interface GearEventStatus {
+  item: string;
+  name: string;
+  rarity: string;
+  /** ISO time the claim closes */
+  ends: string;
+  /** the event is still running */
+  live: boolean;
+  /** the claim is set up on the server and still running */
+  open: boolean;
+  /** this wallet plays Gali */
+  eligible: boolean;
+  /** Christmas 2026: candy canes from the town gifts, and how many unlock the claim (the server checks) */
+  candies?: number;
+  need?: number;
+  claim: { serial: number; asset: string; status: 'reserved' | 'minted' } | null;
 }
 export interface InvItem {
   id: string;
@@ -180,6 +202,7 @@ export const useNft = create<NftState>((set, get) => ({
         call<{ items: InvItem[] }>({ a: 'inventory', wallet }).then((r) => ({ items: r.items, e: null as string | null }), (e) => ({ items: [] as InvItem[], e: (e as Error).message })),
       ]);
       if (get().wallet !== wallet) return;
+      if (!inv.e) setHeldGear(wallet, inv.items);
       set({ cert: st.c ?? get().cert, items: inv.items, loading: false, error: inv.e ? `Couldn't read your NFTs (${inv.e})` : null });
       // the server was busy: try the Founding Miner check again shortly
       if (!st.c) {
@@ -189,11 +212,7 @@ export const useNft = create<NftState>((set, get) => ({
       const cert = st.c;
       // a long mining history is read over several calls: ask again shortly
       if (cert.counting) setTimeout(() => void get().refresh(wallet, true), 25_000);
-      // the popup: a Founding Miner who has not claimed yet, at most once a day
-      if (cert.eligible && cert.claim?.status !== 'minted' && !get().popup) {
-        const later = Number((await AsyncStorage.getItem(`${LATER_KEY}:${wallet}`)) ?? 0);
-        if (Date.now() - later > LATER_MS) set({ popup: true });
-      }
+      // Founding Miner claims ended 15 Dec 2026 (UTC): no claim popup any more; owners still open theirs from the Quest tab
     } catch (e) {
       set({ loading: false, error: (e as Error).message });
     }
@@ -212,10 +231,34 @@ export const useNft = create<NftState>((set, get) => ({
   async claim(kind = 'founding') {
     const wallet = get().wallet;
     if (!wallet || get().claiming) return;
-    const ms = kind === 'founding' ? null : kind;
+    const ms = kind === 'founding' || kind === 'xmas' ? null : kind;
+    const ev = kind === 'xmas' ? { event: 'xmas26' } : {};
     set({ error: null, claimKind: kind });
+    let built: { tx: string; asset: string; serial: number; lastValidBlockHeight: number } | null = null;
+    let pass: string | null = null;
+    // the server's check: is the NFT in the wallet now? (it reads the chain, so it also works without a signature)
+    const landed = async (sig: string | null, tries: number) => {
+      for (let k = 0; k < tries; k++) {
+        const r: { claim?: { status: string }; pending?: boolean } = await call<{ claim?: { status: string }; pending?: boolean }>({ a: 'confirm', pass, sig, ...ev, ...(ms ? { kind: ms } : {}) }).catch(() => ({ pending: true }));
+        if (r.claim?.status === 'minted') return true;
+        if (k < tries - 1) await wait(2500);
+      }
+      return false;
+    };
+    const done = async () => {
+      set({ claiming: null, claimKind: null, ...(ms || kind === 'xmas' ? {} : { minted: built!.asset }) });
+      play('levelup');
+      const serial = String(built!.serial).padStart(4, '0');
+      useGame.getState().toast(kind === 'xmas' ? `Santa Hat #${serial} is in your wallet. Wear it from the BAG.` : ms ? `${MILESTONE[ms].title} Certificate #${serial} is in your wallet` : `Founding Miner #${serial} is in your wallet`, 'gold');
+      await get().refresh(wallet, true);
+      // put the new hat on straight away (the inventory read can lag the chain by a few seconds)
+      if (kind === 'xmas') {
+        heldNow(wallet, 'G587');
+        useGame.getState().equip('hat-santa');
+      }
+    };
     try {
-      let pass = useDm.getState().me === wallet ? useDm.getState().pass : null;
+      pass = useDm.getState().me === wallet ? useDm.getState().pass : null;
       if (!pass) {
         set({ claiming: 'signing-in' });
         await signIn();
@@ -223,23 +266,21 @@ export const useNft = create<NftState>((set, get) => ({
         if (!pass) throw new Error('Sign-in was not completed');
       }
       set({ claiming: 'building' });
-      const built = await call<{ tx: string; asset: string; serial: number; lastValidBlockHeight: number }>({ a: 'build', pass, ...(ms ? { kind: ms } : {}) });
+      built = await call<{ tx: string; asset: string; serial: number; lastValidBlockHeight: number }>({ a: 'build', pass, ...ev, ...(ms ? { kind: ms } : {}) });
       set({ claiming: 'wallet' });
       const chain = await loadChain();
       const sig = await chain.sendPrebuilt(b64ToBytes(built.tx), built.lastValidBlockHeight);
       set({ claiming: 'confirming' });
       // the chain has it; give the server's read a few tries to catch up
-      for (let k = 0; k < 6; k++) {
-        const r: { claim?: { status: string }; pending?: boolean } = await call<{ claim?: { status: string }; pending?: boolean }>({ a: 'confirm', pass, sig, ...(ms ? { kind: ms } : {}) }).catch(() => ({ pending: true }));
-        if (r.claim?.status === 'minted') break;
-        await wait(2500);
-      }
-      set({ claiming: null, claimKind: null, ...(ms ? {} : { minted: built.asset }) });
-      play('levelup');
-      const serial = String(built.serial).padStart(4, '0');
-      useGame.getState().toast(ms ? `${MILESTONE[ms].title} Certificate #${serial} is in your wallet` : `Founding Miner #${serial} is in your wallet`, 'gold');
-      await get().refresh(wallet, true);
+      await landed(sig, 6);
+      await done();
     } catch (e) {
+      // some wallets send the transaction and then drop the connection before answering: before calling it
+      // cancelled, ask the chain whether the NFT arrived anyway (about 20 s)
+      if (built && get().claiming === 'wallet') {
+        set({ claiming: 'confirming' });
+        if (await landed(null, 8).catch(() => false)) return void (await done());
+      }
       const m = (e as Error).message || 'Something went wrong';
       const card = txCard('Claim', e);
       if (card) return set({ claiming: null, error: card });
@@ -248,9 +289,9 @@ export const useNft = create<NftState>((set, get) => ({
   },
 }));
 
-/** Days are shown in Malaysia time, like the rest of the game. */
+/** Days are shown in UTC, like the rest of the game. */
 export function fmtDay(iso: string | null): string {
   if (!iso) return '-';
-  const d = new Date(Date.parse(iso) + 8 * 3600_000);
+  const d = new Date(Date.parse(iso));
   return `${d.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }

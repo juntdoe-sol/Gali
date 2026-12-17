@@ -15,14 +15,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, levelFromXp, xpForLevel } from '../game/constants';
 import { useCave } from '../game/caveStore';
 import { loadChain } from '../chain/lazy';
-import { needPass, playRename, playWallet } from '../game/play';
+import { needPass, onPlayPass, playRename, playWallet } from '../game/play';
 import { TIP_LIMITS, TIP_SKR_MINT, short } from '../chain/light';
-import { announce, joinChat, joinLobby, leaveLobby, LOBBY_EMOTES, publishLobbyMe, useLobby, type LobbyMsg } from '../game/lobby';
+import { announce, joinChat, joinLobby, leaveLobby, LOBBY_EMOTES, publishLobbyMe, sendSnowball, useLobby, type LobbyMsg } from '../game/lobby';
+import { onSnowball } from '../game/snowball';
 import { saveLobbySpot, takeBootSpot } from '../game/lastSpot';
 import { onRideBumped, parkAtDoor, rideMoved, startRides, stopRides, useRides } from '../game/rides';
 import { visible as visibleRides } from '../game/rideRules';
 import type { RideView } from '../engine/types';
-import { chatWords, cleanName, LOBBY_CAP, STICKERS, stickerOf, type DoorId } from '../game/lobbyMap';
+import { chatWords, cleanName, LOBBY_CAP, LROWS, STICKERS, stickerOf, type DoorId } from '../game/lobbyMap';
 import { isOnChain, useGame, useLevelXp } from '../game/store';
 import { play } from '../game/sfx';
 import { EMOTES, useWorld } from '../game/world';
@@ -39,6 +40,11 @@ import { useView } from '../pixel/view';
 import { Bar, Btn, Choice, F, FocusRing, Frame, IconBtn, INPUT, Kbd, MapButton, PixelBox, Scrim, ScrimMark, T, Tip, U, Window } from './kit';
 import { GUTTER, LANDSCAPE_APP, PHONE_APP, RAIL_W, TOP_H, layoutNow, sideWidth, useChrome, useLayout } from './layout';
 import { BAR_H, TabBar, type SheetTab } from './TabBar';
+import { useNftGear } from '../game/nftGear';
+import { loadCandies, smashGift, useCandies } from '../game/candies';
+import { isXmas, useXmasSwitch } from '../game/xmas';
+import { CandyBadge } from './XmasClaim';
+import { CANDY_NEED, CANDY_PER_DAY } from '../game/xmasGifts';
 import { Arcade } from './Arcade';
 import { AnnounceBanner } from './Announce';
 import { PixIcon } from './PixIcon';
@@ -67,6 +73,8 @@ import { isSkill } from '../game/brawl2/sim';
 import { fightLoadout, useSkills } from '../game/skills';
 import { SKILL_INFO } from '../game/brawl2/specials';
 import { SKILL_ICON } from './SkillShop';
+import { OneOreBadge } from './OneOreBadge';
+import { hasOneOre, meHasOneOre, useOneOre } from '../game/oneOre';
 
 const GAME_SHORT: Record<GameId, string> = { tunnel: 'TUNNEL', pot: 'GOLD RUSH', crash: 'CRASH CART' };
 
@@ -97,6 +105,7 @@ export function LobbyScreen({ sheet, onTab }: { sheet: SheetTab | null; onTab: (
 
 function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomInset: number; sheet: SheetTab | null; onTab: (t: SheetTab | null) => void }) {
   const ref = useRef<LobbyRef>(null);
+  const restRef = useRef(false);
   const mineOpen = useMinePanel((s) => s.open && !s.hidden);
   // Android: the lobby hears fingers on HIT and JUMP itself, so they work while a thumb holds the stick
   const zw = useDomZones('lobby', (z) => ref.current?.zones?.(z));
@@ -121,8 +130,11 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   const [howTo, setHowTo] = useState(false);
   const [tipTo, setTipTo] = useState<{ id: string; name: string; wallet: string } | null>(null);
   const sex = useName((s) => s.sex);
+  // gear changes show at once (a new hat from the BAG, or the Santa Hat NFT read landing)
+  const gearKey = useGame((s) => `${s.save.helmet}|${s.save.outfit}|${s.save.pickaxe}|${s.save.pet}`);
+  const heldGear = useNftGear((s) => `${s.wallet}|${s.checked}|${s.held.join(',')}`);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const look = useMemo(() => ({ ...myLook(), sex }), [sex]);
+  const look = useMemo(() => ({ ...myLook(), sex }), [sex, gearKey, heldGear]);
   const lvlRef = useRef(lvl);
   lvlRef.current = lvl;
 
@@ -161,9 +173,13 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   // push the crowd to the canvas ten times a second, only when something changed
   useEffect(() => {
     let sent = '';
+    let n = 0;
     const id = setInterval(() => {
+      // resting behind a full screen: once a second keeps it current
+      if (restRef.current && ++n % 10) return;
       const s = useLobby.getState();
       const now = Date.now();
+      const oneOre = useOneOre.getState();
       const peers: LobbyPeerView[] = Object.values(s.peers).map((p) => ({
         id: p.id,
         name: p.name,
@@ -177,11 +193,13 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
         say: p.say && now - p.say.at < 6000 ? chatWords(p.say.t) : null,
         emoji: p.emoji && now - p.emojiAt < 3000 ? p.emoji : null,
         rd: p.rd,
+        o1: hasOneOre(oneOre, p.wallet),
       }));
       const R = useRides.getState();
       const rides: RideView[] = visibleRides(R.rides, peers.length + 1).map((r) => ({ id: r.id, k: r.kind, x: Math.round(r.x), y: Math.round(r.y), f: r.f, rider: r.rider === s.me ? 'me' : r.rider }));
       const snap: LobbySnap = {
         peers,
+        meO1: meHasOneOre(oneOre, useGame.getState().wallet.owner),
         say: s.mySay && now - s.mySay.at < 6000 ? chatWords(s.mySay.t) : null,
         emoji: s.myEmoji && now - s.myEmoji.at < 3000 ? s.myEmoji.e : null,
         dance: s.myDance,
@@ -218,8 +236,9 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
   const arcadeOpen = useArcade((s) => !!s.game);
   const marketOpen = useMarket((s) => s.open);
   const away = arenaOpen || caveOpen || arcadeOpen || marketOpen;
-  // the Fight Club and Cave Run fill the screen: on a phone the lobby behind them rests
-  const rest = PHONE_APP && (arenaOpen || caveOpen);
+  // the Fight Club, Cave Run and Market fill the screen: on a phone the lobby behind them rests
+  const rest = PHONE_APP && (arenaOpen || caveOpen || marketOpen);
+  restRef.current = rest;
   const awayRef = useRef(away);
   awayRef.current = away;
   const lobbySkill = useCallback((i: number) => skillAt(i, (m, c) => ref.current?.skill?.(m, c)), []);
@@ -229,6 +248,32 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
     const f = ref.current?.opts;
     if (typeof f === 'function') f({ top: topH, bottom, left, right, touch, away, rest });
   }, [topH, bottom, left, right, touch, away, rest]);
+
+  // Christmas gifts: read the candy count once per signed-in wallet (never polled), and tell the canvas which
+  // gifts are still away for this player
+  const xmasOn = useXmasSwitch((s) => s.on);
+  // Christmas snowball fights (town only): other miners' throws, in our canvas; the button shows while the switch is on
+  const snowOn = isXmas();
+  useEffect(
+    () =>
+      onSnowball((s) => {
+        const me = useLobby.getState().me;
+        ref.current?.peerSnowball?.(s.from, s.x0, s.y0, s.x1, s.y1, s.target === me ? 'me' : s.target);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!isXmas()) return;
+    void loadCandies();
+    return onPlayPass(() => {
+      if (isXmas()) void loadCandies();
+    });
+  }, [xmasOn]);
+  const giftBack = useCandies((s) => s.back);
+  useEffect(() => {
+    const f = ref.current?.opts;
+    if (typeof f === 'function') f({ gifts: giftBack });
+  }, [giftBack]);
 
   // desktop keys: G travel, ? help, 1-6 emotes, 7 dance, Esc closes the top menu
   useEffect(() => {
@@ -328,11 +373,25 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
       case 'throwHit':
         throwHit('lobby', e.target, e.x, e.y);
         break;
+      case 'snowball':
+        sendSnowball([e.x0, e.y0, e.x1, e.y1], e.target);
+        break;
       case 'carry':
         setCarry(e.held ? 'held' : e.near ? 'near' : null);
         break;
       case 'smash':
         useGame.getState().track('smash');
+        break;
+      case 'gift':
+        void smashGift(e.id).then((n) => {
+          if (!n) return;
+          if (n.good) {
+            play('claim');
+            const c = useCandies.getState().candies ?? 0;
+            ref.current?.note?.(c >= CANDY_NEED ? 'SANTA HAT UNLOCKED!' : `+1 CANDY CANE ${c}/${CANDY_NEED}`, '#ff6a8a');
+            if (c >= CANDY_NEED) useGame.getState().toast(n.text, 'gold');
+          } else useGame.getState().toast(n.text, 'info');
+        });
         break;
       case 'xp':
         useGame.getState().gainXp(e.n);
@@ -358,7 +417,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
         const g = useGame.getState();
         if (!peer) break;
         if (!g.wallet.owner) g.toast('Connect a wallet to message or tip players', 'info');
-        else if (!peer.wallet) g.toast(`${peer.name} has no wallet connected`, 'info');
+        else if (!peer.wallet) g.toast(`${peer.name}'s profile is hidden`, 'info');
         else if (peer.wallet === g.wallet.owner) g.toast("That's your own wallet", 'info');
         else if (dmReady()) openDm(peer.wallet, peer.name);
         else setTipTo({ id: peer.id, name: peer.name, wallet: peer.wallet });
@@ -368,6 +427,8 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
         if (e.name === 'door') play('select');
         else if (e.name === 'swing') play('dig');
         else if (e.name === 'pop') play('bonk');
+        else if (e.name === 'poof') play('snow_poof');
+        else if (e.name === 'toss') play('snow_toss');
         break;
       case 'door':
         parkAtDoor(e.id);
@@ -453,6 +514,10 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
 
       {/* team announcements from the admin page */}
       <AnnounceBanner top={topH + (PHONE_APP && !L.desktop ? 118 : 4)} left={left ? left + GUTTER : 0} right={right} />
+      {/* under the canvas's minimap (engine/lobby.ts minimap: LROWS * 2 tall, 10 px from the right) */}
+      <View style={{ position: 'absolute', top: topH + LROWS * 2 + 16, right: (right ?? 0) + 8 }} pointerEvents="box-none">
+        <CandyBadge onPress={() => useGame.getState().toast(`Smash the gift boxes around town for candy canes: 1 each, up to ${CANDY_PER_DAY} a day (UTC). ${CANDY_NEED} unlock the Santa Hat in the BAG.`, 'info')} />
+      </View>
 
       {/* bottom: emotes and dances, then the same bar as the island (chat lives in CHAT, not over the stick) */}
       <View style={[styles.bottom, L.desktop ? { bottom: GUTTER, left: RAIL_W + GUTTER, right, alignItems: 'center' } : { bottom: bottomInset + BAR_H + (PHONE_APP ? UP_BASE + 62 : 40) }]} pointerEvents="box-none">
@@ -474,6 +539,11 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
             <TouchZone group="lobby" onPress={() => ref.current?.jump?.()}>
               {() => <MapButton bare={PHONE_APP} instant label="JUMP" icon={<PixIcon name="jump" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Jump" onPress={() => ref.current?.jump?.()} />}
             </TouchZone>
+            {snowOn ? (
+              <TouchZone group="lobby" onPress={() => ref.current?.snowball?.()}>
+                {() => <MapButton bare={PHONE_APP} instant label="SNOW" icon={<PixIcon name="snowball" size={PHONE_APP ? 26 : 20} />} accessibilityLabel="Throw a snowball" onPress={() => ref.current?.snowball?.()} />}
+              </TouchZone>
+            ) : null}
             {riding || nearRide ? (
               <TouchZone group="lobby" onPress={() => ref.current?.ride?.()}>
                 {() => <MapButton bare={PHONE_APP} instant tone={riding ? 'gold' : 'dark'} label={riding ? 'GET OFF' : 'RIDE'} icon={<PixIcon name="cart" size={PHONE_APP ? 26 : 20} />} accessibilityLabel={riding ? 'Get off the ride' : 'Ride the cart or scooter'} onPress={() => ref.current?.ride?.()} />}
@@ -497,6 +567,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
             <>
               <View style={styles.emoteSep} />
               <EmoteKey icon="jump" label="Jump" kbd="SPC" onPress={() => ref.current?.jump?.()} />
+              {snowOn ? <EmoteKey icon="snowball" label="Snowball (Z): throws where the mouse points" kbd="Z" onPress={() => ref.current?.snowball?.()} /> : null}
               {!riding ? <SkillKeys onUse={lobbySkill} /> : null}
               {brawlOn && !riding ? <EmoteKey icon="fist" label="Hit: left click or F" kbd="LMB" onPress={() => ref.current?.attack?.()} /> : null}
               {riding || nearRide ? <EmoteKey icon="cart" label={riding ? 'Get off (E)' : 'Ride (E)'} kbd="E" onPress={() => ref.current?.ride?.()} /> : null}
@@ -520,6 +591,7 @@ function LobbyInner({ top, bottomInset, sheet, onTab }: { top: number; bottomIns
           onHit={() => ref.current?.attack?.()}
           onJump={() => ref.current?.jump?.()}
           extras={[
+            ...(snowOn ? [{ key: 'snow', icon: 'snowball' as const, label: 'SNOW', on: false, onPress: () => ref.current?.snowball?.() }] : []),
             ...(riding || nearRide ? [{ key: 'ride', icon: 'cart' as const, label: riding ? 'GET OFF' : 'RIDE', on: Boolean(riding), onPress: () => ref.current?.ride?.() }] : []),
             ...(carry && !riding ? [{ key: 'grab', icon: 'pot' as const, label: carry === 'held' ? 'THROW' : 'GRAB', on: carry === 'held', onPress: () => ref.current?.grab?.() }] : []),
           ]}
@@ -1101,11 +1173,14 @@ export function SharedChat({ inLobby }: { inLobby?: boolean } = {}) {
                 <View style={[cs.bubbleRow, m.mine && { justifyContent: 'flex-end' }]}>
                   <PixelBox fill={m.mine ? COLORS.gold : 'rgba(14,24,56,0.95)'} hi={m.mine ? '#fff1a6' : '#2d4282'} lo={m.mine ? '#d27a12' : '#04060f'} edge={m.mine ? '#2a1400' : '#04060f'} style={cs.bubble}>
                     {!m.mine ? (
-                      <ReportName m={m}>
-                        <T v="black" style={{ fontSize: 12, color: COLORS.gold, marginBottom: 2 }}>
-                          {m.name}
-                        </T>
-                      </ReportName>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                        <ReportName m={m}>
+                          <T v="black" style={{ fontSize: 12, color: COLORS.gold }}>
+                            {m.name}
+                          </T>
+                        </ReportName>
+                        <OneOreBadge id={m.from} size={10} />
+                      </View>
                     ) : null}
                     {stickerOf(m.text) ? <Sticker id={stickerOf(m.text) as string} size={96} /> : <T style={{ color: m.mine ? '#2b1600' : COLORS.text }}>{m.text}</T>}
                     <T v="muted" style={{ fontSize: 11, alignSelf: 'flex-end', color: m.mine ? '#6b3a00' : COLORS.muted }}>
@@ -1245,6 +1320,7 @@ function ChatLine({ m, prev }: { m: LobbyMsg; prev?: LobbyMsg }) {
           <T v="black" numberOfLines={1} style={{ fontSize: 13, color: m.mine ? COLORS.teal : COLORS.gold }}>
             {m.mine ? 'You' : m.name}
           </T>
+          <OneOreBadge id={m.from} size={10} />
           <T v="muted" style={{ fontSize: 11 }}>
             {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </T>

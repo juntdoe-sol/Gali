@@ -107,22 +107,42 @@ export function checkSwap(plan: SwapPlan, q: SwapQuote, owner: string, mine: (mi
       const close = d.length === 1 && d[0] === 9 && k[0]?.pubkey === wsol && k[1]?.pubkey === owner && k[2]?.pubkey === owner;
       if (!sync && !close) throw no();
     } else if (ix.programId === JUP) {
-      // the amounts sit at the end of every route: in, quoted out, slippage (bps, 2 bytes), platform fee (bps, 1 or 2 bytes)
-      if (++swaps > 1 || !k.some((a) => a.pubkey === src && a.isWritable) || !k.some((a) => a.pubkey === dst && a.isWritable) || !routeOk(d, q)) throw no();
+      // Only route layouts we know, with the player's own accounts pinned in their exact slots (so the output cannot be
+      // sent to any other account), and the signed amounts at the end of the data.
+      const at = JUP_ROUTES[Buffer.from(d.subarray(0, 8)).toString('hex')];
+      const slot = (i: number) => k[i]?.pubkey;
+      if (++swaps > 1 || !at || slot(at.authority) !== owner) throw no();
+      if (slot(at.source) !== src || !k[at.source].isWritable || slot(at.dest) !== dst || !k[at.dest].isWritable) throw no();
+      if (slot(at.destMint) !== SWAP_TOKENS[q.to].mint) throw no();
+      if (at.sourceMint !== undefined && slot(at.sourceMint) !== SWAP_TOKENS[q.from].mint) throw no();
+      // route's optional second destination: must be unset (Jupiter's own id) or the player's own account
+      if (at.altDest !== undefined && slot(at.altDest) !== JUP && slot(at.altDest) !== dst) throw no();
+      if (!routeOk(d, q)) throw no();
     } else throw no();
   }
   if (swaps !== 1 || (units * price) / 1_000_000n > BigInt(SWAP_MAX_PRIORITY)) throw no();
 }
 
+/**
+ * Jupiter v6 exact-in route instructions we accept, by Anchor discriminator, with the account slot of each part we pin
+ * (from Jupiter's v6 IDL, checked against the recorded real answers in tests/swap-fixtures.json). Any other Jupiter
+ * instruction (newer v2 routes, token-ledger or exact-out routes) is refused until its layout is added here.
+ */
+type JupRoute = { authority: number; source: number; dest: number; destMint: number; sourceMint?: number; altDest?: number };
+const JUP_ROUTES: Record<string, JupRoute> = {
+  // route: tokenProgram, userTransferAuthority, userSourceTokenAccount, userDestinationTokenAccount,
+  // destinationTokenAccount (optional), destinationMint, platformFeeAccount (optional), eventAuthority, program
+  e517cb977ae3ad2a: { authority: 1, source: 2, dest: 3, altDest: 4, destMint: 5 },
+  // sharedAccountsRoute: tokenProgram, programAuthority, userTransferAuthority, sourceTokenAccount,
+  // programSourceTokenAccount, programDestinationTokenAccount, destinationTokenAccount, sourceMint, destinationMint, ...
+  c1209b3341d69c81: { authority: 2, source: 3, dest: 6, sourceMint: 7, destMint: 8 },
+};
+
 /** The signed amounts must be the ones shown: that much in, that quote out, at most 1% slippage, no platform fee. */
 function routeOk(d: Uint8Array, q: SwapQuote) {
   const inn = BigInt(q.inRaw), out = BigInt(q.outRaw);
-  // Jupiter has two layouts: the older one ends with the amounts, the newer one starts with them (after its 8-byte name)
-  const at = (o: number, feeBytes: number) => {
-    if (o < 8 || o + 18 + feeBytes > d.length || u64(d, o) !== inn || u64(d, o + 8) !== out) return false;
-    const slip = d[o + 16] + d[o + 17] * 256;
-    for (let i = 0; i < feeBytes; i++) if (d[o + 18 + i]) return false;
-    return slip <= SLIPPAGE_BPS;
-  };
-  return at(d.length - 19, 1) || at(8, 2) || at(9, 2);
+  // both accepted routes end with: in (u64), quoted out (u64), slippage bps (u16), platform fee bps (u8)
+  const o = d.length - 19;
+  if (o < 8 || u64(d, o) !== inn || u64(d, o + 8) !== out || d[o + 18]) return false;
+  return d[o + 16] + d[o + 17] * 256 <= SLIPPAGE_BPS;
 }

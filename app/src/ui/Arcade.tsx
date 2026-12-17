@@ -266,11 +266,16 @@ export function Arcade() {
                           {(c / 10).toFixed(1)}x
                         </T>
                         <T v="bold" style={{ fontSize: 10, color: COLORS.muted }}>
-                          {Math.min(95, 950 / c).toFixed(0)}% to hit
+                          {Math.min(99, 990 / c).toFixed(0)}% to hit
                         </T>
                       </Slot>
                     ))}
                   </View>
+                  {tb?.crashRoomUnits !== undefined && tb.decimals !== undefined ? (
+                    <T v="body" style={{ textAlign: 'center', fontSize: 12, color: COLORS.muted }}>
+                      The house can pay wins up to {fmtAmt(Number(tb.crashRoomUnits) / 10 ** tb.decimals)} {TK} right now. It grows as the house earns. A bet that could win more gets its stake back.
+                    </T>
+                  ) : null}
                 </Box>
               ) : null}
               {game === 'pot' ? (

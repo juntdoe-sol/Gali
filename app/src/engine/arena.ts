@@ -15,6 +15,7 @@
  * It can also record a short clip of the canvas after a knockout, for sharing.
  */
 import { canvasDpr, reducedMotion } from './screen';
+import { pacer } from './pace';
 import { ctx2d, text, textWidth, loadAtlas, type Ctx } from './art';
 import { drawMiner, drawPet, frameAt, type Body } from './actors';
 import { drawHp, drawKo, drawShield, FALL_MS, FightFx, hitFlash, koAge, LIE_MS, pickTarget, stars, swingTilt } from './brawlfx';
@@ -250,8 +251,10 @@ export class ArenaEngine {
     await loadAtlas(atlasUrl);
     this.buildGround();
     this.last = performance.now();
+    const due = pacer('action');
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (!due(t)) return;
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
