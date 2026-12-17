@@ -61,3 +61,44 @@ tv/dist
 # private admin app (Gali Ops) and files waiting to be deleted
 admin-app/
 _to_delete/
+
+# private files that must never be published (audit 2026-12-09; some were only in .git/info/exclude)
+stand/
+supabase/functions/stand/
+HANDOFF-*.md
+card-address.txt
+deploy/gali-mail*
+deploy/gali-email
+deploy/gali-minutes
+app/supabase/
+*.apk
+*.bundle
+
+# Local cruft (17 Dec): CLI caches, file backups, build archives, previews, video scratch
+.wrangler/
+.cloudflare/
+**/.wrangler/
+**/.cloudflare/
+supabase/.temp/
+**/supabase/.temp/
+*.before-*
+*.before-*.*
+**/index.before-*
+**/*.before-*.html
+deploy/gali-lol/site-backup-*/
+deploy/gali-lol/.impeccable/
+deploy/gali-lol/hero-*.png
+*.tgz
+*.zip
+*.apk
+review-shots/
+video-refs/
+video-vo/
+/*.jpg
+/*.png
+/*.gif
+deploy/*.png
+deno.lock
+deploy/gali-lol/index.event-before-signup.html
+deploy/gali-lol/index.with-mines-big.html
+/app.json
